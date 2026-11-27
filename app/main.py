@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import case, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -205,25 +205,66 @@ def api_metrics(days: int = 30, db: Session = Depends(get_db)):
 
 # ------------------------------------------------------------------ leads
 
+LEAD_SORTS = {"quality": "Качество", "score": "Балл", "new": "Сначала новые", "old": "Сначала старые",
+              "name": "Название", "country": "Страна", "status": "Статус"}
+
+
 @app.get("/leads", response_class=HTMLResponse, dependencies=[Depends(auth)])
-def leads(request: Request, status: str = "", tier: str = "", country: str = "", signal: str = "", q: str = "",
-          db: Session = Depends(get_db)):
-    stmt = select(Company)
-    if status:
-        stmt = stmt.where(Company.status == status)
+def leads(request: Request, tier: str = "", country: str = "", signal: str = "", q: str = "",
+          sort: str = "quality", analyzed: str = "", db: Session = Depends(get_db)):
+    statuses = [s for s in request.query_params.getlist("status") if s]
+    stmt = select(Company).where(Company.is_demo.is_(False)) if not request.query_params.get("demo") else select(Company)
+    if statuses:
+        stmt = stmt.where(Company.status.in_(statuses))
     if tier:
         stmt = stmt.where(Company.tier == tier)
-    stmt = stmt.order_by(case({"A": 0, "B": 1, "C": 2}, value=Company.tier, else_=3))
+    if analyzed == "yes":
+        stmt = stmt.where(Company.fit.isnot(None))
+    elif analyzed == "no":
+        stmt = stmt.where(Company.fit.is_(None))
     if country:
         stmt = stmt.where(Company.country == country.upper())
     if signal:
         stmt = stmt.where(Company.primary_signal == signal)
     if q:
         stmt = stmt.where(or_(Company.domain.ilike(f"%{q}%"), Company.name.ilike(f"%{q}%")))
-    rows = db.scalars(stmt.order_by(Company.score.desc().nullslast(), Company.created_at.desc()).limit(500)).all()
+    quality = case({"A": 0, "B": 1, "C": 2}, value=Company.tier, else_=3)
+    order = {
+        "quality": [quality, Company.fit.is_(None), Company.score.desc().nullslast()],
+        "score": [Company.score.desc().nullslast()],
+        "new": [Company.created_at.desc()],
+        "old": [Company.created_at],
+        "name": [Company.name],
+        "country": [Company.country.nullslast(), quality],
+        "status": [Company.status, quality],
+    }.get(sort, [quality])
+    total = db.scalar(select(func.count()).select_from(stmt.subquery()))
+    rows = db.scalars(stmt.order_by(*order, Company.id.desc()).limit(500)).all()
     countries = sorted({c for (c,) in db.execute(select(Company.country).distinct()).all() if c})
-    return render(request, db, "leads.html", rows=rows, countries=countries,
-                  f={"status": status, "tier": tier, "country": country, "signal": signal, "q": q})
+    counts = dict(db.execute(select(Company.status, func.count()).where(Company.is_demo.is_(False))
+                             .group_by(Company.status)).all())
+    return render(request, db, "leads.html", rows=rows, countries=countries, total=total, sorts=LEAD_SORTS,
+                  counts=counts, f={"statuses": statuses, "tier": tier, "country": country, "signal": signal,
+                                    "q": q, "sort": sort, "analyzed": analyzed})
+
+
+@app.post("/leads/bulk-status", dependencies=[Depends(auth)])
+async def leads_bulk_status(request: Request, db: Session = Depends(get_db)):
+    form = await request.form()
+    status = form.get("status") or ""
+    ids = [int(x) for x in form.getlist("ids")]
+    if status in STATUS_LABELS and ids:
+        for c in db.scalars(select(Company).where(Company.id.in_(ids))).all():
+            c.status = status
+            if status in ("meeting", "won", "lost"):
+                db.add(Event(company_id=c.id, kind=status))
+            if status in ("won", "lost", "meeting", "disqualified", "unsubscribed"):
+                for m in c.messages:
+                    if m.status in ("draft", "approved"):
+                        m.status = "cancelled"
+        db.commit()
+    return back(request, request.headers.get("referer") or "/leads",
+                f"Статус «{STATUS_LABELS.get(status, status)}» у {len(ids)} лидов")
 
 
 @app.get("/leads/{cid}", response_class=HTMLResponse, dependencies=[Depends(auth)])

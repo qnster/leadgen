@@ -61,4 +61,7 @@ def add_signal(db: Session, company: Company, type_: str, title: str, detail: di
                  evidence_url=evidence_url, strength=max(0.0, min(1.0, strength)),
                  detected_at=detected_at or utcnow())
     db.add(sig)
+    if company.fit is None:  # предварительная оценка по сигналам, пока AI не смотрел компанию
+        from ..scoring import apply
+        apply(company)
     return sig

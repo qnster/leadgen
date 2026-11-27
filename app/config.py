@@ -60,7 +60,7 @@ class Settings:
         self.dry_run = _bool("DRY_RUN", True)
         self.auto_approve = _bool("AUTO_APPROVE", False)
         self.judge_threshold = int(os.getenv("JUDGE_THRESHOLD", "75"))
-        self.max_companies_per_run = int(os.getenv("MAX_COMPANIES_PER_RUN", "20"))
+        self.max_companies_per_run = int(os.getenv("MAX_COMPANIES_PER_RUN", "40"))
         self.followup_days = [int(x) for x in os.getenv("FOLLOWUP_DAYS", "3,7").split(",") if x.strip()]
         self.enable_scheduler = _bool("ENABLE_SCHEDULER", False)
 

@@ -18,7 +18,8 @@ SKIP_DOMAINS = ("ycombinator.com", "news.ycombinator.com", "notion.so", "docs.go
                 "ashbyhq.com", "linkedin.com", "github.com", "medium.com", "substack.com", "typeform.com",
                 "smartrecruiters.com", "workable.com", "recruitee.com", "bamboohr.com", "breezy.hr", "jobvite.com",
                 "workday.com", "myworkdayjobs.com", "icims.com", "rippling.com", "dover.com", "gem.com",
-                "ycombinator.com", "jobs.ashbyhq.com", "bit.ly", "youtube.com")
+                "ycombinator.com", "jobs.ashbyhq.com", "bit.ly", "youtube.com", "arxiv.org", "doi.org",
+                "wikipedia.org", "openreview.net", "x.com", "twitter.com")
 COUNTRY_HINTS = [
     (r"\b(usa|u\.s\.|united states|san francisco|sf bay|bay area|new york|nyc|seattle|austin|boston|los angeles|"
      r"chicago|denver|miami|washington,? dc)\b", "US"),
