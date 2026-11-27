@@ -58,13 +58,20 @@ def add_social(db: Session, company, kind: str, handle: str, url: str | None, so
 def _osm(db: Session, cfg: dict, log) -> int:
     added = 0
     for city in cfg["cities"]:
+        # Город задаётся рамкой координат (надёжно) или административной границей по названию
+        if city.get("bbox"):
+            s, w, n_, e_ = city["bbox"]
+            scope, prefix = f"({s},{w},{n_},{e_})", ""
+        else:
+            scope = "(area.a)"
+            prefix = (f'area["name"="{city["name"]}"]["boundary"="administrative"]'
+                      f'["admin_level"="{city["admin_level"]}"]->.a;')
         parts = []
         for cat in cfg["categories"]:
             k, v = cat.split("=", 1)
-            parts.append(f'nwr(area.a)["website"]["{k}"="{v}"];')
-            parts.append(f'nwr(area.a)["contact:website"]["{k}"="{v}"];')
-        q = (f'[out:json][timeout:120];area["name"="{city["name"]}"]["boundary"="administrative"]'
-             f'["admin_level"="{city["admin_level"]}"]->.a;({"".join(parts)});out tags center {cfg["max_per_city"]};')
+            parts.append(f'nwr["website"]["{k}"="{v}"]{scope};')
+            parts.append(f'nwr["contact:website"]["{k}"="{v}"]{scope};')
+        q = f'[out:json][timeout:150];{prefix}({"".join(parts)});out tags center {cfg["max_per_city"]};'
         elements = _overpass(q, log)
         n = 0
         for e in elements:

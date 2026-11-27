@@ -1,17 +1,21 @@
 {
-  "_comment": "Малый и средний бизнес из OpenStreetMap (бесплатно). Города и категории можно менять. Категории — теги OSM.",
+  "_comment": "Малый и средний бизнес из OpenStreetMap (бесплатно). Город — рамка координат [юг, запад, север, восток] или граница по названию. Категории — теги OSM.",
   "cities": [
+    {"name": "Sydney", "country": "AU", "bbox": [-33.95, 151.10, -33.80, 151.30]},
+    {"name": "Melbourne", "country": "AU", "bbox": [-37.88, 144.90, -37.75, 145.05]},
+    {"name": "Brisbane", "country": "AU", "bbox": [-27.55, 152.95, -27.40, 153.10]},
+    {"name": "Perth", "country": "AU", "bbox": [-32.00, 115.80, -31.90, 115.92]},
+    {"name": "Gold Coast", "country": "AU", "bbox": [-28.10, 153.38, -27.95, 153.44]},
+    {"name": "Miami", "country": "US", "bbox": [25.70, -80.32, 25.88, -80.12]},
     {"name": "Austin", "country": "US", "admin_level": "8"},
-    {"name": "Manchester", "country": "GB", "admin_level": "8"},
-    {"name": "Toronto", "country": "CA", "admin_level": "6"},
-    {"name": "Brisbane", "country": "AU", "admin_level": "7"},
-    {"name": "Amsterdam", "country": "NL", "admin_level": "8"}
+    {"name": "Toronto", "country": "CA", "bbox": [43.62, -79.48, 43.72, -79.33]},
+    {"name": "Vancouver", "country": "CA", "bbox": [49.22, -123.20, 49.30, -123.05]}
   ],
   "categories": [
     "amenity=dentist", "amenity=clinic", "amenity=veterinary", "amenity=driving_school", "amenity=language_school",
     "office=lawyer", "office=accountant", "office=estate_agent", "office=insurance", "office=travel_agent",
     "craft=electrician", "craft=plumber", "craft=hvac", "shop=furniture", "shop=car_repair", "leisure=fitness_centre",
-    "tourism=hotel", "tourism=guest_house"
+    "tourism=hotel", "tourism=guest_house", "shop=beauty", "shop=hairdresser", "amenity=restaurant"
   ],
   "max_per_city": 150,
   "google_places_queries": ["dental clinic", "law firm", "real estate agency", "fitness studio", "hotel"]
