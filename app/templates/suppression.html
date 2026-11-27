@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Стоп-лист{% endblock %}
+{% block content %}
+<h1>Стоп-лист</h1>
+<p class="muted">Единый для всех каналов. Отписки и недоставки попадают сюда автоматически. Домен вводите без @ — заблокируется весь домен.</p>
+<form class="card row" method="post" action="/suppression" style="gap:8px">
+  <input name="value" placeholder="email или домен" required>
+  <input name="reason" placeholder="причина">
+  <button class="primary">Добавить</button>
+</form>
+<div class="card" style="padding:0">
+<table>
+  <tr><th>Адрес / домен</th><th>Причина</th><th>Добавлен</th><th></th></tr>
+  {% for s in rows %}
+  <tr><td>{{ s.value }}</td><td class="small">{{ s.reason }}</td><td class="small muted">{{ s.created_at.strftime('%d.%m.%Y') }}</td>
+    <td><form method="post" action="/suppression/{{ s.id }}/delete"><button class="danger small">Удалить</button></form></td></tr>
+  {% else %}<tr><td colspan="4" class="muted">Пусто</td></tr>{% endfor %}
+</table>
+</div>
+{% endblock %}

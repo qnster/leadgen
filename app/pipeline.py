@@ -1,0 +1,180 @@
+"""Конвейер: сбор сигналов -> обогащение -> AI-бриф -> скоринг -> комплаенс -> черновик письма."""
+import threading
+import traceback
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import ai, compliance, enrich, outreach, scoring
+from .collectors import appstore, funding, jobs, local_business, tenders
+from .collectors.common import is_suppressed
+from .config import settings
+from .db import SessionLocal
+from .models import Company, Contact, Message, RunLog, Tender
+from .utils import utcnow
+
+_lock = threading.Lock()
+
+RUN_KINDS = {
+    "collect_appstore": "Сигналы: App Store",
+    "collect_jobs": "Сигналы: вакансии",
+    "collect_funding": "Сигналы: инвестраунды (SEC)",
+    "collect_tenders": "Тендеры",
+    "collect_local": "Малый бизнес (карты)",
+    "messenger": "Мессенджеры: диалоги, отправка, ответы",
+    "process": "Обработка новых компаний",
+    "send": "Отправка писем",
+    "poll": "Проверка входящих",
+    "full": "Полный цикл",
+}
+
+
+def pick_contact(db: Session, company: Company) -> Contact | None:
+    usable = [c for c in company.contacts if c.mx_ok is not False and not is_suppressed(db, c.email)]
+    usable.sort(key=lambda c: (c.is_generic, c.id or 0))  # сначала личные адреса
+    return usable[0] if usable else None
+
+
+def draft_first_email(db: Session, company: Company, contact: Contact) -> Message:
+    brief = company.brief or {}
+    _, cases = ai.load_profile()
+    case = next((c for c in cases if c["id"] == brief.get("best_case_id")), None)
+    email = ai.write_email(company, contact, brief, case, company.tier or "B")
+    verdict = ai.judge(email, brief)
+    ok = bool(verdict.get("pass")) and int(verdict.get("score", 0)) >= settings.judge_threshold
+    msg = Message(company_id=company.id, contact_id=contact.id, step=1,
+                  subject=(email.get("subject") or "")[:300], body=email.get("body", ""),
+                  model=email.get("model"), judge_score=int(verdict.get("score", 0)),
+                  judge_notes="; ".join(verdict.get("issues", [])),
+                  status="approved" if (settings.auto_approve and ok) else "draft",
+                  signal_type=company.primary_signal, due_at=utcnow())
+    db.add(msg)
+    return msg
+
+
+def process_company(db: Session, company: Company, log=print) -> None:
+    if company.status == "new":
+        enrich.enrich(db, company, log)
+        db.commit()
+    if company.status != "enriched":
+        return
+    brief = ai.analyze_company(company)
+    company.brief = brief
+    company.fit = int(brief.get("fit") or 0)
+    company.fit_reason = brief.get("fit_reason")
+    if not company.country and brief.get("country"):
+        company.country = str(brief["country"]).upper()[:2]
+    scoring.apply(company)
+    if brief.get("disqualify"):
+        company.status = "disqualified"
+        company.compliance_note = brief.get("disqualify_reason")
+        db.commit()
+        return
+    # Малый бизнес с опубликованным Telegram/WhatsApp ведём через мессенджеры, а не email
+    from .messenger import messenger_allowed
+    if any(s.kind in ("telegram", "whatsapp") for s in company.socials) and company.tier in ("A", "B"):
+        ok, note = messenger_allowed(company)
+        if ok:
+            company.channel, company.compliance_note, company.status = "messenger", note, "queued"
+            db.commit()
+            return
+    contact = pick_contact(db, company)
+    channel, note = compliance.decide(company, contact)
+    company.channel, company.compliance_note = channel, note
+    if channel == "email" and company.tier in ("A", "B"):
+        draft_first_email(db, company, contact)
+        company.status = "queued"
+    elif channel == "email":
+        company.status = "manual_review"
+        company.compliance_note = note + " Уровень C — письмо не готовим автоматически."
+    elif channel == "linkedin":
+        company.status = "linkedin_task"
+    else:
+        company.status = "manual_review"
+    db.commit()
+
+
+def process_new(db: Session, log=print, limit: int | None = None) -> dict:
+    limit = limit or settings.max_companies_per_run
+    companies = db.scalars(select(Company).where(Company.status.in_(["new", "enriched"]), Company.is_demo.is_(False))
+                           .order_by(Company.created_at).limit(limit)).all()
+    stats = {"processed": 0, "errors": 0}
+    for c in companies:
+        try:
+            log(f"Обработка {c.domain}…")
+            process_company(db, c, log)
+            stats["processed"] += 1
+        except Exception as exc:
+            db.rollback()
+            c.error = f"{type(exc).__name__}: {exc}"[:1000]
+            db.commit()
+            stats["errors"] += 1
+            log(f"Ошибка {c.domain}: {exc}")
+    log(f"Обработано {stats['processed']}, ошибок {stats['errors']}")
+    return stats
+
+
+def assess_tenders(db: Session, log=print, limit: int = 40) -> int:
+    rows = db.scalars(select(Tender).where(Tender.fit.is_(None)).order_by(Tender.deadline).limit(limit)).all()
+    for t in rows:
+        t.ai = ai.analyze_tender(t)
+        t.fit = int(t.ai.get("fit") or 0)
+        db.commit()
+    log(f"Тендеры: оценено {len(rows)}")
+    return len(rows)
+
+
+def run(kind: str) -> int | None:
+    """Запуск задачи с журналом. Одновременно выполняется только одна задача."""
+    if not _lock.acquire(blocking=False):
+        return None
+    db = SessionLocal()
+    entry = RunLog(kind=kind, status="running", log="")
+    db.add(entry)
+    db.commit()
+
+    def log(line: str) -> None:
+        entry.log = (entry.log or "") + f"[{utcnow():%H:%M:%S}] {line}\n"
+        db.commit()
+
+    stats = {}
+    try:
+        if kind in ("collect_appstore", "full"):
+            stats["appstore"] = appstore.collect(db, log)
+        if kind in ("collect_funding", "full"):
+            stats["funding"] = funding.collect(db, log)
+        if kind in ("collect_jobs", "full"):
+            stats["jobs"] = jobs.collect(db, log)
+        if kind in ("collect_tenders", "full"):
+            stats["tenders"] = tenders.collect(db, log)
+            stats["tenders_assessed"] = assess_tenders(db, log)
+        if kind in ("collect_local", "full"):
+            stats["local"] = local_business.collect(db, log)
+        if kind in ("process", "full"):
+            stats["process"] = process_new(db, log)
+        if kind in ("messenger", "full"):
+            from . import messenger
+            stats["messenger"] = messenger.run_cycle(db, log)
+        if kind in ("send", "full"):
+            stats["send"] = outreach.send_due(db, log)
+        if kind in ("poll", "full"):
+            stats["poll"] = outreach.poll_replies(db, log)
+        entry.status = "ok"
+    except Exception as exc:
+        db.rollback()
+        entry.status = "error"
+        log(f"Ошибка: {exc}\n{traceback.format_exc()[-1500:]}")
+    finally:
+        entry.stats, entry.finished_at = stats, utcnow()
+        db.commit()
+        run_id = entry.id
+        db.close()
+        _lock.release()
+    return run_id
+
+
+def run_async(kind: str) -> bool:
+    if _lock.locked():
+        return False
+    threading.Thread(target=run, args=(kind,), daemon=True).start()
+    return True

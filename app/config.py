@@ -1,0 +1,84 @@
+import json
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
+
+
+def _bool(name: str, default: bool = False) -> bool:
+    v = os.getenv(name)
+    if v is None or v.strip() == "":
+        return default
+    return v.strip().lower() in ("1", "true", "yes", "on")
+
+
+class Settings:
+    def __init__(self) -> None:
+        (BASE_DIR / "data").mkdir(exist_ok=True)
+        default_db = f"sqlite:///{(BASE_DIR / 'data' / 'leadgen.db').as_posix()}"
+        self.database_url = os.getenv("DATABASE_URL") or default_db
+        # Supabase/Render дают postgresql://… — SQLAlchemy нужен драйвер psycopg
+        for prefix in ("postgres://", "postgresql://"):
+            if self.database_url.startswith(prefix):
+                self.database_url = "postgresql+psycopg://" + self.database_url[len(prefix):]
+
+        self.admin_password = os.getenv("ADMIN_PASSWORD", "admin")
+        self.secret_key = os.getenv("SECRET_KEY", "dev-secret-change-me")
+        self.public_base_url = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/")
+
+        # AI: по умолчанию включён, только если есть ключ
+        self.ai_enabled = _bool("AI_ENABLED", bool(os.getenv("ANTHROPIC_API_KEY")))
+        self.model_fast = os.getenv("MODEL_FAST", "claude-haiku-5-5")
+        self.model_smart = os.getenv("MODEL_SMART", "claude-opus-5-5")
+
+        self.pagespeed_enabled = _bool("PAGESPEED_ENABLED", True)
+        self.pagespeed_key = os.getenv("PAGESPEED_API_KEY", "")
+
+        # Безопасные значения по умолчанию: ничего реально не отправляется
+        self.dry_run = _bool("DRY_RUN", True)
+        self.auto_approve = _bool("AUTO_APPROVE", False)
+        self.judge_threshold = int(os.getenv("JUDGE_THRESHOLD", "75"))
+        self.max_companies_per_run = int(os.getenv("MAX_COMPANIES_PER_RUN", "20"))
+        self.followup_days = [int(x) for x in os.getenv("FOLLOWUP_DAYS", "3,7").split(",") if x.strip()]
+        self.enable_scheduler = _bool("ENABLE_SCHEDULER", False)
+
+        try:
+            self.mailboxes = json.loads(os.getenv("MAILBOXES_JSON") or "[]")
+        except json.JSONDecodeError:
+            self.mailboxes = []
+
+        # Источники сигналов
+        self.sam_api_key = os.getenv("SAM_API_KEY", "")
+        # SEC требует User-Agent с названием компании и контактным email
+        self.sec_user_agent = os.getenv("SEC_USER_AGENT", "LeadgenPrototype contact@example.com")
+        self.tender_lookback_days = int(os.getenv("TENDER_LOOKBACK_DAYS", "14"))
+        self.funding_lookback_days = int(os.getenv("FUNDING_LOOKBACK_DAYS", "7"))
+
+        # Мессенджеры. Telegram: api_id/api_hash с my.telegram.org + сессия scripts/telegram_login.py
+        self.tg_api_id = int(os.getenv("TG_API_ID", "0") or 0)
+        self.tg_api_hash = os.getenv("TG_API_HASH", "")
+        self.tg_session = os.getenv("TG_SESSION", "")  # строка сессии (для хостингов без постоянного диска)
+        # Секрет для внешнего расписания (cron-job.org): /cron/<задача>?token=...
+        self.cron_token = os.getenv("CRON_TOKEN", "")
+        self.tg_daily_limit = int(os.getenv("TG_DAILY_LIMIT", "15"))
+        self.wa_daily_limit = int(os.getenv("WA_DAILY_LIMIT", "15"))
+        self.ig_daily_limit = int(os.getenv("IG_DAILY_LIMIT", "10"))
+        self.fb_daily_limit = int(os.getenv("FB_DAILY_LIMIT", "10"))
+        self.google_places_key = os.getenv("GOOGLE_PLACES_API_KEY", "")
+
+        self.sender_name = os.getenv("SENDER_NAME", "Alex Smith")
+        self.sender_title = os.getenv("SENDER_TITLE", "Partner")
+        self.company_name = os.getenv("COMPANY_NAME", "Your Agency")
+        self.company_site = os.getenv("COMPANY_SITE", "youragency.com")
+        self.company_address = os.getenv("COMPANY_ADDRESS", "Street 1, City, Country")
+        self.privacy_url = os.getenv("PRIVACY_URL", "")
+
+    @property
+    def insecure_password(self) -> bool:
+        return self.admin_password in ("", "admin", "changeme")
+
+
+settings = Settings()

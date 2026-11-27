@@ -1,0 +1,270 @@
+import secrets
+
+from sqlalchemy import (JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text,
+                        UniqueConstraint)
+from sqlalchemy.orm import relationship
+
+from .db import Base
+from .utils import utcnow
+
+# Статусы компании в воронке
+STATUS_LABELS = {
+    "new": "Новая",
+    "needs_domain": "Нужен домен",
+    "enriched": "Обогащена",
+    "unreachable": "Сайт недоступен",
+    "disqualified": "Не подходит",
+    "manual_review": "Ручная проверка",
+    "linkedin_task": "Задача LinkedIn",
+    "queued": "Письмо готовится",
+    "contacted": "В контакте",
+    "replied": "Ответил",
+    "nurture": "Не сейчас",
+    "meeting": "Встреча",
+    "won": "Сделка",
+    "lost": "Отказ",
+    "unsubscribed": "Отписался",
+}
+
+SIGNAL_LABELS = {
+    "hiring_devs": "Нанимают разработчиков",
+    "app_low_rating": "Низкий рейтинг приложения",
+    "app_stale": "Приложение не обновляется",
+    "slow_site": "Медленный сайт",
+    "accessibility": "Проблемы доступности",
+    "nocode_platform": "No-code / vibe-code",
+    "outdated_site": "Устаревший сайт",
+    "funding_round": "Привлекли инвестиции",
+    "no_mobile": "Сайт не адаптирован под телефон",
+    "no_https": "Сайт без HTTPS",
+}
+
+TENDER_STATUS = {"new": "Новый", "review": "Смотрим", "bid": "Подаём заявку", "skip": "Пропуск",
+                 "won": "Выиграли", "lost": "Проиграли"}
+
+REPLY_LABELS = {
+    "interested": "Интерес",
+    "question": "Вопрос",
+    "referral": "Переадресовал",
+    "not_now": "Не сейчас",
+    "ooo": "Автоответ",
+    "unsubscribe": "Отписка",
+    "negative": "Отказ",
+    "bounce": "Недоставка",
+}
+POSITIVE_REPLIES = {"interested", "question", "referral"}
+
+
+class Company(Base):
+    __tablename__ = "companies"
+    id = Column(Integer, primary_key=True)
+    domain = Column(String(255), unique=True, index=True, nullable=False)
+    name = Column(String(255))
+    country = Column(String(2), index=True)
+    source = Column(String(50))
+    status = Column(String(30), default="new", index=True)
+    fit = Column(Integer)
+    fit_reason = Column(Text)
+    score = Column(Float, default=0)
+    tier = Column(String(1))
+    primary_signal = Column(String(50), index=True)
+    brief = Column(JSON)
+    channel = Column(String(20))
+    compliance_note = Column(Text)
+    audit = Column(JSON)
+    audit_token = Column(String(32), unique=True, default=lambda: secrets.token_urlsafe(12))
+    page_text = Column(Text)
+    error = Column(Text)
+    is_demo = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=utcnow)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+    signals = relationship("Signal", back_populates="company", cascade="all, delete-orphan")
+    contacts = relationship("Contact", back_populates="company", cascade="all, delete-orphan")
+    messages = relationship("Message", back_populates="company", cascade="all, delete-orphan",
+                            order_by="Message.step")
+    replies = relationship("Reply", back_populates="company", cascade="all, delete-orphan")
+
+
+class Signal(Base):
+    __tablename__ = "signals"
+    id = Column(Integer, primary_key=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), index=True)
+    type = Column(String(50), index=True)
+    title = Column(String(500))
+    detail = Column(JSON)
+    evidence_url = Column(String(1000))
+    strength = Column(Float, default=0.5)
+    detected_at = Column(DateTime, default=utcnow)
+    created_at = Column(DateTime, default=utcnow)
+    company = relationship("Company", back_populates="signals")
+
+
+class Contact(Base):
+    __tablename__ = "contacts"
+    __table_args__ = (UniqueConstraint("company_id", "email"),)
+    id = Column(Integer, primary_key=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), index=True)
+    email = Column(String(320), index=True)
+    name = Column(String(255))
+    role = Column(String(255))
+    source_url = Column(String(1000))  # где нашли адрес — доказательство для CASL / Spam Act
+    mx_ok = Column(Boolean)
+    is_generic = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=utcnow)
+    company = relationship("Company", back_populates="contacts")
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    id = Column(Integer, primary_key=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), index=True)
+    contact_id = Column(Integer, ForeignKey("contacts.id"))
+    step = Column(Integer, default=1)
+    subject = Column(String(300))
+    body = Column(Text)
+    model = Column(String(60))
+    judge_score = Column(Integer)
+    judge_notes = Column(Text)
+    # draft -> approved -> sent | bounced ; rejected ; cancelled
+    status = Column(String(20), default="draft", index=True)
+    mailbox = Column(String(320))
+    signal_type = Column(String(50))
+    smtp_message_id = Column(String(300))
+    due_at = Column(DateTime)
+    sent_at = Column(DateTime, index=True)
+    is_demo = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=utcnow)
+    company = relationship("Company", back_populates="messages")
+    contact = relationship("Contact")
+
+
+class Reply(Base):
+    __tablename__ = "replies"
+    id = Column(Integer, primary_key=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), index=True)
+    message_id = Column(Integer, ForeignKey("messages.id"))
+    from_email = Column(String(320))
+    body = Column(Text)
+    category = Column(String(20), index=True)
+    summary = Column(Text)
+    received_at = Column(DateTime, default=utcnow, index=True)
+    is_demo = Column(Boolean, default=False)
+    company = relationship("Company", back_populates="replies")
+
+
+class Suppression(Base):
+    """Единый стоп-лист: email или @domain."""
+    __tablename__ = "suppression"
+    id = Column(Integer, primary_key=True)
+    value = Column(String(320), unique=True, index=True)
+    reason = Column(String(255))
+    created_at = Column(DateTime, default=utcnow)
+
+
+class Event(Base):
+    """Журнал событий для метрик: audit_view, meeting, won, lost, status..."""
+    __tablename__ = "events"
+    id = Column(Integer, primary_key=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), index=True, nullable=True)
+    kind = Column(String(40), index=True)
+    meta = Column(JSON)
+    is_demo = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=utcnow, index=True)
+
+
+class Tender(Base):
+    """Госзакупки: это не холодный аутрич, а заявка через портал закупок."""
+    __tablename__ = "tenders"
+    id = Column(Integer, primary_key=True)
+    source = Column(String(30), index=True)       # ted / fts / sam / canadabuys
+    external_id = Column(String(200), unique=True, index=True)
+    title = Column(String(1000))
+    description = Column(Text)
+    buyer = Column(String(500))
+    country = Column(String(2), index=True)
+    value = Column(Float)
+    currency = Column(String(8))
+    deadline = Column(DateTime, index=True)
+    published_at = Column(DateTime)
+    url = Column(String(1000))
+    codes = Column(JSON)                            # CPV / NAICS / GSIN
+    fit = Column(Integer)
+    ai = Column(JSON)                               # go/no-go, требования, риски
+    status = Column(String(20), default="new", index=True)
+    created_at = Column(DateTime, default=utcnow, index=True)
+
+
+class Social(Base):
+    """Соцсети и мессенджеры компании, найденные на сайте или в OpenStreetMap."""
+    __tablename__ = "socials"
+    __table_args__ = (UniqueConstraint("company_id", "kind", "handle"),)
+    id = Column(Integer, primary_key=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), index=True)
+    kind = Column(String(20))       # telegram / whatsapp / instagram / facebook / linkedin
+    handle = Column(String(300))    # @username, номер телефона или URL профиля
+    url = Column(String(1000))
+    source_url = Column(String(1000))
+    created_at = Column(DateTime, default=utcnow)
+    company = relationship("Company", backref="socials")
+
+
+CONV_STATUS = {
+    "greeting_draft": "Приветствие на проверке",
+    "greeting_approved": "Приветствие в очереди",
+    "greeting_sent": "Ждём ответа",
+    "replied": "Ответил — готовим предложение",
+    "pitch_draft": "Предложение на проверке",
+    "pitch_approved": "Предложение в очереди",
+    "pitch_sent": "Предложение отправлено",
+    "talking": "Идёт диалог",
+    "meeting": "Встреча",
+    "won": "Сделка",
+    "lost": "Отказ",
+    "closed": "Закрыт",
+}
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+    id = Column(Integer, primary_key=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), index=True)
+    channel = Column(String(20))            # telegram / whatsapp
+    handle = Column(String(300))
+    peer_id = Column(String(64))            # id пользователя Telegram после первой отправки
+    owner_name = Column(String(255))
+    status = Column(String(30), default="greeting_draft", index=True)
+    analysis = Column(JSON)                 # боли и решение после ответа лида
+    prototype_html = Column(Text)
+    prototype_token = Column(String(32), unique=True, default=lambda: secrets.token_urlsafe(12))
+    last_inbound_at = Column(DateTime)
+    created_at = Column(DateTime, default=utcnow, index=True)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+    company = relationship("Company")
+    messages = relationship("ChatMessage", back_populates="conversation", cascade="all, delete-orphan",
+                            order_by="ChatMessage.created_at")
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+    id = Column(Integer, primary_key=True)
+    conversation_id = Column(Integer, ForeignKey("conversations.id"), index=True)
+    direction = Column(String(3))           # out / in
+    kind = Column(String(20))               # greeting / pitch / followup / reply / manual
+    text = Column(Text)
+    status = Column(String(20), default="draft", index=True)  # draft / approved / sent / received / cancelled
+    external_id = Column(String(64))
+    sent_at = Column(DateTime, index=True)
+    created_at = Column(DateTime, default=utcnow)
+    conversation = relationship("Conversation", back_populates="messages")
+
+
+class RunLog(Base):
+    __tablename__ = "runs"
+    id = Column(Integer, primary_key=True)
+    kind = Column(String(40))
+    status = Column(String(20), default="running")
+    stats = Column(JSON)
+    log = Column(Text, default="")
+    started_at = Column(DateTime, default=utcnow)
+    finished_at = Column(DateTime)

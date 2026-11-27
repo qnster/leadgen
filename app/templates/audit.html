@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Quick review — {{ c.name or c.domain }}</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+{% set ps = (c.audit or {}).get('pagespeed') or {} %}
+{% set b = c.brief or {} %}
+{% set perf, a11y = ps.get('performance'), ps.get('accessibility') %}
+<main style="max-width:760px;margin:0 auto">
+  <h1>Quick review: {{ c.name or c.domain }}</h1>
+  <p class="muted">Prepared by {{ settings.company_name }} from public data only.</p>
+  {% if perf is not none or a11y is not none %}
+  <div class="grid half">
+    {% if perf is not none %}<div class="card kpi"><div class="label">Mobile performance</div><div class="value">{{ (perf * 100)|round|int }}/100</div><div class="sub">LCP {{ ps.get('lcp') or '—' }} · CLS {{ ps.get('cls') or '—' }}</div></div>{% endif %}
+    {% if a11y is not none %}<div class="card kpi"><div class="label">Accessibility</div><div class="value">{{ (a11y * 100)|round|int }}/100</div><div class="sub">relevant for EAA (EU) and ADA (US)</div></div>{% endif %}
+  </div>
+  {% endif %}
+  {% if ps.a11y_failures %}<div class="card"><h2>Accessibility checks that failed</h2>{% for f in ps.a11y_failures %}<div>• {{ f }}</div>{% endfor %}</div>{% endif %}
+  {% if b.top_complaints %}<div class="card"><h2>What users complain about</h2>{% for p in b.top_complaints %}<div>• {{ p }}</div>{% endfor %}</div>{% endif %}
+  {% if b.hooks %}<div class="card"><h2>What we noticed</h2>{% for h in b.hooks %}<div>• {{ h.fact }}</div>{% endfor %}</div>{% endif %}
+  <div class="card"><h2>Want the full breakdown?</h2><p>Reply to the email and we'll walk you through what to fix first — 15 minutes, no strings attached.</p>
+    <p class="muted small">{{ settings.sender_name }}, {{ settings.sender_title }} · {{ settings.company_name }} · {{ settings.company_site }}</p></div>
+</main>
+</body></html>

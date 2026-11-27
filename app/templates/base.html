@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Лидогенератор{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="layout">
+  <nav class="side">
+    <div class="brand">Лидогенератор</div>
+    <a href="/" class="{{ 'active' if path == '/' }}">Дашборд</a>
+    <a href="/leads" class="{{ 'active' if path.startswith('/leads') }}">Лиды</a>
+    <a href="/review" class="{{ 'active' if path == '/review' }}">Проверка писем {% if nav_review %}<span class="badge">{{ nav_review }}</span>{% endif %}</a>
+    <a href="/messengers" class="{{ 'active' if path.startswith('/messengers') }}">Мессенджеры {% if nav_messengers %}<span class="badge">{{ nav_messengers }}</span>{% endif %}</a>
+    <a href="/leads?status=linkedin_task">Задачи LinkedIn {% if nav_linkedin %}<span class="badge">{{ nav_linkedin }}</span>{% endif %}</a>
+    <a href="/leads?status=needs_domain">Нужен домен {% if nav_domain %}<span class="badge">{{ nav_domain }}</span>{% endif %}</a>
+    <a href="/tenders" class="{{ 'active' if path == '/tenders' }}">Тендеры {% if nav_tenders %}<span class="badge">{{ nav_tenders }}</span>{% endif %}</a>
+    <a href="/replies" class="{{ 'active' if path == '/replies' }}">Ответы</a>
+    <a href="/suppression" class="{{ 'active' if path == '/suppression' }}">Стоп-лист</a>
+    <a href="/runs" class="{{ 'active' if path == '/runs' }}">Запуски {% if running %}<span class="badge">идёт</span>{% endif %}</a>
+    <a href="/settings" class="{{ 'active' if path == '/settings' }}">Настройки</a>
+    <div class="bottom"><a href="/logout" class="muted">Выйти</a></div>
+  </nav>
+  <main>
+    {% if settings.dry_run %}<div class="banner">DRY RUN: письма помечаются отправленными, но реально не уходят. Выключается в .env (DRY_RUN=false).</div>{% endif %}
+    {% if settings.insecure_password %}<div class="banner">Задайте свой ADMIN_PASSWORD в .env перед публикацией админки в интернете.</div>{% endif %}
+    {% if not settings.ai_enabled %}<div class="banner">AI выключен (нет ANTHROPIC_API_KEY): брифы и письма собираются по шаблонам.</div>{% endif %}
+    {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>

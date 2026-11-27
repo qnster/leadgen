@@ -1,0 +1,9 @@
+{
+  "cpv_prefixes": ["722", "7241", "72413", "72415", "7242", "48"],
+  "cpv_ted": ["72000000", "72200000", "72210000", "72212000", "72230000", "72400000", "72413000", "48000000"],
+  "naics": ["541511", "541512"],
+  "keywords": ["software", "web site", "website", "web application", "mobile app", "application development",
+               "digital platform", "portal", "app development", "ux", "e-commerce"],
+  "exclude_keywords": ["hardware", "printer", "licen", "microsoft 365", "telephony", "cabling"],
+  "ted_countries": ["FRA", "NLD", "SWE", "FIN", "IRL", "BEL", "DEU", "AUT"]
+}

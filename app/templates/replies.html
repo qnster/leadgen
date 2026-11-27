@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Ответы{% endblock %}
+{% block content %}
+<h1>Ответы</h1>
+<div class="card" style="padding:0;overflow-x:auto">
+<table>
+  <tr><th>Когда</th><th>Компания</th><th>От кого</th><th>Категория</th><th>Суть</th></tr>
+  {% for r in rows %}
+  <tr><td class="small muted">{{ r.received_at.strftime('%d.%m %H:%M') }}</td>
+    <td><a href="/leads/{{ r.company_id }}">{{ r.company.name or r.company.domain }}</a></td>
+    <td class="small">{{ r.from_email }}</td>
+    <td><span class="pill {{ 'ok' if r.category in ['interested','question','referral'] else 'bad' if r.category in ['unsubscribe','negative','bounce'] else '' }}">{{ REPLY_LABELS.get(r.category, r.category) }}</span></td>
+    <td class="small">{{ r.summary or '' }}<div class="muted">{{ (r.body or '')[:160] }}</div></td></tr>
+  {% else %}<tr><td colspan="5" class="muted">Ответов пока нет.</td></tr>{% endfor %}
+</table>
+</div>
+{% endblock %}

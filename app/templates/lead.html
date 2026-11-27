@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name or c.domain }}{% endblock %}
+{% block content %}
+{% set b = c.brief or {} %}
+<div class="row" style="margin-bottom:12px">
+  <h1 style="margin:0">{% if c.tier %}<span class="tier {{ c.tier }}">{{ c.tier }}</span> {% endif %}{{ c.name or c.domain }}</h1>
+  <span class="pill">{{ STATUS_LABELS.get(c.status, c.status) }}</span>
+  <div class="spacer"></div>
+  <form method="post" action="/leads/{{ c.id }}/process"><button>Обработать заново</button></form>
+  <form method="post" action="/leads/{{ c.id }}/status" class="row" style="gap:6px">
+    <select name="status">{% for key, label in STATUS_LABELS.items() %}<option value="{{ key }}" {{ 'selected' if c.status == key }}>{{ label }}</option>{% endfor %}</select>
+    <button class="primary">Сменить статус</button>
+  </form>
+</div>
+
+{% if c.status == 'needs_domain' %}
+<div class="card" style="border-color:var(--warn)">
+  <h2>Нужен сайт компании</h2>
+  <p class="small muted">В заявке SEC нет сайта, а автоматически подобрать домен не удалось. Найдите сайт в Google по названию и городу{% for s in c.signals if s.detail and s.detail.city %}{% if loop.first %} ({{ s.detail.city }}, {{ s.detail.state }}){% endif %}{% endfor %} и вставьте сюда.</p>
+  <form method="post" action="/leads/{{ c.id }}/domain" class="row" style="gap:6px">
+    <input name="domain" placeholder="example.com" required><button class="primary">Сохранить домен</button>
+    <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q={{ (c.name ~ ' official website')|urlencode }}">Искать в Google</a>
+  </form>
+</div>
+{% endif %}
+<div class="grid two">
+  <div>
+    <div class="card">
+      <h2>Бриф</h2>
+      <dl class="kv">
+        <dt>Сайт</dt><dd><a href="https://{{ c.domain }}" target="_blank" rel="noopener">{{ c.domain }}</a></dd>
+        <dt>Страна</dt><dd>{{ c.country or '—' }}</dd>
+        <dt>О компании</dt><dd>{{ b.summary or '—' }}</dd>
+        <dt>Отрасль / размер</dt><dd>{{ b.industry or '—' }} · {{ b.size_guess or '—' }}</dd>
+        <dt>Соответствие ICP</dt><dd>{{ c.fit if c.fit is not none else '—' }}/100 — {{ c.fit_reason or '' }}</dd>
+        <dt>Скор</dt><dd>{{ c.score|round(1) if c.score else '—' }}</dd>
+        <dt>Вероятные боли</dt><dd>{% for p in b.pains or [] %}<div>• {{ p }}</div>{% else %}—{% endfor %}</dd>
+        <dt>Зацепки</dt><dd>{% for h in b.hooks or [] %}<div>• {{ h.fact }} {% if h.source %}<a class="small" href="{{ h.source }}" target="_blank" rel="noopener">источник</a>{% endif %}</div>{% else %}—{% endfor %}</dd>
+        {% if b.top_complaints %}<dt>Жалобы в отзывах</dt><dd>{% for p in b.top_complaints %}<div>• {{ p }}</div>{% endfor %}</dd>{% endif %}
+        <dt>Что предложить</dt><dd>{{ b.recommended_offer or '—' }}</dd>
+        {% if b.ai_error %}<dt>AI</dt><dd style="color:var(--bad)">{{ b.ai_error }}</dd>{% endif %}
+      </dl>
+    </div>
+
+    <div class="card">
+      <h2>Письма</h2>
+      {% for m in c.messages %}
+        <div style="margin-bottom:14px">
+          <div class="row small"><b>Шаг {{ m.step }}</b><span class="pill {{ 'ok' if m.status == 'sent' else 'bad' if m.status in ['bounced','rejected'] else '' }}">{{ m.status }}</span>
+            <span class="muted">{{ m.model or '' }}{% if m.judge_score is not none %} · проверка {{ m.judge_score }}/100{% endif %}</span>
+            <span class="muted">{{ m.sent_at.strftime('%d.%m %H:%M') if m.sent_at else ('в очереди с ' ~ m.due_at.strftime('%d.%m') if m.due_at else '') }}</span></div>
+          <div class="email" style="margin-top:6px"><b>{{ m.subject }}</b>
+{{ m.body }}</div>
+          {% if m.judge_notes %}<div class="small muted">{{ m.judge_notes }}</div>{% endif %}
+        </div>
+      {% else %}<p class="muted">Писем нет.</p>{% endfor %}
+    </div>
+
+    <div class="card">
+      <h2>Ответы</h2>
+      {% for r in c.replies %}
+        <div style="margin-bottom:10px"><span class="pill accent">{{ REPLY_LABELS.get(r.category, r.category) }}</span>
+          <span class="small muted">{{ r.from_email }} · {{ r.received_at.strftime('%d.%m %H:%M') }}</span>
+          <div class="small">{{ r.summary or '' }}</div><div class="email small">{{ r.body[:800] }}</div></div>
+      {% endfor %}
+      <form method="post" action="/leads/{{ c.id }}/reply">
+        <p class="small muted">Добавить ответ вручную (например, пришёл в LinkedIn) — AI разберёт его так же, как письмо:</p>
+        <input class="wide" name="from_email" placeholder="email отправителя (необязательно)">
+        <p><textarea name="text" placeholder="Текст ответа" required style="min-height:80px"></textarea></p>
+        <button>Разобрать ответ</button>
+      </form>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>Комплаенс</h2>
+      <p>{% if c.channel %}<span class="pill {{ 'ok' if c.channel == 'email' else 'warn' }}">{{ c.channel }}</span>{% endif %}</p>
+      <p class="small">{{ c.compliance_note or '—' }}</p>
+    </div>
+    <div class="card">
+      <h2>Сигналы</h2>
+      {% for s in c.signals %}
+        <div style="margin-bottom:10px"><span class="pill accent">{{ SIGNAL_LABELS.get(s.type, s.type) }}</span>
+          <div>{{ s.title }}</div>
+          <div class="small muted">сила {{ (s.strength * 100)|round|int }}% · {{ s.detected_at.strftime('%d.%m.%Y') }}
+          {% if s.evidence_url %}· <a href="{{ s.evidence_url }}" target="_blank" rel="noopener">доказательство</a>{% endif %}</div></div>
+      {% else %}<p class="muted">Нет сигналов</p>{% endfor %}
+    </div>
+    <div class="card">
+      <h2>Контакты</h2>
+      {% for ct in c.contacts %}
+        <div style="margin-bottom:8px">{{ ct.email }} {% if ct.is_generic %}<span class="pill">общий</span>{% endif %}
+          {% if ct.mx_ok is false %}<span class="pill bad">нет MX</span>{% endif %}
+          <div class="small muted">найден: {% if ct.source_url and ct.source_url.startswith('http') %}<a href="{{ ct.source_url }}" target="_blank" rel="noopener">{{ ct.source_url[:60] }}</a>{% else %}{{ ct.source_url }}{% endif %}</div></div>
+      {% else %}<p class="muted">На сайте не нашли email.</p>{% endfor %}
+    </div>
+    <div class="card">
+      <h2>Автоаудит</h2>
+      {% set ps = (c.audit or {}).get('pagespeed') or {} %}
+      <dl class="kv">
+        <dt>Платформа</dt><dd>{{ (c.audit or {}).get('platform') or '—' }}</dd>
+        {% set perf, a11y = ps.get('performance'), ps.get('accessibility') %}
+        <dt>Скорость</dt><dd>{{ (perf * 100)|round|int if perf is not none else '—' }}</dd>
+        <dt>Доступность</dt><dd>{{ (a11y * 100)|round|int if a11y is not none else '—' }}{% if ps.get('error') %} <span class="small muted">{{ ps.get('error') }}</span>{% endif %}</dd>
+      </dl>
+      <p class="small">Страница для клиента: <a href="{{ audit_url }}" target="_blank" rel="noopener">{{ audit_url }}</a></p>
+    </div>
+    <div class="card">
+      <h2>Соцсети и мессенджеры</h2>
+      {% for s in c.socials %}<div class="small" style="margin-bottom:4px"><span class="pill accent">{{ s.kind }}</span>
+        {% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.handle }}</a>{% else %}{{ s.handle }}{% endif %}</div>
+      {% else %}<p class="muted small">Не найдены</p>{% endfor %}
+    </div>
+    <div class="card">
+      <h2>События</h2>
+      {% for e in events %}<div class="small">{{ e.created_at.strftime('%d.%m %H:%M') }} — {{ e.kind }}</div>{% else %}<p class="muted small">Нет</p>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

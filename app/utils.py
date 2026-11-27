@@ -1,0 +1,50 @@
+from datetime import datetime, timezone
+from urllib.parse import urlparse
+
+
+def utcnow() -> datetime:
+    """Naive UTC: so SQLite and Postgres store the same thing."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def parse_iso(value) -> datetime | None:
+    if not value:
+        return None
+    try:
+        if isinstance(value, (int, float)):  # Lever: epoch ms
+            return datetime.fromtimestamp(value / 1000, tz=timezone.utc).replace(tzinfo=None)
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if dt.tzinfo:
+            dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt
+    except (ValueError, OSError):
+        return None
+
+
+# Домены, которые не являются сайтом компании
+_NOT_COMPANY = (
+    "apple.com", "google.com", "facebook.com", "instagram.com", "linkedin.com",
+    "twitter.com", "x.com", "youtube.com", "tiktok.com", "github.com", "github.io",
+    "linktr.ee", "medium.com", "wordpress.com", "blogspot.com", "notion.site",
+    "sites.google.com", "wixsite.com", "carrd.co", "bit.ly",
+)
+
+
+def domain_from_url(url: str | None) -> str | None:
+    if not url:
+        return None
+    if "://" not in url:
+        url = "https://" + url
+    host = (urlparse(url).hostname or "").lower().strip(".")
+    if host.startswith("www."):
+        host = host[4:]
+    if not host or "." not in host:
+        return None
+    if any(host == d or host.endswith("." + d) for d in _NOT_COMPANY):
+        return None
+    return host
+
+
+def email_domain_matches(email: str, domain: str) -> bool:
+    d = email.rsplit("@", 1)[-1].lower()
+    return d == domain or d.endswith("." + domain) or domain.endswith("." + d)

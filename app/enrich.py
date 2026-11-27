@@ -1,0 +1,217 @@
+"""Обогащение: обход сайта компании, поиск опубликованных email, признаки платформы,
+аудит PageSpeed (скорость + доступность). Всё бесплатно."""
+import re
+
+import dns.exception
+import dns.resolver
+from bs4 import BeautifulSoup
+from sqlalchemy.orm import Session
+
+from .collectors.common import add_signal, http_client, is_suppressed
+from .config import settings
+from .models import Company, Contact
+from .utils import email_domain_matches, utcnow
+
+PATHS = ["", "/contact", "/contact-us", "/about", "/about-us", "/team", "/company", "/impressum"]
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}")
+BAD_EMAIL_END = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".css", ".js")
+GENERIC = {"info", "hello", "contact", "office", "team", "sales", "mail", "enquiries", "inquiries", "hi",
+           "partners", "partnerships", "business", "bd", "admin"}
+# Адреса, на которые продавать нельзя или бессмысленно
+SKIP_LOCAL = {"privacy", "legal", "press", "media", "jobs", "careers", "billing", "accounts", "webmaster",
+              "abuse", "security", "dpo", "gdpr", "support", "help", "feedback", "hr", "recruiting", "investors",
+              "ir", "compliance", "dmca", "copyright", "service", "customerservice", "returns", "orders"}
+PLATFORMS = [
+    ("bubble", ["bubbleapps.io", "bubble.io/", "/package/run_js/"]),
+    ("lovable", ["lovable.app", "lovable-tagger", "gptengineer"]),
+    ("bolt", ["bolt.new", "bolt.host"]),
+    ("replit", [".replit.app", "replit.com/@"]),
+    ("flutterflow", ["flutterflow"]),
+    ("adalo", ["adalo.com"]),
+    ("glide", ["glideapp"]),
+    ("webflow", ['content="webflow"']),
+    ("shopify", ["cdn.shopify.com"]),
+    ("wix", ["wixstatic.com"]),
+    ("wordpress", ["wp-content"]),
+]
+NOCODE = {"bubble", "lovable", "bolt", "replit", "flutterflow", "adalo", "glide"}
+TLD_COUNTRY = [(".co.uk", "GB"), (".uk", "GB"), (".com.au", "AU"), (".au", "AU"), (".ca", "CA"),
+               (".de", "DE"), (".at", "AT"), (".fr", "FR"), (".nl", "NL"), (".se", "SE"), (".fi", "FI"),
+               (".dk", "DK"), (".it", "IT"), (".es", "ES"), (".pl", "PL"), (".ie", "IE"), (".be", "BE"),
+               (".ch", "CH"), (".no", "NO"), (".pt", "PT"), (".us", "US")]
+SOCIAL_RE = {
+    "telegram": re.compile(r"https?://(?:t|telegram)\.me/([A-Za-z][A-Za-z0-9_]{4,31})(?![A-Za-z0-9_/])"),
+    "whatsapp": re.compile(r"(?:https?://wa\.me/|https?://api\.whatsapp\.com/send/?\?phone=|whatsapp://send\?phone=)"
+                           r"\+?(\d{8,15})"),
+    "instagram": re.compile(r"https?://(?:www\.)?instagram\.com/([A-Za-z0-9_.]{2,30})/?(?=[\"'?#\s<])"),
+    "facebook": re.compile(r"https?://(?:www\.|m\.)?facebook\.com/([A-Za-z0-9.\-]{3,60})/?(?=[\"'?#\s<])"),
+    "linkedin": re.compile(r"https?://(?:www\.)?linkedin\.com/((?:company|in)/[A-Za-z0-9\-_%]{2,80})"),
+}
+TG_SKIP = {"share", "joinchat", "addstickers", "proxy", "socks", "iv", "setlanguage"}
+SOCIAL_SKIP = {"sharer", "sharer.php", "share", "tr", "plugins", "dialog", "p", "explore", "reel", "stories",
+               "accounts", "privacy", "help", "policies", "watch", "groups", "events", "pages", "profile.php"}
+COPYRIGHT_RE =re.compile(r"(?:©|&copy;|copyright)\s*(?:\d{4}\s*[-–]\s*)?(\d{4})", re.I)
+
+
+GENERIC_2LETTER = {".io", ".co", ".ai", ".me", ".tv", ".gg", ".ly", ".so", ".to", ".fm", ".app", ".dev"}
+
+
+def country_from_domain(domain: str) -> str | None:
+    for tld, cc in TLD_COUNTRY:
+        if domain.endswith(tld):
+            return cc
+    tld = "." + domain.rsplit(".", 1)[-1]
+    if len(tld) == 3 and tld not in GENERIC_2LETTER:  # другие ccTLD (.sa, .br…) — страна без правил
+        return tld[1:].upper()
+    return None
+
+
+def has_mx(domain: str) -> bool | None:
+    """True/False — точно знаем; None — DNS не ответил (не блокируем адрес)."""
+    resolvers = [dns.resolver.Resolver()]
+    public = dns.resolver.Resolver(configure=False)
+    public.nameservers = ["1.1.1.1", "8.8.8.8"]
+    resolvers.append(public)
+    for r in resolvers:
+        try:
+            return len(r.resolve(domain, "MX", lifetime=5)) > 0
+        except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+            return False
+        except (dns.exception.DNSException, OSError):
+            continue
+    return None
+
+
+def run_pagespeed(url: str) -> dict | None:
+    params = [("url", url), ("strategy", "mobile"), ("category", "performance"), ("category", "accessibility")]
+    if settings.pagespeed_key:
+        params.append(("key", settings.pagespeed_key))
+    try:
+        with http_client(timeout=90) as c:
+            r = c.get("https://www.googleapis.com/pagespeedonline/v5/runPagespeed", params=params)
+        if r.status_code != 200:
+            return {"error": f"HTTP {r.status_code}"}
+        lh = r.json().get("lighthouseResult", {})
+        cats = lh.get("categories", {})
+        audits = lh.get("audits", {})
+        failed_a11y = [a.get("title") for a in audits.values()
+                       if a.get("score") == 0 and a.get("scoreDisplayMode") == "binary"
+                       and a.get("id", "") in {"color-contrast", "image-alt", "label", "link-name", "button-name",
+                                               "document-title", "html-has-lang", "heading-order", "meta-viewport"}]
+        return {
+            "performance": cats.get("performance", {}).get("score"),
+            "accessibility": cats.get("accessibility", {}).get("score"),
+            "lcp": audits.get("largest-contentful-paint", {}).get("displayValue"),
+            "cls": audits.get("cumulative-layout-shift", {}).get("displayValue"),
+            "a11y_failures": failed_a11y[:8],
+            "checked_at": utcnow().isoformat(timespec="seconds"),
+        }
+    except Exception as exc:
+        return {"error": str(exc)[:200]}
+
+
+def _text(html: str) -> str:
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style", "noscript", "svg"]):
+        tag.decompose()
+    return re.sub(r"\s+", " ", soup.get_text(" ")).strip()
+
+
+def enrich(db: Session, company: Company, log=print) -> None:
+    pages: dict[str, str] = {}
+    home_url = None
+    with http_client(timeout=12) as c:
+        for base in (f"https://{company.domain}", f"https://www.{company.domain}", f"http://{company.domain}"):
+            try:
+                r = c.get(base)
+                if r.status_code < 400 and "html" in r.headers.get("content-type", ""):
+                    home_url = str(r.url).rstrip("/")
+                    pages[home_url] = r.text
+                    break
+            except Exception:
+                continue
+        if not home_url:
+            company.status = "unreachable"
+            company.error = "Сайт не открылся"
+            return
+        for p in PATHS[1:]:
+            try:
+                r = c.get(home_url + p)
+                if r.status_code == 200 and "html" in r.headers.get("content-type", ""):
+                    pages[str(r.url)] = r.text
+            except Exception:
+                continue
+
+    # Контакты: только адреса на домене компании, с URL-доказательством
+    found: dict[str, str] = {}
+    for url, html in pages.items():
+        for raw in set(EMAIL_RE.findall(html)):
+            e = raw.lower().strip(".")
+            if e.endswith(BAD_EMAIL_END) or e.startswith(("noreply", "no-reply", "donotreply")):
+                continue
+            if not email_domain_matches(e, company.domain) or e in found:
+                continue
+            if re.split(r"[.+_-]", e.split("@")[0])[0] in SKIP_LOCAL:
+                continue
+            found[e] = url
+    mx = has_mx(company.domain) if found else None
+    existing = {ct.email for ct in company.contacts}
+    for e, url in found.items():
+        if e in existing or is_suppressed(db, e):
+            continue
+        local = e.split("@")[0]
+        company.contacts.append(Contact(email=e, source_url=url, mx_ok=mx,
+                                        is_generic=local in GENERIC or local.split(".")[0] in GENERIC))
+
+    home_html = pages[home_url]
+    company.page_text = " ".join(_text(h) for h in pages.values())[:15000]
+
+    # Соцсети и мессенджеры, опубликованные на сайте
+    from .collectors.local_business import add_social
+    for url, html in pages.items():
+        for kind, rx in SOCIAL_RE.items():
+            for m in rx.finditer(html):
+                handle = m.group(1)
+                if kind == "telegram" and handle.lower() in TG_SKIP:
+                    continue
+                if kind in ("instagram", "facebook") and handle.lower() in SOCIAL_SKIP:
+                    continue
+                add_social(db, company, kind, handle, m.group(0), url)
+    low_home = home_html.lower()
+    if 'name="viewport"' not in low_home and "name='viewport'" not in low_home:
+        add_signal(db, company, "no_mobile", "На сайте нет мобильной вёрстки (нет meta viewport)", {}, home_url, 0.55)
+    if home_url.startswith("http://"):
+        add_signal(db, company, "no_https", "Сайт открывается без HTTPS", {}, home_url, 0.4)
+    if not company.country:
+        company.country = country_from_domain(company.domain)
+
+    low = home_html.lower()
+    platform = next((name for name, marks in PLATFORMS if any(m in low for m in marks)), None)
+    audit = dict(company.audit or {})
+    audit["platform"] = platform
+    if platform in NOCODE:
+        add_signal(db, company, "nocode_platform", f"Продукт/сайт сделан на {platform}",
+                   {"platform": platform}, home_url, 0.55)
+    years = [int(y) for y in COPYRIGHT_RE.findall(home_html) if 1995 < int(y) <= utcnow().year]
+    if years and max(years) <= utcnow().year - 3:
+        audit["copyright_year"] = max(years)
+        add_signal(db, company, "outdated_site", f"В футере сайта © {max(years)}",
+                   {"year": max(years)}, home_url, 0.3)
+
+    if settings.pagespeed_enabled:
+        ps = run_pagespeed(home_url)
+        audit["pagespeed"] = ps
+        if ps and "error" not in ps:
+            perf, a11y = ps.get("performance"), ps.get("accessibility")
+            if perf is not None and perf < 0.5:
+                add_signal(db, company, "slow_site", f"Скорость мобильной версии {round(perf * 100)}/100",
+                           ps, home_url, 0.45 if perf >= 0.3 else 0.6)
+            if a11y is not None and a11y < 0.8:
+                add_signal(db, company, "accessibility",
+                           f"Доступность {round(a11y * 100)}/100 (риск EAA/ADA)", ps, home_url, 0.45)
+        elif ps:
+            log(f"PageSpeed {company.domain}: {ps.get('error')}")
+    audit["home_url"] = home_url
+    company.audit = audit
+    company.status = "enriched"
+    company.error = None

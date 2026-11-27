@@ -1,0 +1,39 @@
+# Render Blueprint: бесплатный веб-сервис. База — Supabase, расписание — cron-job.org (/cron/...).
+services:
+  - type: web
+    name: leadgen
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL          # строка Session pooler из Supabase
+        sync: false
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: SECRET_KEY
+        generateValue: true
+      - key: CRON_TOKEN
+        generateValue: true
+      - key: PUBLIC_BASE_URL       # https://leadgen-xxxx.onrender.com или ваш домен
+        sync: false
+      - key: ENABLE_SCHEDULER
+        value: "false"
+      - key: DRY_RUN
+        value: "true"
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: PAGESPEED_API_KEY
+        sync: false
+      - key: SEC_USER_AGENT
+        value: White Digital hello@white-digital.com
+      - key: SENDER_NAME
+        value: Anatolii Kharchuk
+      - key: SENDER_TITLE
+        value: Founder & CEO
+      - key: COMPANY_NAME
+        value: White Digital
+      - key: COMPANY_SITE
+        value: white-digital.com
+      - key: COMPANY_ADDRESS
+        value: Whitedigital Agency OÜ, Kaupmehe tn 7-120, 10114 Tallinn, Estonia

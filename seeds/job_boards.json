@@ -1,0 +1,9 @@
+[
+  {"name": "Neo Financial", "domain": "neofinancial.com", "country": "CA", "ats": "ashby", "token": "neofinancial", "why": "финтех, ищут React Native разработчика — наш стек"},
+  {"name": "Partiful", "domain": "partiful.com", "country": "US", "ats": "ashby", "token": "partiful", "why": "небольшой consumer/social стартап, несколько full-stack вакансий"},
+  {"name": "Acorns", "domain": "acorns.com", "country": "US", "ats": "ashby", "token": "acorns", "why": "финтех, mobile и full-stack вакансии"},
+  {"name": "Speak", "domain": "speak.com", "country": "US", "ats": "ashby", "token": "speak", "why": "edtech-приложение, full-stack и backend вакансии"},
+  {"name": "Outschool", "domain": "outschool.com", "country": "US", "ats": "ashby", "token": "outschool", "why": "edtech-маркетплейс, full-stack вакансия"},
+  {"name": "Mercury", "domain": "mercury.com", "country": "US", "ats": "greenhouse", "token": "mercury", "why": "финтех, нанимают в mobile-направление"},
+  {"name": "Lendable", "domain": "lendable.co.uk", "country": "GB", "ats": "ashby", "token": "lendable", "why": "финтех UK, 11 инженерных вакансий"}
+]

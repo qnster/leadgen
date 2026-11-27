@@ -1,0 +1,18 @@
+{
+  "_comment": "Малый и средний бизнес из OpenStreetMap (бесплатно). Города и категории можно менять. Категории — теги OSM.",
+  "cities": [
+    {"name": "Austin", "country": "US", "admin_level": "8"},
+    {"name": "Manchester", "country": "GB", "admin_level": "8"},
+    {"name": "Toronto", "country": "CA", "admin_level": "6"},
+    {"name": "Brisbane", "country": "AU", "admin_level": "7"},
+    {"name": "Amsterdam", "country": "NL", "admin_level": "8"}
+  ],
+  "categories": [
+    "amenity=dentist", "amenity=clinic", "amenity=veterinary", "amenity=driving_school", "amenity=language_school",
+    "office=lawyer", "office=accountant", "office=estate_agent", "office=insurance", "office=travel_agent",
+    "craft=electrician", "craft=plumber", "craft=hvac", "shop=furniture", "shop=car_repair", "leisure=fitness_centre",
+    "tourism=hotel", "tourism=guest_house"
+  ],
+  "max_per_city": 150,
+  "google_places_queries": ["dental clinic", "law firm", "real estate agency", "fitness studio", "hotel"]
+}

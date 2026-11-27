@@ -1,0 +1,8 @@
+{
+  "countries": ["us", "gb", "ca", "au"],
+  "terms": ["booking", "fitness studio", "food delivery", "clinic", "property management", "loyalty"],
+  "limit": 50,
+  "max_rating": 3.5,
+  "min_ratings": 20,
+  "stale_days": 365
+}

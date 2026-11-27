@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Тендеры{% endblock %}
+{% block content %}
+<h1>Тендеры <span class="muted">{{ rows|length }}</span></h1>
+<p class="muted">Госзакупки — это не холодный аутрич: заявка подаётся через портал закупок. AI оценивает, подходит ли тендер команде из 12 человек с юрлицом в Эстонии.</p>
+<form class="card row" method="get" style="gap:8px">
+  <select name="status"><option value="">Все статусы</option>
+    {% for k, v in TENDER_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ v }}</option>{% endfor %}</select>
+  <select name="source"><option value="">Все источники</option>
+    {% for s in sources %}<option {{ 'selected' if f.source == s }}>{{ s }}</option>{% endfor %}</select>
+  <label class="small"><input type="checkbox" name="go" value="1" {{ 'checked' if f.go == '1' }}> только «стоит подавать»</label>
+  <label class="small"><input type="checkbox" name="show_closed" value="1" {{ 'checked' if f.show_closed }}> показать закрытые</label>
+  <button type="submit">Фильтр</button><a href="/tenders" class="muted">сбросить</a>
+</form>
+{% for t in rows %}
+{% set a = t.ai or {} %}
+<div class="card">
+  <div class="row small" style="margin-bottom:6px">
+    <span class="pill {{ 'ok' if a.go else 'bad' if a.go is defined else '' }}">{{ 'стоит подавать' if a.go else 'не подходит' if a.go is defined else 'не оценён' }}</span>
+    <span class="pill">соответствие {{ t.fit if t.fit is not none else '—' }}/100</span>
+    <span class="pill accent">{{ t.source }} · {{ t.country }}</span>
+    {% if t.deadline %}{% set left = (t.deadline - now).days %}
+      <span class="pill {{ 'bad' if left < 5 else 'warn' if left < 10 else '' }}">дедлайн {{ t.deadline.strftime('%d.%m.%Y') }} ({{ left }} дн.)</span>{% endif %}
+    {% if t.value %}<span class="muted">{{ '{:,.0f}'.format(t.value).replace(',', ' ') }} {{ t.currency or '' }}</span>{% endif %}
+    <div class="spacer"></div>
+    <form method="post" action="/tenders/{{ t.id }}/status" class="row" style="gap:6px">
+      <select name="status">{% for k, v in TENDER_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if t.status == k }}>{{ v }}</option>{% endfor %}</select>
+      <button>OK</button>
+    </form>
+  </div>
+  <div><b>{% if t.url %}<a href="{{ t.url }}" target="_blank" rel="noopener">{{ t.title }}</a>{% else %}{{ t.title }}{% endif %}</b></div>
+  <div class="small muted">{{ t.buyer or '' }}</div>
+  {% if a.summary %}<p class="small" style="margin:8px 0 4px">{{ a.summary }}</p>{% endif %}
+  {% if a.reason %}<p class="small muted" style="margin:0">{{ a.reason }}</p>{% endif %}
+  {% if a.requirements or a.risks or a.next_step %}
+  <details class="small" style="margin-top:6px"><summary class="muted">Требования и риски</summary>
+    {% for r in a.requirements or [] %}<div>• {{ r }}</div>{% endfor %}
+    {% for r in a.risks or [] %}<div style="color:var(--warn)">• {{ r }}</div>{% endfor %}
+    {% if a.next_step %}<p><b>Дальше:</b> {{ a.next_step }}</p>{% endif %}
+  </details>{% endif %}
+</div>
+{% else %}
+<div class="card muted">Тендеров нет. Запустите «Тендеры» на странице <a href="/runs">Запуски</a>.</div>
+{% endfor %}
+{% endblock %}

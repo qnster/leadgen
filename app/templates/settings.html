@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Настройки{% endblock %}
+{% block content %}
+<h1>Настройки</h1>
+<p class="muted">Меняются в файле .env и в папках profile/ и seeds/, после изменения перезапустите приложение.</p>
+<div class="grid half">
+  <div class="card">
+    <h2>Режим</h2>
+    <dl class="kv">
+      <dt>Отправка</dt><dd>{{ 'DRY RUN (ничего не уходит)' if settings.dry_run else 'боевая' }}</dd>
+      <dt>AI</dt><dd>{{ ('включён: ' ~ settings.model_fast ~ ' / ' ~ settings.model_smart) if settings.ai_enabled else 'выключен (шаблоны)' }}</dd>
+      <dt>Автоодобрение</dt><dd>{{ 'да, если проверка ≥ ' ~ settings.judge_threshold if settings.auto_approve else 'нет, каждое письмо смотрит человек' }}</dd>
+      <dt>Follow-up</dt><dd>через {{ settings.followup_days|join(', ') }} дн.</dd>
+      <dt>Компаний за запуск</dt><dd>{{ settings.max_companies_per_run }}</dd>
+      <dt>PageSpeed</dt><dd>{{ 'включён' if settings.pagespeed_enabled else 'выключен' }}{{ ' (с ключом)' if settings.pagespeed_key }}</dd>
+      <dt>Расписание</dt><dd>{{ 'включено' if settings.enable_scheduler else 'выключено' }}</dd>
+      <dt>Адрес админки</dt><dd>{{ settings.public_base_url }}</dd>
+    </dl>
+  </div>
+  <div class="card">
+    <h2>Подпись письма</h2>
+    <dl class="kv">
+      <dt>Отправитель</dt><dd>{{ settings.sender_name }}, {{ settings.sender_title }}</dd>
+      <dt>Компания</dt><dd>{{ settings.company_name }} · {{ settings.company_site }}</dd>
+      <dt>Почтовый адрес</dt><dd>{{ settings.company_address }}</dd>
+      <dt>Privacy notice</dt><dd>{{ settings.privacy_url or '— (нужен для ЕС/UK)' }}</dd>
+    </dl>
+    <h2 style="margin-top:16px">Ящики</h2>
+    {% for b in mailboxes %}<div>{{ b.email }} <span class="muted small">лимит {{ b.daily_limit or 30 }}/день</span></div>{% else %}<p class="muted">Не настроены</p>{% endfor %}
+  </div>
+</div>
+<div class="card">
+  <h2>Правила по странам</h2>
+  <table>
+    <tr><th>Рынок</th><th>Холодный email</th><th>Условия</th></tr>
+    {% for r in rules %}<tr><td>{{ r[0] }}</td><td>{{ r[1] }}</td><td class="small">{{ r[2] }}</td></tr>{% endfor %}
+  </table>
+  <p class="small muted">Это карта рисков, а не юридическая консультация — проверьте с юристом.</p>
+</div>
+{% endblock %}

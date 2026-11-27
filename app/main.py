@@ -1,0 +1,545 @@
+import secrets
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+from starlette.middleware.sessions import SessionMiddleware
+
+from . import compliance, metrics as metrics_mod, outreach, pipeline
+from .config import BASE_DIR, settings
+from .db import SessionLocal, init_db
+from .models import (CONV_STATUS, REPLY_LABELS, SIGNAL_LABELS, STATUS_LABELS, TENDER_STATUS, ChatMessage, Company,
+                     Contact, Conversation, Event, Message, RunLog, Suppression, Tender)
+from .utils import utcnow
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    sched = None
+    if settings.enable_scheduler:
+        from .scheduler import start
+        sched = start()
+    yield
+    if sched:
+        sched.shutdown(wait=False)
+
+
+app = FastAPI(title="Leadgen", lifespan=lifespan, docs_url=None, redoc_url=None)
+app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, max_age=14 * 24 * 3600,
+                   https_only=settings.public_base_url.startswith("https"))
+app.mount("/static", StaticFiles(directory=BASE_DIR / "app" / "static"), name="static")
+templates = Jinja2Templates(directory=BASE_DIR / "app" / "templates")
+templates.env.globals.update(STATUS_LABELS=STATUS_LABELS, SIGNAL_LABELS=SIGNAL_LABELS,
+                             REPLY_LABELS=REPLY_LABELS, TENDER_STATUS=TENDER_STATUS, CONV_STATUS=CONV_STATUS,
+                             settings=settings)
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+class NeedLogin(Exception):
+    pass
+
+
+@app.exception_handler(NeedLogin)
+async def _need_login(request: Request, exc: NeedLogin):
+    return RedirectResponse("/login", status_code=303)
+
+
+def auth(request: Request):
+    if not request.session.get("ok"):
+        raise NeedLogin()
+
+
+def render(request: Request, db: Session, name: str, **ctx):
+    ctx.update(
+        path=request.url.path,
+        nav_review=db.query(Message).filter(Message.status == "draft").count(),
+        nav_linkedin=db.query(Company).filter(Company.status == "linkedin_task").count(),
+        nav_domain=db.query(Company).filter(Company.status == "needs_domain").count(),
+        nav_tenders=db.query(Tender).filter(Tender.status == "new", Tender.fit >= 60,
+                                            or_(Tender.deadline.is_(None), Tender.deadline >= utcnow())).count(),
+        nav_messengers=db.query(ChatMessage).filter(ChatMessage.direction == "out", ChatMessage.status == "draft").count()
+        + len(_manual_queue(db)),
+        running=pipeline._lock.locked(),
+        flash=request.session.pop("flash", None),
+    )
+    return templates.TemplateResponse(request, name, ctx)
+
+
+def back(request: Request, url: str, flash: str | None = None):
+    if flash:
+        request.session["flash"] = flash
+    return RedirectResponse(url, status_code=303)
+
+
+# ------------------------------------------------------------------ auth
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request):
+    return templates.TemplateResponse(request, "login.html", {"error": None})
+
+
+@app.post("/login")
+def login(request: Request, password: str = Form(...)):
+    if secrets.compare_digest(password, settings.admin_password):
+        request.session["ok"] = True
+        return RedirectResponse("/", status_code=303)
+    return templates.TemplateResponse(request, "login.html", {"error": "Неверный пароль"}, status_code=401)
+
+
+@app.get("/logout")
+def logout(request: Request):
+    request.session.clear()
+    return RedirectResponse("/login", status_code=303)
+
+
+@app.get("/healthz")
+def healthz():
+    return {"ok": True}
+
+
+@app.api_route("/cron/{kind}", methods=["GET", "POST"])
+def cron(kind: str, token: str = ""):
+    """Внешнее расписание (cron-job.org) будит приложение и запускает задачу в фоне."""
+    if not settings.cron_token or not secrets.compare_digest(token, settings.cron_token):
+        return JSONResponse({"ok": False}, status_code=403)
+    if kind not in pipeline.RUN_KINDS:
+        return JSONResponse({"ok": False, "error": "unknown kind"}, status_code=404)
+    return {"ok": True, "started": pipeline.run_async(kind)}
+
+
+# ------------------------------------------------------------------ dashboard
+
+@app.get("/", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def dashboard(request: Request, days: int = 30, db: Session = Depends(get_db)):
+    days = days if days in (7, 30, 90) else 30
+    return render(request, db, "dashboard.html", m=metrics_mod.compute(db, days), days=days)
+
+
+@app.get("/api/metrics", dependencies=[Depends(auth)])
+def api_metrics(days: int = 30, db: Session = Depends(get_db)):
+    return JSONResponse(metrics_mod.compute(db, max(1, min(days, 365))))
+
+
+# ------------------------------------------------------------------ leads
+
+@app.get("/leads", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def leads(request: Request, status: str = "", tier: str = "", country: str = "", signal: str = "", q: str = "",
+          db: Session = Depends(get_db)):
+    stmt = select(Company)
+    if status:
+        stmt = stmt.where(Company.status == status)
+    if tier:
+        stmt = stmt.where(Company.tier == tier)
+    if country:
+        stmt = stmt.where(Company.country == country.upper())
+    if signal:
+        stmt = stmt.where(Company.primary_signal == signal)
+    if q:
+        stmt = stmt.where(or_(Company.domain.ilike(f"%{q}%"), Company.name.ilike(f"%{q}%")))
+    rows = db.scalars(stmt.order_by(Company.score.desc().nullslast(), Company.created_at.desc()).limit(500)).all()
+    countries = sorted({c for (c,) in db.execute(select(Company.country).distinct()).all() if c})
+    return render(request, db, "leads.html", rows=rows, countries=countries,
+                  f={"status": status, "tier": tier, "country": country, "signal": signal, "q": q})
+
+
+@app.get("/leads/{cid}", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def lead(request: Request, cid: int, db: Session = Depends(get_db)):
+    c = db.get(Company, cid)
+    if not c:
+        return back(request, "/leads", "Компания не найдена")
+    events = db.scalars(select(Event).where(Event.company_id == cid).order_by(Event.created_at.desc())).all()
+    return render(request, db, "lead.html", c=c, events=events, audit_url=f"{settings.public_base_url}/a/{c.audit_token}")
+
+
+@app.post("/leads/add", dependencies=[Depends(auth)])
+def lead_add(request: Request, domain: str = Form(...), country: str = Form(""), db: Session = Depends(get_db)):
+    from .collectors.common import upsert_company
+    from .utils import domain_from_url
+    d = domain_from_url(domain.strip())
+    if not d:
+        return back(request, "/leads", "Некорректный домен")
+    c = upsert_company(db, d, None, country.upper()[:2] or None, "manual")
+    if c is None:
+        return back(request, "/leads", "Домен в стоп-листе")
+    db.commit()
+    return back(request, f"/leads/{c.id}", "Компания добавлена — нажмите «Обработать»")
+
+
+@app.post("/leads/{cid}/status", dependencies=[Depends(auth)])
+def lead_status(request: Request, cid: int, status: str = Form(...), db: Session = Depends(get_db)):
+    c = db.get(Company, cid)
+    if c and status in STATUS_LABELS:
+        c.status = status
+        if status in ("meeting", "won", "lost"):
+            db.add(Event(company_id=cid, kind=status))
+        if status in ("won", "lost", "meeting"):
+            for m in c.messages:
+                if m.status in ("draft", "approved"):
+                    m.status = "cancelled"
+        db.commit()
+    return back(request, f"/leads/{cid}", "Статус обновлён")
+
+
+@app.post("/leads/{cid}/process", dependencies=[Depends(auth)])
+def lead_process(request: Request, cid: int, db: Session = Depends(get_db)):
+    c = db.get(Company, cid)
+    if not c:
+        return back(request, "/leads")
+    if c.status not in ("new", "enriched"):
+        c.status = "enriched" if c.page_text else "new"
+        for m in c.messages:
+            if m.status == "draft":
+                m.status = "cancelled"
+    db.commit()
+    try:
+        pipeline.process_company(db, c)
+        msg = "Компания обработана"
+    except Exception as exc:
+        db.rollback()
+        msg = f"Ошибка: {exc}"
+    return back(request, f"/leads/{cid}", msg)
+
+
+@app.post("/leads/{cid}/reply", dependencies=[Depends(auth)])
+def lead_reply(request: Request, cid: int, from_email: str = Form(""), text: str = Form(...),
+               db: Session = Depends(get_db)):
+    c = db.get(Company, cid)
+    if not c:
+        return back(request, "/leads")
+    sender = from_email.strip().lower() or (c.contacts[0].email if c.contacts else f"unknown@{c.domain}")
+    last = next((m for m in sorted(c.messages, key=lambda m: m.sent_at or utcnow(), reverse=True)
+                 if m.status == "sent"), None)
+    r = outreach.apply_reply(db, c, sender, text, last)
+    return back(request, f"/leads/{cid}", f"Ответ добавлен: {REPLY_LABELS.get(r.category, r.category)}")
+
+
+# ------------------------------------------------------------------ review queue
+
+@app.get("/review", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def review(request: Request, db: Session = Depends(get_db)):
+    drafts = db.scalars(select(Message).where(Message.status == "draft").order_by(Message.created_at)).all()
+    return render(request, db, "review.html", drafts=drafts, footer=outreach.footer())
+
+
+@app.post("/messages/{mid}/approve", dependencies=[Depends(auth)])
+def approve(request: Request, mid: int, subject: str = Form(...), body: str = Form(...),
+            db: Session = Depends(get_db)):
+    m = db.get(Message, mid)
+    if m:
+        m.subject, m.body, m.status, m.due_at = subject.strip(), body.strip(), "approved", utcnow()
+        db.commit()
+    return back(request, "/review", "Письмо одобрено и встанет в очередь отправки")
+
+
+@app.post("/messages/{mid}/reject", dependencies=[Depends(auth)])
+def reject(request: Request, mid: int, db: Session = Depends(get_db)):
+    m = db.get(Message, mid)
+    if m:
+        m.status = "rejected"
+        m.company.status = "manual_review"
+        db.commit()
+    return back(request, "/review", "Письмо отклонено")
+
+
+@app.post("/messages/{mid}/regenerate", dependencies=[Depends(auth)])
+def regenerate(request: Request, mid: int, db: Session = Depends(get_db)):
+    m = db.get(Message, mid)
+    if m and m.contact:
+        m.status = "cancelled"
+        pipeline.draft_first_email(db, m.company, m.contact)
+        db.commit()
+    return back(request, "/review", "Создан новый вариант")
+
+
+# ------------------------------------------------------------------ replies, suppression
+
+@app.get("/replies", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def replies(request: Request, db: Session = Depends(get_db)):
+    from .models import Reply
+    rows = db.scalars(select(Reply).order_by(Reply.received_at.desc()).limit(300)).all()
+    return render(request, db, "replies.html", rows=rows)
+
+
+@app.get("/suppression", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def suppression(request: Request, db: Session = Depends(get_db)):
+    rows = db.scalars(select(Suppression).order_by(Suppression.created_at.desc())).all()
+    return render(request, db, "suppression.html", rows=rows)
+
+
+@app.post("/suppression", dependencies=[Depends(auth)])
+def suppression_add(request: Request, value: str = Form(...), reason: str = Form(""), db: Session = Depends(get_db)):
+    v = value.strip().lower()
+    if v and "@" not in v:
+        v = "@" + v
+    if v and not db.scalar(select(Suppression).where(Suppression.value == v)):
+        db.add(Suppression(value=v, reason=reason or "вручную"))
+        db.commit()
+    return back(request, "/suppression", "Добавлено в стоп-лист")
+
+
+@app.post("/suppression/{sid}/delete", dependencies=[Depends(auth)])
+def suppression_delete(request: Request, sid: int, db: Session = Depends(get_db)):
+    s = db.get(Suppression, sid)
+    if s:
+        db.delete(s)
+        db.commit()
+    return back(request, "/suppression", "Удалено")
+
+
+# ------------------------------------------------------------------ runs, settings
+
+@app.get("/runs", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def runs(request: Request, db: Session = Depends(get_db)):
+    rows = db.scalars(select(RunLog).order_by(RunLog.started_at.desc()).limit(30)).all()
+    return render(request, db, "runs.html", rows=rows, kinds=pipeline.RUN_KINDS)
+
+
+@app.post("/runs/{kind}", dependencies=[Depends(auth)])
+def run_start(request: Request, kind: str):
+    if kind not in pipeline.RUN_KINDS:
+        return back(request, "/runs")
+    ok = pipeline.run_async(kind)
+    return back(request, "/runs", "Задача запущена" if ok else "Уже выполняется другая задача")
+
+
+@app.get("/settings", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def settings_page(request: Request, db: Session = Depends(get_db)):
+    return render(request, db, "settings.html", rules=compliance.RULES_TABLE, mailboxes=outreach.mailboxes())
+
+
+# ------------------------------------------------------------------ tenders
+
+@app.get("/tenders", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def tenders_page(request: Request, status: str = "", source: str = "", go: str = "", show_closed: int = 0,
+                 db: Session = Depends(get_db)):
+    stmt = select(Tender)
+    if status:
+        stmt = stmt.where(Tender.status == status)
+    if source:
+        stmt = stmt.where(Tender.source == source)
+    if not show_closed:
+        stmt = stmt.where(or_(Tender.deadline.is_(None), Tender.deadline >= utcnow()))
+    rows = db.scalars(stmt.order_by(Tender.fit.desc().nullslast(), Tender.deadline).limit(400)).all()
+    if go == "1":
+        rows = [t for t in rows if (t.ai or {}).get("go")]
+    sources = sorted({s for (s,) in db.execute(select(Tender.source).distinct()).all() if s})
+    return render(request, db, "tenders.html", rows=rows, sources=sources, now=utcnow(),
+                  f={"status": status, "source": source, "go": go, "show_closed": show_closed})
+
+
+@app.post("/tenders/{tid}/status", dependencies=[Depends(auth)])
+def tender_status(request: Request, tid: int, status: str = Form(...), db: Session = Depends(get_db)):
+    t = db.get(Tender, tid)
+    if t and status in TENDER_STATUS:
+        t.status = status
+        db.add(Event(kind=f"tender_{status}", meta={"tender_id": tid}))
+        db.commit()
+    return back(request, request.headers.get("referer") or "/tenders", "Статус тендера обновлён")
+
+
+@app.post("/leads/{cid}/domain", dependencies=[Depends(auth)])
+def lead_domain(request: Request, cid: int, domain: str = Form(...), db: Session = Depends(get_db)):
+    from .utils import domain_from_url
+    c = db.get(Company, cid)
+    d = domain_from_url(domain.strip())
+    if not c or not d:
+        return back(request, f"/leads/{cid}", "Некорректный домен")
+    other = db.scalar(select(Company).where(Company.domain == d))
+    if other and other.id != c.id:
+        for s in list(c.signals):  # переносим сигналы в существующую компанию
+            s.company = other
+        db.delete(c)
+        db.commit()
+        return back(request, f"/leads/{other.id}", "Компания с таким доменом уже была — сигналы перенесены")
+    c.domain, c.status = d, "new"
+    db.commit()
+    return back(request, f"/leads/{cid}", "Домен сохранён — нажмите «Обработать заново»")
+
+
+# ------------------------------------------------------------------ messengers
+
+def _manual_queue(db: Session) -> list:
+    """Одобренные сообщения, которые отправляет человек (WhatsApp, Instagram, Facebook, Telegram без API)."""
+    from . import messenger
+    rows = db.scalars(select(ChatMessage).join(Conversation).where(
+        ChatMessage.direction == "out", ChatMessage.status == "approved").order_by(ChatMessage.created_at)).all()
+    return [m for m in rows if messenger.is_manual(m.conversation)]
+
+
+@app.get("/messengers", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def messengers_page(request: Request, status: str = "", channel: str = "", db: Session = Depends(get_db)):
+    from . import messenger
+    greetings = db.scalars(select(ChatMessage).where(ChatMessage.kind == "greeting", ChatMessage.status == "draft")
+                           .order_by(ChatMessage.created_at)).all()
+    pitches = db.scalars(select(ChatMessage).where(ChatMessage.kind.in_(["pitch", "followup"]),
+                                                   ChatMessage.status == "draft").order_by(ChatMessage.created_at)).all()
+    stmt = select(Conversation).order_by(Conversation.updated_at.desc()).limit(300)
+    if status:
+        stmt = stmt.where(Conversation.status == status)
+    if channel:
+        stmt = stmt.where(Conversation.channel == channel)
+    convs = db.scalars(stmt).all()
+    usage = {ch: (messenger.sent_today(db, ch), messenger.daily_limit(ch)) for ch in messenger.CHANNEL_PRIORITY}
+    return render(request, db, "messengers.html", greetings=greetings, pitches=pitches, manual=_manual_queue(db),
+                  convs=convs, status=status, channel=channel, dm_link=messenger.dm_link,
+                  tg_ready=messenger.telegram_ready(), usage=usage, labels=messenger.CHANNEL_LABELS)
+
+
+@app.post("/messengers/approve-greetings", dependencies=[Depends(auth)])
+async def approve_greetings(request: Request, db: Session = Depends(get_db)):
+    form = await request.form()
+    ids = [int(x) for x in form.getlist("ids")]
+    n = 0
+    for mid in ids:
+        m = db.get(ChatMessage, mid)
+        if m and m.status == "draft":
+            new_text = (form.get(f"text_{mid}") or "").strip()
+            m.text = new_text or m.text
+            m.status = "approved"
+            m.conversation.status = "greeting_approved"
+            n += 1
+    db.commit()
+    return back(request, "/messengers", f"Одобрено приветствий: {n}")
+
+
+@app.post("/chat/{mid}/approve", dependencies=[Depends(auth)])
+def chat_approve(request: Request, mid: int, text: str = Form(...), db: Session = Depends(get_db)):
+    m = db.get(ChatMessage, mid)
+    if m:
+        m.text, m.status = text.strip(), "approved"
+        if m.kind in ("pitch", "followup"):
+            m.conversation.status = "pitch_approved"
+        db.commit()
+    return back(request, request.headers.get("referer") or "/messengers", "Сообщение одобрено")
+
+
+@app.post("/chat/{mid}/reject", dependencies=[Depends(auth)])
+def chat_reject(request: Request, mid: int, db: Session = Depends(get_db)):
+    m = db.get(ChatMessage, mid)
+    if m:
+        m.status = "cancelled"
+        if m.kind == "greeting":
+            m.conversation.status = "closed"
+        db.commit()
+    return back(request, request.headers.get("referer") or "/messengers", "Сообщение отклонено")
+
+
+@app.post("/chat/{mid}/sent", dependencies=[Depends(auth)])
+def chat_sent(request: Request, mid: int, db: Session = Depends(get_db)):
+    from . import messenger
+    m = db.get(ChatMessage, mid)
+    if m and m.status == "approved":
+        messenger.mark_sent_manually(db, m)
+    return back(request, request.headers.get("referer") or "/messengers", "Отмечено как отправленное")
+
+
+@app.get("/messengers/{cid}", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def conversation_page(request: Request, cid: int, db: Session = Depends(get_db)):
+    from . import messenger
+    conv = db.get(Conversation, cid)
+    if not conv:
+        return back(request, "/messengers", "Диалог не найден")
+    return render(request, db, "conversation.html", conv=conv, c=conv.company, dm_link=messenger.dm_link,
+                  manual=messenger.is_manual(conv), labels=messenger.CHANNEL_LABELS,
+                  proto_url=f"{settings.public_base_url}/p/{conv.prototype_token}",
+                  building=cid in _building)
+
+
+@app.post("/messengers/{cid}/inbound", dependencies=[Depends(auth)])
+def conversation_inbound(request: Request, cid: int, text: str = Form(...), db: Session = Depends(get_db)):
+    from . import messenger
+    conv = db.get(Conversation, cid)
+    if conv:
+        messenger.add_inbound(db, conv, text.strip())
+    return back(request, f"/messengers/{cid}", "Ответ добавлен — AI подготовил предложение, проверьте его ниже")
+
+
+@app.post("/messengers/{cid}/repitch", dependencies=[Depends(auth)])
+def conversation_repitch(request: Request, cid: int, db: Session = Depends(get_db)):
+    from . import messenger
+    conv = db.get(Conversation, cid)
+    if conv:
+        for m in conv.messages:
+            if m.status == "draft" and m.direction == "out":
+                m.status = "cancelled"
+        db.commit()
+        messenger.prepare_pitch(db, conv)
+    return back(request, f"/messengers/{cid}", "Предложение пересобрано")
+
+
+@app.post("/messengers/{cid}/status", dependencies=[Depends(auth)])
+def conversation_status(request: Request, cid: int, status: str = Form(...), db: Session = Depends(get_db)):
+    conv = db.get(Conversation, cid)
+    if conv and status in CONV_STATUS:
+        conv.status = status
+        if status in ("meeting", "won", "lost"):
+            conv.company.status = status
+            db.add(Event(company_id=conv.company_id, kind=status, meta={"channel": conv.channel}))
+        db.commit()
+    return back(request, f"/messengers/{cid}", "Статус обновлён")
+
+
+_building: set[int] = set()
+
+
+def _build_proto(cid: int) -> None:
+    from . import messenger
+    db = SessionLocal()
+    try:
+        conv = db.get(Conversation, cid)
+        messenger.build_prototype(db, conv)
+    except Exception as exc:
+        conv = db.get(Conversation, cid)
+        conv.analysis = {**(conv.analysis or {}), "prototype_error": str(exc)[:300]}
+        db.commit()
+    finally:
+        _building.discard(cid)
+        db.close()
+
+
+@app.post("/messengers/{cid}/prototype", dependencies=[Depends(auth)])
+def conversation_prototype(request: Request, cid: int):
+    import threading
+    if cid not in _building:
+        _building.add(cid)
+        threading.Thread(target=_build_proto, args=(cid,), daemon=True).start()
+    return back(request, f"/messengers/{cid}", "AI собирает прототип — обычно 1–3 минуты, обновите страницу")
+
+
+@app.get("/p/{token}", response_class=HTMLResponse)
+def prototype_page(request: Request, token: str, db: Session = Depends(get_db)):
+    conv = db.scalar(select(Conversation).where(Conversation.prototype_token == token))
+    if not conv or not conv.prototype_html:
+        return HTMLResponse("Not found", status_code=404)
+    if not request.session.get("ok"):
+        db.add(Event(company_id=conv.company_id, kind="prototype_view", meta={"conversation": conv.id}))
+        db.commit()
+    # HTML собран AI из чужого сайта — изолируем: без доступа к cookies и origin админки
+    return HTMLResponse(conv.prototype_html, headers={
+        "Content-Security-Policy": "sandbox allow-scripts allow-popups allow-forms",
+        "X-Robots-Tag": "noindex"})
+
+
+# ------------------------------------------------------------------ public audit page
+
+@app.get("/a/{token}", response_class=HTMLResponse)
+def audit_page(request: Request, token: str, db: Session = Depends(get_db)):
+    c = db.scalar(select(Company).where(Company.audit_token == token))
+    if not c:
+        return HTMLResponse("Not found", status_code=404)
+    if not request.session.get("ok"):  # просмотры админа не считаем
+        db.add(Event(company_id=c.id, kind="audit_view", meta={"ua": request.headers.get("user-agent", "")[:200]}))
+        db.commit()
+    return templates.TemplateResponse(request, "audit.html", {"c": c})

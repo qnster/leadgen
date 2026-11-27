@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Мессенджеры{% endblock %}
+{% block content %}
+<div class="row" style="margin-bottom:12px">
+  <h1 style="margin:0">Мессенджеры</h1><div class="spacer"></div>
+  {% for ch, (n, lim) in usage.items() %}
+  <span class="pill {{ 'bad' if n >= lim else ('ok' if ch == 'telegram' and tg_ready else '') }}">{{ labels[ch] }}{{ ' (авто)' if ch == 'telegram' and tg_ready }}: {{ n }}/{{ lim }}</span>
+  {% endfor %}
+</div>
+<p class="muted">Сначала нейтральное приветствие. Когда лид ответит, AI разберёт его боли по сайту и подготовит предложение. Каждое сообщение одобряет человек.
+Telegram уходит автоматически с вашего аккаунта (если подключён). WhatsApp, Instagram и Facebook — вручную: кнопка открывает чат, текст копируется в один клик. Счётчики — отправлено сегодня / дневной лимит.</p>
+
+{% if manual %}
+<div class="card">
+  <h2>Отправить вручную <span class="muted">{{ manual|length }}</span></h2>
+  {% for m in manual %}{% set conv = m.conversation %}{% set ch_used = usage[conv.channel] %}
+  <div class="row small" style="margin-bottom:12px;align-items:flex-start">
+    <div style="flex:1"><a href="/messengers/{{ conv.id }}"><b>{{ conv.company.name }}</b></a>
+      <span class="pill accent">{{ labels[conv.channel] }}</span>
+      <span class="muted">{{ conv.handle }} · {{ m.kind }}</span>
+      <div class="email small" id="t{{ m.id }}">{{ m.text }}</div></div>
+    {% if ch_used[0] >= ch_used[1] %}<span class="pill bad">лимит на сегодня</span>{% endif %}
+    <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('t{{ m.id }}').innerText); this.textContent='Скопировано'">Скопировать</button>
+    <a class="btn primary" href="{{ dm_link(conv, m.text) }}" target="_blank" rel="noopener">Открыть {{ labels[conv.channel] }}</a>
+    <form method="post" action="/chat/{{ m.id }}/sent"><button>Отправил</button></form>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if pitches %}
+<div class="card">
+  <h2>Лид ответил — предложение на проверку <span class="muted">{{ pitches|length }}</span></h2>
+  {% for m in pitches %}{% set conv = m.conversation %}{% set a = conv.analysis or {} %}
+  <div style="margin-bottom:18px">
+    <div class="row small"><a href="/messengers/{{ conv.id }}"><b>{{ conv.company.name }}</b></a>
+      <span class="pill accent">{{ conv.channel }}</span><span class="muted">{{ conv.handle }}</span>
+      {% if a.intent %}<span class="pill {{ 'ok' if a.intent == 'positive' else 'bad' if a.intent in ['negative','stop'] else '' }}">{{ a.intent }}</span>{% endif %}</div>
+    {% set last_in = conv.messages|selectattr('direction', 'equalto', 'in')|list|last %}
+    {% if last_in %}<div class="small muted" style="margin:6px 0">Ответ: «{{ last_in.text[:300] }}»</div>{% endif %}
+    {% if a.pains %}<div class="small"><b>Боли:</b> {{ a.pains|join('; ') }}</div>{% endif %}
+    {% if a.solution %}<div class="small"><b>Решение:</b> {{ a.solution }}</div>{% endif %}
+    <form method="post" action="/chat/{{ m.id }}/approve" style="margin-top:6px">
+      <textarea name="text" style="min-height:110px">{{ m.text }}</textarea>
+      <p class="row"><button class="primary">Одобрить</button>
+        <a class="btn" href="/messengers/{{ conv.id }}">Открыть диалог / прототип</a>
+        <button class="danger" formaction="/chat/{{ m.id }}/reject" formnovalidate>Отклонить</button></p>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Приветствия на проверку <span class="muted">{{ greetings|length }}</span></h2>
+  {% if greetings %}
+  <form method="post" action="/messengers/approve-greetings">
+    <p class="row small"><label><input type="checkbox" onclick="document.querySelectorAll('.gsel').forEach(c => c.checked = this.checked)" checked> выбрать все</label>
+      <button class="primary">Одобрить выбранные</button></p>
+    <table>
+      <tr><th></th><th>Компания</th><th>Канал</th><th>Сообщение</th></tr>
+      {% for m in greetings %}{% set conv = m.conversation %}
+      <tr><td><input type="checkbox" class="gsel" name="ids" value="{{ m.id }}" checked></td>
+        <td><a href="/leads/{{ conv.company.id }}">{{ conv.company.name }}</a><div class="small muted">{{ conv.company.country }} · {{ conv.company.domain }}</div>
+          {% if conv.owner_name %}<div class="small">ЛПР: {{ conv.owner_name }}</div>{% endif %}</td>
+        <td class="small"><span class="pill accent">{{ conv.channel }}</span><div class="muted">{{ conv.handle }}</div></td>
+        <td style="width:50%"><textarea name="text_{{ m.id }}" style="min-height:60px">{{ m.text }}</textarea></td></tr>
+      {% endfor %}
+    </table>
+  </form>
+  {% else %}<p class="muted">Нет. Новые появятся после запуска «Мессенджеры» на странице <a href="/runs">Запуски</a>.</p>{% endif %}
+</div>
+
+<div class="card" style="padding:0;overflow-x:auto">
+  <form class="row" method="get" style="padding:12px 16px;gap:8px">
+    <h2 style="margin:0">Все диалоги</h2><div class="spacer"></div>
+    <select name="status" onchange="this.form.submit()"><option value="">Все статусы</option>
+      {% for k, v in CONV_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if status == k }}>{{ v }}</option>{% endfor %}</select>
+  </form>
+  <table>
+    <tr><th>Компания</th><th>Канал</th><th>Статус</th><th>Сообщений</th><th>Обновлён</th></tr>
+    {% for conv in convs %}
+    <tr><td><a href="/messengers/{{ conv.id }}">{{ conv.company.name }}</a><div class="small muted">{{ conv.company.domain }}</div></td>
+      <td class="small">{{ conv.channel }} · {{ conv.handle }}</td>
+      <td><span class="pill">{{ CONV_STATUS.get(conv.status, conv.status) }}</span>{% if conv.prototype_html %} <span class="pill ok">прототип</span>{% endif %}</td>
+      <td class="num">{{ conv.messages|length }}</td>
+      <td class="small muted">{{ conv.updated_at.strftime('%d.%m %H:%M') }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">Диалогов пока нет</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

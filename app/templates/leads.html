@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Лиды{% endblock %}
+{% block content %}
+<div class="row" style="margin-bottom:12px">
+  <h1 style="margin:0">Лиды</h1><div class="spacer"></div>
+  <form method="post" action="/leads/add" class="row" style="gap:6px">
+    <input name="domain" placeholder="домен компании" required>
+    <input name="country" placeholder="страна (US)" size="8">
+    <button type="submit">Добавить</button>
+  </form>
+</div>
+<form class="card row" method="get" style="gap:8px">
+  <input name="q" value="{{ f.q }}" placeholder="Поиск по домену или названию">
+  <select name="status"><option value="">Все статусы</option>
+    {% for key, label in STATUS_LABELS.items() %}<option value="{{ key }}" {{ 'selected' if f.status == key }}>{{ label }}</option>{% endfor %}</select>
+  <select name="tier"><option value="">Все уровни</option>{% for t in ['A','B','C'] %}<option {{ 'selected' if f.tier == t }}>{{ t }}</option>{% endfor %}</select>
+  <select name="country"><option value="">Все страны</option>{% for c in countries %}<option {{ 'selected' if f.country == c }}>{{ c }}</option>{% endfor %}</select>
+  <select name="signal"><option value="">Все сигналы</option>
+    {% for key, label in SIGNAL_LABELS.items() %}<option value="{{ key }}" {{ 'selected' if f.signal == key }}>{{ label }}</option>{% endfor %}</select>
+  <button type="submit">Фильтр</button><a href="/leads" class="muted">сбросить</a>
+</form>
+<div class="card" style="padding:0;overflow-x:auto">
+<table>
+  <tr><th></th><th>Компания</th><th>Страна</th><th>Главный сигнал</th><th class="num">Скор</th><th>Канал</th><th>Статус</th><th>Добавлена</th></tr>
+  {% for c in rows %}
+  <tr>
+    <td>{% if c.tier %}<span class="tier {{ c.tier }}">{{ c.tier }}</span>{% endif %}</td>
+    <td><a href="/leads/{{ c.id }}">{{ c.name or c.domain }}</a><div class="small muted">{{ c.domain }}</div></td>
+    <td>{{ c.country or '—' }}</td>
+    <td class="small">{{ SIGNAL_LABELS.get(c.primary_signal, '—') }}<div class="muted">сигналов: {{ c.signals|length }}</div></td>
+    <td class="num">{{ c.score|round|int if c.score else '—' }}</td>
+    <td>{% if c.channel %}<span class="pill {{ 'ok' if c.channel == 'email' else 'warn' if c.channel == 'linkedin' else '' }}">{{ c.channel }}</span>{% endif %}</td>
+    <td><span class="pill">{{ STATUS_LABELS.get(c.status, c.status) }}</span>{% if c.error %}<div class="small" style="color:var(--bad)">{{ c.error[:60] }}</div>{% endif %}</td>
+    <td class="small muted">{{ c.created_at.strftime('%d.%m.%Y') }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="8" class="muted">Ничего нет. Запустите сбор сигналов на странице <a href="/runs">Запуски</a> или добавьте домен вручную.</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

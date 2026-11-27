@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Запуски{% endblock %}
+{% block content %}
+<h1>Запуски</h1>
+<div class="card">
+  <p class="muted">На сервере всё запускается по расписанию (ENABLE_SCHEDULER=true). Здесь можно запустить вручную.</p>
+  <div class="row" style="gap:8px">
+    {% for key, label in kinds.items() %}
+      <form method="post" action="/runs/{{ key }}"><button class="{{ 'primary' if key == 'full' }}" {{ 'disabled' if running }}>{{ label }}</button></form>
+    {% endfor %}
+  </div>
+</div>
+{% for r in rows %}
+<div class="card">
+  <div class="row small"><b>{{ kinds.get(r.kind, r.kind) }}</b>
+    <span class="pill {{ 'ok' if r.status == 'ok' else 'bad' if r.status == 'error' else 'accent' }}">{{ r.status }}</span>
+    <span class="muted">{{ r.started_at.strftime('%d.%m %H:%M:%S') }}{% if r.finished_at %} — {{ r.finished_at.strftime('%H:%M:%S') }}{% endif %}</span></div>
+  {% if r.log %}<details {{ 'open' if loop.first }}><summary class="small muted">Журнал</summary><pre>{{ r.log }}</pre></details>{% endif %}
+</div>
+{% endfor %}
+{% if running %}<script>setTimeout(() => location.reload(), 4000)</script>{% endif %}
+{% endblock %}

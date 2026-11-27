@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name }} — диалог{% endblock %}
+{% block content %}
+{% set a = conv.analysis or {} %}
+<div class="row" style="margin-bottom:12px">
+  <h1 style="margin:0">{{ c.name }}</h1>
+  <span class="pill accent">{{ conv.channel }} · {{ conv.handle }}</span>
+  <span class="pill">{{ CONV_STATUS.get(conv.status, conv.status) }}</span>
+  <div class="spacer"></div>
+  <a class="btn" href="/leads/{{ c.id }}">Карточка лида</a>
+  <form method="post" action="/messengers/{{ conv.id }}/status" class="row" style="gap:6px">
+    <select name="status">{% for k, v in CONV_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if conv.status == k }}>{{ v }}</option>{% endfor %}</select>
+    <button class="primary">Сменить</button>
+  </form>
+</div>
+
+<div class="grid two">
+  <div>
+    <div class="card">
+      <h2>Переписка</h2>
+      {% for m in conv.messages %}
+      <div style="display:flex;justify-content:{{ 'flex-end' if m.direction == 'out' else 'flex-start' }};margin-bottom:10px">
+        <div style="max-width:80%">
+          <div class="email" style="{{ 'background:var(--accent-bg)' if m.direction == 'out' }}{{ ';opacity:.5' if m.status == 'cancelled' }}">{{ m.text }}</div>
+          <div class="small muted" style="text-align:{{ 'right' if m.direction == 'out' }}">{{ m.kind }} · {{ m.status }}{% if m.sent_at %} · {{ m.sent_at.strftime('%d.%m %H:%M') }}{% endif %}</div>
+          {% if m.direction == 'out' and m.status == 'draft' %}
+          <form method="post" action="/chat/{{ m.id }}/approve">
+            <textarea name="text" style="min-height:100px">{{ m.text }}</textarea>
+            <p class="row"><button class="primary">Одобрить</button>
+              <button class="danger" formaction="/chat/{{ m.id }}/reject" formnovalidate>Отклонить</button></p>
+          </form>
+          {% elif m.direction == 'out' and m.status == 'approved' and manual %}
+          <p class="row"><button type="button" onclick="navigator.clipboard.writeText({{ m.text|tojson|forceescape }}); this.textContent='Скопировано'">Скопировать</button>
+            <a class="btn primary" href="{{ dm_link(conv, m.text) }}" target="_blank" rel="noopener">Открыть {{ labels[conv.channel] }}</a>
+            <form method="post" action="/chat/{{ m.id }}/sent"><button>Отправил</button></form></p>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}<p class="muted">Сообщений нет</p>{% endfor %}
+      <form method="post" action="/messengers/{{ conv.id }}/inbound">
+        <p class="small muted">{{ 'Ответы из Telegram подтягиваются автоматически. ' if conv.channel == 'telegram' }}Вставьте ответ лида — AI разберёт его и подготовит следующее сообщение:</p>
+        <textarea name="text" required style="min-height:70px" placeholder="Текст ответа лида"></textarea>
+        <p><button>Добавить ответ лида</button></p>
+      </form>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <h2>Анализ AI</h2>
+      {% if a %}
+        {% if a.pains %}<div class="small"><b>Боли</b>{% for p in a.pains %}<div>• {{ p }}</div>{% endfor %}</div>{% endif %}
+        {% if a.solution %}<p class="small"><b>Решение:</b> {{ a.solution }}</p>{% endif %}
+        {% if a.prototype_idea %}<p class="small"><b>Прототип:</b> {{ a.prototype_idea }}</p>{% endif %}
+        {% if a.ai_error %}<p class="small" style="color:var(--bad)">{{ a.ai_error }}</p>{% endif %}
+      {% else %}<p class="muted small">Появится после ответа лида.</p>{% endif %}
+      <form method="post" action="/messengers/{{ conv.id }}/repitch"><button>Пересобрать предложение</button></form>
+    </div>
+    <div class="card">
+      <h2>Прототип</h2>
+      {% if building %}<p class="small">Собирается… обновите страницу через минуту.</p>{% endif %}
+      {% if conv.prototype_html %}
+        <p class="small">Ссылка для лида: <a href="{{ proto_url }}" target="_blank" rel="noopener">{{ proto_url }}</a></p>
+        <iframe src="/p/{{ conv.prototype_token }}" sandbox="allow-scripts" style="width:100%;height:420px;border:1px solid var(--border);border-radius:8px;background:#fff"></iframe>
+      {% else %}<p class="small muted">AI соберёт концепт новой главной страницы по материалам их сайта. Ссылку можно добавить в предложение.</p>{% endif %}
+      {% if a.prototype_error %}<p class="small" style="color:var(--bad)">{{ a.prototype_error }}</p>{% endif %}
+      <form method="post" action="/messengers/{{ conv.id }}/prototype"><button class="primary" {{ 'disabled' if building or not settings.ai_enabled }}>{{ 'Пересобрать' if conv.prototype_html else 'Собрать прототип' }}</button></form>
+      {% if not settings.ai_enabled %}<p class="small muted">Нужен ANTHROPIC_API_KEY.</p>{% endif %}
+    </div>
+    <div class="card">
+      <h2>О компании</h2>
+      <dl class="kv small">
+        <dt>Сайт</dt><dd><a href="https://{{ c.domain }}" target="_blank" rel="noopener">{{ c.domain }}</a></dd>
+        <dt>ЛПР</dt><dd>{{ conv.owner_name or '—' }}</dd>
+        <dt>Страна</dt><dd>{{ c.country }}</dd>
+        <dt>Сигналы</dt><dd>{% for s in c.signals %}<div>• {{ s.title }}</div>{% endfor %}</dd>
+        <dt>Соцсети</dt><dd>{% for s in c.socials %}<div>{{ s.kind }}: {% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.handle }}</a>{% else %}{{ s.handle }}{% endif %}</div>{% endfor %}</dd>
+        <dt>Комплаенс</dt><dd>{{ c.compliance_note or '—' }}</dd>
+      </dl>
+    </div>
+  </div>
+</div>
+{% endblock %}

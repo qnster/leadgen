@@ -1,0 +1,442 @@
+"""AI-слой на Claude: бриф по компании, письмо, проверка письма, разбор ответов.
+
+Без ключа ANTHROPIC_API_KEY (или при AI_ENABLED=false) работают простые шаблоны,
+чтобы прототип можно было прогнать бесплатно.
+"""
+import json
+import re
+
+from .config import BASE_DIR, settings
+
+_client = None
+
+
+class AIError(Exception):
+    pass
+
+
+def _get_client():
+    global _client
+    if _client is None:
+        import anthropic
+        _client = anthropic.Anthropic()
+    return _client
+
+
+def _call(model: str, system: str, prompt: str, max_tokens: int = 8000, effort: str | None = None) -> str:
+    kwargs = dict(model=model, max_tokens=max_tokens, system=system,
+                  messages=[{"role": "user", "content": prompt}])
+    if effort:
+        kwargs["output_config"] = {"effort": effort}
+    client = _get_client()
+    if model.startswith(("claude-opus", "claude-sonnet", "claude-fable")):
+        # Серверный фолбэк на другую модель, если основная откажет по политике безопасности
+        try:
+            resp = client.beta.messages.create(betas=["server-side-fallback-2026-07-01"],
+                                               fallbacks="default", **kwargs)
+        except TypeError:  # старая версия SDK без параметра fallbacks
+            resp = client.messages.create(**kwargs)
+    else:
+        resp = client.messages.create(**kwargs)
+    if resp.stop_reason == "refusal":
+        raise AIError("Модель отказалась отвечать")
+    text = "".join(b.text for b in resp.content if b.type == "text")
+    if not text:
+        raise AIError(f"Пустой ответ (stop_reason={resp.stop_reason})")
+    return text
+
+
+def _json(text: str) -> dict:
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        raise AIError("В ответе нет JSON")
+    return json.loads(m.group(0))
+
+
+def load_profile() -> tuple[str, list[dict]]:
+    icp = (BASE_DIR / "profile" / "icp.md").read_text(encoding="utf-8")
+    cases = json.loads((BASE_DIR / "profile" / "cases.json").read_text(encoding="utf-8"))
+    return icp, cases
+
+
+def _signals_text(company) -> str:
+    lines = []
+    for s in company.signals:
+        d = dict(s.detail or {})
+        reviews = d.pop("low_reviews", None)
+        jobs = d.pop("jobs", None)
+        lines.append(f"- [{s.type}] {s.title} (source: {s.evidence_url})")
+        if jobs:
+            lines.append("  open roles: " + "; ".join(j["title"] for j in jobs[:10]))
+        if reviews:
+            for r in reviews[:8]:
+                lines.append(f"  review {r['rating']}★: {r['title']} — {r['text'][:300]}")
+    return "\n".join(lines) or "(no signals)"
+
+
+# ---------------------------------------------------------------- analyze
+
+ANALYZE_SYSTEM = (
+    "You are a B2B research analyst for a software development agency (custom software, websites, mobile "
+    "apps). Use ONLY the facts provided in the prompt; never invent facts, numbers or names. "
+    "Answer with a single JSON object and nothing else."
+)
+
+
+def analyze_company(company) -> dict:
+    icp, cases = load_profile()
+    if not settings.ai_enabled:
+        return _fallback_analyze(company, cases)
+    cases_txt = "\n".join(f"- id={c['id']}: {c['title']} | {c.get('industry')} | {c.get('stack')} | "
+                          f"{c.get('result')}" for c in cases)
+    prompt = f"""Our ideal customer profile:
+{icp}
+
+Our case studies:
+{cases_txt}
+
+Company: {company.name} ({company.domain}), country: {company.country or 'unknown'}
+Detected signals:
+{_signals_text(company)}
+
+Website text (truncated):
+{(company.page_text or '')[:8000]}
+
+Return JSON with keys:
+"fit": integer 0-100 (how well the company matches our ICP),
+"fit_reason": one sentence in Russian,
+"disqualify": true if it is a software/dev agency (competitor), a 1000+ employee enterprise, a government body, or clearly not a buyer,
+"disqualify_reason": short Russian text or null,
+"country": ISO-3166 alpha-2 code of the company's main market if clear from the facts, else null,
+"industry": short English text,
+"size_guess": one of "1-10","11-50","51-200","201-1000","1000+","unknown",
+"summary": 1-2 sentences in Russian about what the company does,
+"pains": up to 3 likely problems in Russian, grounded in the signals,
+"hooks": up to 3 objects {{"fact": English sentence stating a concrete verifiable observation, "source": URL from the signals or website}},
+"top_complaints": up to 3 short English phrases summarising the app reviews (empty list if none),
+"best_case_id": id of the most relevant case study or null,
+"owner_name": full name of the owner / founder / director / principal if the website states it, else null,
+"recommended_offer": short Russian text
+"""
+    try:
+        return _json(_call(settings.model_fast, ANALYZE_SYSTEM, prompt, max_tokens=8000))
+    except Exception as exc:
+        data = _fallback_analyze(company, cases)
+        data["ai_error"] = str(exc)[:300]
+        return data
+
+
+def _fallback_analyze(company, cases) -> dict:
+    hooks = [{"fact": s.title, "source": s.evidence_url} for s in company.signals[:3]]
+    complaints = []
+    for s in company.signals:
+        for r in (s.detail or {}).get("low_reviews", [])[:3]:
+            complaints.append(r["title"])
+    return {
+        "fit": 60 if company.signals else 40,
+        "fit_reason": "Оценка без AI: есть сигналы, нужна ручная проверка." if company.signals else "Нет сигналов.",
+        "disqualify": False, "disqualify_reason": None, "country": None,
+        "industry": None, "size_guess": "unknown",
+        "summary": f"{company.name} ({company.domain}). Бриф без AI — включите ANTHROPIC_API_KEY.",
+        "pains": [s.title for s in company.signals[:3]], "hooks": hooks,
+        "top_complaints": complaints[:3],
+        "best_case_id": cases[0]["id"] if cases else None,
+        "recommended_offer": "Аудит и доработка продукта",
+    }
+
+
+# ---------------------------------------------------------------- write
+
+WRITE_SYSTEM = (
+    "You write short, specific cold emails for a software development agency. Rules: plain text; body at most "
+    "110 words; no links; no flattery; never 'I hope this finds you well'; open with one concrete observation "
+    "taken ONLY from the provided hooks; mention at most one case study and only the one provided; end with a "
+    "low-friction question (e.g. offer to send the full breakdown), not a meeting request; no signature. "
+    "Answer with a single JSON object and nothing else."
+)
+
+
+def write_email(company, contact, brief: dict, case: dict | None, tier: str) -> dict:
+    if not settings.ai_enabled:
+        return _fallback_email(company, brief, case)
+    model = settings.model_smart if tier == "A" else settings.model_fast
+    greeting = f"Hi {contact.name.split()[0]}," if contact and contact.name else f"Hi {company.name} team,"
+    prompt = f"""Company: {company.name} ({company.domain}), country {company.country}
+Summary: {brief.get('summary')}
+Hooks (facts you may use): {json.dumps(brief.get('hooks', []), ensure_ascii=False)}
+App review complaints: {json.dumps(brief.get('top_complaints', []), ensure_ascii=False)}
+Likely pains: {json.dumps(brief.get('pains', []), ensure_ascii=False)}
+Case study: {json.dumps(case, ensure_ascii=False) if case else 'none'}
+Our offer: {brief.get('recommended_offer')}
+Start the email with: "{greeting}"
+
+Return JSON: {{"subject": "max 6 words, no clickbait", "body": "email body"}}"""
+    try:
+        data = _json(_call(model, WRITE_SYSTEM, prompt, max_tokens=8000))
+        data["model"] = model
+        return data
+    except Exception as exc:
+        data = _fallback_email(company, brief, case)
+        data["ai_error"] = str(exc)[:300]
+        return data
+
+
+def _fallback_email(company, brief: dict, case: dict | None) -> dict:
+    hook = (brief.get("hooks") or [{"fact": "we looked at your product"}])[0]["fact"]
+    case_line = ""
+    if case:
+        case_line = f"\n\nWe recently built something similar: {case['title']}" + (
+            f" — {case['result']}." if case.get("result") else ".")
+    body = (f"Hi {company.name} team,\n\n"
+            f"Noticed this while researching {company.domain}: {hook}.{case_line}\n\n"
+            "We put together a short breakdown of what we'd fix first. Want me to send it over?")
+    return {"subject": f"quick note on {company.domain}", "body": body, "model": "template"}
+
+
+# ---------------------------------------------------------------- judge
+
+JUDGE_SYSTEM = (
+    "You are a strict reviewer of cold emails. Check the email against the facts. Flag any claim not "
+    "supported by the facts, flattery, spammy words, links, length over 120 words, pushy meeting asks. "
+    "Answer with a single JSON object and nothing else."
+)
+
+
+def judge(email: dict, brief: dict) -> dict:
+    words = len(email.get("body", "").split())
+    if not settings.ai_enabled:
+        issues = []
+        if words > 120:
+            issues.append(f"Слишком длинно: {words} слов")
+        if "http" in email.get("body", ""):
+            issues.append("Ссылка в первом письме")
+        score = 80 - 15 * len(issues)
+        return {"score": score, "pass": score >= settings.judge_threshold,
+                "issues": issues or ["Проверено простыми правилами (без AI)"]}
+    prompt = f"""Facts: {json.dumps({'hooks': brief.get('hooks'), 'summary': brief.get('summary'),
+                                     'complaints': brief.get('top_complaints')}, ensure_ascii=False)}
+Email subject: {email.get('subject')}
+Email body:
+{email.get('body')}
+
+Return JSON: {{"score": integer 0-100, "pass": boolean, "issues": [short issues in Russian]}}"""
+    try:
+        return _json(_call(settings.model_fast, JUDGE_SYSTEM, prompt, max_tokens=4000))
+    except Exception as exc:
+        return {"score": 0, "pass": False, "issues": [f"Проверка не выполнена: {exc}"[:300]]}
+
+
+# ---------------------------------------------------------------- tenders
+
+TENDER_SYSTEM = (
+    "You assess public tenders for a small software development agency. Be realistic about eligibility: "
+    "many tenders require local registration, security clearance, specific certifications, large turnover or "
+    "on-site staff. Use ONLY the provided text. Answer with a single JSON object and nothing else."
+)
+
+
+def analyze_tender(tender) -> dict:
+    icp, cases = load_profile()
+    if not settings.ai_enabled:
+        return _fallback_tender(tender)
+    prompt = f"""About us:
+{icp}
+Case titles: {', '.join(c['title'] for c in cases)}
+
+Tender ({tender.source}, country {tender.country}):
+Title: {tender.title}
+Buyer: {tender.buyer}
+Value: {tender.value} {tender.currency or ''}
+Deadline: {tender.deadline}
+Codes: {tender.codes}
+Description: {(tender.description or '')[:6000]}
+
+Return JSON:
+"fit": integer 0-100 (how well it matches what we build),
+"go": true if worth preparing a bid for a 12-person agency from Estonia (EU),
+"summary": 1-2 Russian sentences: what they want to buy,
+"reason": one Russian sentence explaining go / no-go,
+"requirements": up to 4 key requirements in Russian (registration, certifications, clearance, experience),
+"risks": up to 3 risks in Russian,
+"next_step": one Russian sentence"""
+    try:
+        return _json(_call(settings.model_fast, TENDER_SYSTEM, prompt, max_tokens=6000))
+    except Exception as exc:
+        data = _fallback_tender(tender)
+        data["ai_error"] = str(exc)[:300]
+        return data
+
+
+def _fallback_tender(tender) -> dict:
+    t = f"{tender.title} {tender.description or ''}".lower()
+    good = ["software", "web", "mobile", "app", "platform", "portal", "digital", "ux", "developer"]
+    bad = ["security clearance", "on-site", "level 2", "level 3", "licen", "hardware", "maintenance of"]
+    fit = min(95, 40 + 10 * sum(k in t for k in good) - 15 * sum(k in t for k in bad))
+    return {"fit": max(5, fit), "go": fit >= 60,
+            "summary": (tender.title or "")[:200], "reason": "Оценка по ключевым словам (без AI)",
+            "requirements": [], "risks": ["Проверьте требования к регистрации и допуску в документации"],
+            "next_step": "Открыть документацию на портале"}
+
+
+# ---------------------------------------------------------------- messengers
+
+GREETING_SYSTEM = (
+    "You write the very first message to a small-business owner in Telegram or WhatsApp. It must be a short, "
+    "friendly, neutral opener that starts a conversation: no sales pitch, no links, no emojis, max 25 words, "
+    "and it must clearly say who is writing (first name and company). Answer with a single JSON object."
+)
+
+
+def write_greeting(company, owner_name: str | None) -> str:
+    me = f"{settings.sender_name.split()[0]} from {settings.company_name}"
+    if not settings.ai_enabled:
+        hi = f"Hi {owner_name.split()[0]}!" if owner_name else "Hi!"
+        return f"{hi} This is {me}. Quick question about {company.name} — are you the right person to talk to about the website?"
+    prompt = f"""Business: {company.name} ({company.domain}), country {company.country}
+Owner name (may be null): {owner_name}
+Sender: {me}
+Return JSON: {{"text": "message in English"}}"""
+    try:
+        return _json(_call(settings.model_fast, GREETING_SYSTEM, prompt, max_tokens=3000, effort="low"))["text"]
+    except Exception:
+        hi = f"Hi {owner_name.split()[0]}!" if owner_name else "Hi!"
+        return f"{hi} This is {me}. Quick question about {company.name} — are you the right person to talk to about the website?"
+
+
+PITCH_SYSTEM = (
+    "You help a small software agency continue a messenger conversation with a small-business owner who has just "
+    "replied. Analyse the business's problems using ONLY the facts provided (website audit, signals, website text, "
+    "the conversation). Then write the next message: reply naturally to what they said first, then mention 1-2 "
+    "concrete things you noticed, propose a specific improvement, and offer to show a quick clickable prototype of "
+    "how it could look. Max 110 words, plain text, no links, friendly, not pushy; end with a simple yes/no question. "
+    "If the reply is negative or asks to stop, the message must only politely close the conversation. "
+    "Answer with a single JSON object and nothing else."
+)
+
+
+def analyze_and_pitch(company, history: list[dict]) -> dict:
+    audit = company.audit or {}
+    signals = "\n".join(f"- {s.title}" for s in company.signals) or "(none)"
+    if not settings.ai_enabled:
+        return _fallback_pitch(company, history)
+    convo = "\n".join(f"{'US' if m['direction'] == 'out' else 'THEM'}: {m['text']}" for m in history)
+    prompt = f"""Business: {company.name} ({company.domain}), country {company.country}
+Brief: {json.dumps(company.brief or {}, ensure_ascii=False)[:3000]}
+Signals:
+{signals}
+Website audit: {json.dumps({k: audit.get(k) for k in ('pagespeed', 'platform', 'copyright_year', 'local')}, ensure_ascii=False)[:2000]}
+Website text (truncated): {(company.page_text or '')[:5000]}
+
+Conversation so far:
+{convo}
+
+Return JSON:
+"intent": one of "positive", "neutral", "negative", "stop",
+"pains": up to 4 concrete problems in Russian (for our manager),
+"solution": 2-3 Russian sentences: what exactly we propose (pages, features, stack, rough scope),
+"prototype_idea": one Russian sentence: what the prototype should show,
+"message": the next message to send, in the same language they used (English by default)"""
+    try:
+        return _json(_call(settings.model_smart, PITCH_SYSTEM, prompt, max_tokens=8000))
+    except Exception as exc:
+        data = _fallback_pitch(company, history)
+        data["ai_error"] = str(exc)[:300]
+        return data
+
+
+def _fallback_pitch(company, history) -> dict:
+    last = next((m["text"] for m in reversed(history) if m["direction"] == "in"), "")
+    stop = any(k in last.lower() for k in ("stop", "no thanks", "not interested", "unsubscribe", "don't"))
+    en = {"no_mobile": "the site isn't adapted for phones", "outdated_site": "the site looks like it hasn't been updated in a while",
+          "slow_site": "the site loads slowly on mobile", "no_https": "the site opens without HTTPS",
+          "accessibility": "a few accessibility issues", "app_low_rating": "your app reviews mention bugs"}
+    issues = [en[s.type] for s in company.signals if s.type in en][:2]
+    if stop:
+        msg = "Understood, thanks for letting me know — I won't bother you again. All the best!"
+    else:
+        msg = (f"Thanks for getting back to me! I had a quick look at {company.domain}"
+               + (f" and noticed: {'; '.join(issues)}." if issues else ".")
+               + " We could refresh the site so it loads fast on phones and makes booking easier. "
+                 "Would you like me to show a quick prototype of how it could look?")
+    return {"intent": "stop" if stop else "neutral", "pains": issues, "solution": "Обновить сайт (шаблон без AI).",
+            "prototype_idea": "Новая главная страница", "message": msg}
+
+
+PROTOTYPE_SYSTEM = (
+    "You are a senior web designer and front-end developer. Build a single-file HTML prototype of a redesigned "
+    "homepage for a small business, using ONLY the real business facts provided (name, services, contacts, "
+    "location). Use Tailwind CSS from https://cdn.tailwindcss.com, modern clean design, mobile-first, clear call to "
+    "action (booking/contact form that does nothing), realistic sections based on the facts. No external images "
+    "except simple CSS shapes or gradients; no tracking; no other scripts. Add a small top banner: 'Concept by "
+    "{agency} — not the live site'. Output ONLY the HTML document, starting with <!doctype html>."
+)
+
+
+def build_prototype(company, analysis: dict | None) -> str:
+    if not settings.ai_enabled:
+        raise AIError("Нужен ANTHROPIC_API_KEY: прототип собирает AI")
+    prompt = f"""Business: {company.name}, website {company.domain}, country {company.country}
+What we want to improve: {json.dumps((analysis or {}).get('pains'), ensure_ascii=False)}
+Prototype idea: {(analysis or {}).get('prototype_idea')}
+Facts from their current website (truncated):
+{(company.page_text or '')[:9000]}"""
+    with _get_client().messages.stream(
+        model=settings.model_smart, max_tokens=32000,
+        system=PROTOTYPE_SYSTEM.replace("{agency}", settings.company_name),
+        messages=[{"role": "user", "content": prompt}],
+    ) as stream:
+        msg = stream.get_final_message()
+    if msg.stop_reason == "refusal":
+        raise AIError("Модель отказалась собирать прототип")
+    html = "".join(b.text for b in msg.content if b.type == "text")
+    start = html.lower().find("<!doctype")
+    if start < 0:
+        raise AIError("В ответе нет HTML")
+    return html[start:html.lower().rfind("</html>") + 7]
+
+
+# ---------------------------------------------------------------- replies
+
+CATEGORIES = ["interested", "question", "referral", "not_now", "ooo", "unsubscribe", "negative"]
+CLASSIFY_SYSTEM = (
+    "You classify replies to B2B cold emails. Answer with a single JSON object and nothing else."
+)
+
+
+def classify_reply(text: str) -> dict:
+    if not settings.ai_enabled:
+        return _fallback_classify(text)
+    prompt = f"""Reply:
+{text[:4000]}
+
+Return JSON: {{"category": one of {CATEGORIES}, "summary": one Russian sentence,
+"return_date": "YYYY-MM-DD" if they say when to come back or when they return from leave, else null,
+"referral_email": email address they point us to, else null}}"""
+    try:
+        data = _json(_call(settings.model_fast, CLASSIFY_SYSTEM, prompt, max_tokens=4000, effort="low"))
+        if data.get("category") not in CATEGORIES:
+            data["category"] = "question"
+        return data
+    except Exception as exc:
+        data = _fallback_classify(text)
+        data["ai_error"] = str(exc)[:300]
+        return data
+
+
+def _fallback_classify(text: str) -> dict:
+    t = text.lower()
+    rules = [
+        ("unsubscribe", ["unsubscribe", "remove me", "stop emailing", "do not contact", "don't contact", "stop"]),
+        ("ooo", ["out of office", "on leave", "on vacation", "away until", "automatic reply"]),
+        ("negative", ["not interested", "no thanks", "no thank you"]),
+        ("not_now", ["not now", "next quarter", "maybe later", "reach out in", "later this year"]),
+        ("referral", ["reach out to", "contact my colleague", "better person", "cc'ing", "looping in"]),
+        ("interested", ["interested", "sounds good", "send it", "sure", "yes", "let's talk", "book a call"]),
+    ]
+    for cat, keys in rules:
+        if any(k in t for k in keys):
+            ref = re.search(r"[\w.+-]+@[\w.-]+\.\w+", text) if cat == "referral" else None
+            return {"category": cat, "summary": "Классифицировано по ключевым словам (без AI)",
+                    "return_date": None, "referral_email": ref.group(0) if ref else None}
+    return {"category": "question", "summary": "Не распознано — посмотрите вручную", "return_date": None,
+            "referral_email": None}

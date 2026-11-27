@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Вход — Лидогенератор</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<div class="login card">
+  <h1>Лидогенератор</h1>
+  <form method="post" action="/login">
+    <p><input class="wide" type="password" name="password" placeholder="Пароль" autofocus required></p>
+    {% if error %}<p style="color:var(--bad)">{{ error }}</p>{% endif %}
+    <button class="primary" type="submit">Войти</button>
+  </form>
+</div>
+</body></html>

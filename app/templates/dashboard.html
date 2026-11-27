@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Дашборд{% endblock %}
+{% block content %}
+{% set k = m.kpi %}
+<div class="row" style="margin-bottom:16px">
+  <h1 style="margin:0">Показатели</h1>
+  <div class="spacer"></div>
+  <div class="seg row" style="gap:6px">
+    {% for d in [7, 30, 90] %}<a href="/?days={{ d }}" class="{{ 'active' if d == days }}">{{ d }} дней</a>{% endfor %}
+  </div>
+</div>
+
+<div class="grid kpis">
+  <div class="card kpi"><div class="label">Компаний в базе</div><div class="value">{{ k.companies_total }}</div><div class="sub">+{{ k.companies_new }} за период</div></div>
+  <div class="card kpi"><div class="label">Прошли квалификацию</div><div class="value">{{ k.qualified }}</div><div class="sub">LinkedIn-задач: {{ k.linkedin_tasks }}</div></div>
+  <div class="card kpi"><div class="label">Охвачено письмами</div><div class="value">{{ k.contacted }}</div><div class="sub">всего писем: {{ k.sent }}</div></div>
+  <div class="card kpi"><div class="label">Доля ответов</div><div class="value">{{ k.reply_rate }}%</div><div class="sub">цель: 5–10%</div></div>
+  <div class="card kpi"><div class="label">Позитивные ответы</div><div class="value">{{ k.positive }}</div><div class="sub">{{ k.positive_rate }}% от охваченных</div></div>
+  <div class="card kpi"><div class="label">Встречи</div><div class="value">{{ k.meetings }}</div><div class="sub">{{ k.meeting_rate }}% · сделок: {{ k.won }}</div></div>
+  <div class="card kpi"><div class="label">Недоставка (bounce)</div><div class="value" style="color:{{ 'var(--bad)' if k.bounce_rate >= 2 else 'inherit' }}">{{ k.bounce_rate }}%</div><div class="sub">норма: меньше 2%</div></div>
+  <div class="card kpi"><div class="label">Открыли аудит</div><div class="value">{{ k.audit_viewers }}</div><div class="sub">просмотров: {{ k.audit_views }}</div></div>
+  <div class="card kpi"><div class="label">Мессенджеры: написали</div><div class="value"><a href="/messengers">{{ k.msg_greeted }}</a></div><div class="sub">{% for ch, n in k.msg_by_channel.items() %}{{ ch }} {{ n }} {% else %}Telegram / WhatsApp{% endfor %}</div></div>
+  <div class="card kpi"><div class="label">Мессенджеры: ответили</div><div class="value">{{ k.msg_reply_rate }}%</div><div class="sub">предложений {{ k.msg_pitched }} · прототипов {{ k.msg_prototypes }} (открыли {{ k.msg_proto_views }})</div></div>
+  <div class="card kpi"><div class="label">Инвестраунды (SEC)</div><div class="value">{{ k.funding_signals }}</div><div class="sub">новых сигналов за период</div></div>
+  <div class="card kpi"><div class="label">Тендеры</div><div class="value"><a href="/tenders?go=1">{{ k.tenders_open_fit }}</a></div><div class="sub">открытых подходящих · новых {{ k.tenders_new }} · заявок {{ k.tenders_bid }}</div></div>
+</div>
+
+<div class="grid two">
+  <div class="card"><h2>Письма и ответы по дням</h2><div class="chart-box"><canvas id="daily"></canvas></div></div>
+  <div class="card"><h2>Воронка</h2><div class="chart-box"><canvas id="funnel"></canvas></div></div>
+</div>
+
+<div class="grid half">
+  <div class="card">
+    <h2>Какие сигналы работают</h2>
+    <table>
+      <tr><th>Главный сигнал</th><th class="num">Компаний</th><th class="num">Охвачено</th><th class="num">Ответы</th><th class="num">Позитив</th><th class="num">Встречи</th></tr>
+      {% for r in m.by_signal %}
+      <tr><td><a href="/leads?signal={{ r.key if r.key != 'none' else '' }}">{{ r.label }}</a></td><td class="num">{{ r.companies }}</td><td class="num">{{ r.contacted }}</td>
+        <td class="num">{{ r.reply_rate }}%</td><td class="num">{{ r.positive_rate }}%</td><td class="num">{{ r.meetings }}</td></tr>
+      {% else %}<tr><td colspan="6" class="muted">Пока нет данных</td></tr>{% endfor %}
+    </table>
+  </div>
+  <div class="card">
+    <h2>По странам</h2>
+    <table>
+      <tr><th>Страна</th><th class="num">Компаний</th><th class="num">Охвачено</th><th class="num">Ответы</th><th class="num">Позитив</th><th class="num">Встречи</th></tr>
+      {% for r in m.by_country %}
+      <tr><td><a href="/leads?country={{ r.key if r.key != '??' else '' }}">{{ r.label }}</a></td><td class="num">{{ r.companies }}</td><td class="num">{{ r.contacted }}</td>
+        <td class="num">{{ r.reply_rate }}%</td><td class="num">{{ r.positive_rate }}%</td><td class="num">{{ r.meetings }}</td></tr>
+      {% else %}<tr><td colspan="6" class="muted">Пока нет данных</td></tr>{% endfor %}
+    </table>
+  </div>
+</div>
+
+<div class="grid half">
+  <div class="card">
+    <h2>Ящики сегодня</h2>
+    {% for b in m.mailboxes %}
+      <div class="row small" style="justify-content:space-between"><span>{{ b.email }}</span><span>{{ b.used }} / {{ b.limit }}</span></div>
+      <div class="bar" style="margin:4px 0 12px"><div style="width:{{ [100, (100 * b.used / b.limit) if b.limit else 0]|min }}%"></div></div>
+    {% else %}<p class="muted">Ящики не настроены (MAILBOXES_JSON в .env).</p>{% endfor %}
+    <p class="small muted">Очередь на проверку: <a href="/review">{{ k.review_queue }}</a></p>
+  </div>
+  <div class="card">
+    <h2>Уровни лидов и ответы</h2>
+    <div class="row">
+      {% for t, n in m.tiers.items() %}<span><span class="tier {{ t }}">{{ t }}</span> {{ n }}</span>{% endfor %}
+    </div>
+    <p></p>
+    <div class="row small">
+      {% for cat, n in m.reply_mix.items() %}<span class="pill">{{ REPLY_LABELS.get(cat, cat) }}: {{ n }}</span>{% else %}<span class="muted">Ответов пока нет</span>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<script>
+const M = {{ m | tojson }};
+const css = getComputedStyle(document.documentElement);
+const accent = css.getPropertyValue('--accent').trim(), ok = css.getPropertyValue('--ok').trim(),
+      muted = css.getPropertyValue('--muted').trim(), border = css.getPropertyValue('--border').trim();
+Chart.defaults.color = muted; Chart.defaults.borderColor = border;
+new Chart(document.getElementById('daily'), {
+  type: 'bar',
+  data: {labels: M.series.labels, datasets: [
+    {label: 'Отправлено', data: M.series.sent, backgroundColor: accent + '55', borderColor: accent, borderWidth: 1, yAxisID: 'y'},
+    {label: 'Ответы', data: M.series.replies, type: 'line', borderColor: muted, backgroundColor: muted, tension: .3, yAxisID: 'y1'},
+    {label: 'Позитивные', data: M.series.positive, type: 'line', borderColor: ok, backgroundColor: ok, tension: .3, yAxisID: 'y1'}]},
+  options: {maintainAspectRatio: false, interaction: {mode: 'index', intersect: false},
+    scales: {y: {beginAtZero: true, title: {display: true, text: 'писем'}},
+             y1: {beginAtZero: true, position: 'right', grid: {drawOnChartArea: false}, title: {display: true, text: 'ответов'}}}}
+});
+new Chart(document.getElementById('funnel'), {
+  type: 'bar',
+  data: {labels: M.funnel.labels, datasets: [{data: M.funnel.values, backgroundColor: accent}]},
+  options: {indexAxis: 'y', maintainAspectRatio: false, plugins: {legend: {display: false}}, scales: {x: {beginAtZero: true}}}
+});
+</script>
+{% endblock %}
