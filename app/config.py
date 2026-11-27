@@ -68,6 +68,9 @@ class Settings:
             self.mailboxes = json.loads(os.getenv("MAILBOXES_JSON") or "[]")
         except json.JSONDecodeError:
             self.mailboxes = []
+        for box in self.mailboxes:  # пароль приложения Google копируется с пробелами — убираем
+            if isinstance(box.get("password"), str):
+                box["password"] = box["password"].replace(" ", "")
 
         # Источники сигналов
         self.sam_api_key = os.getenv("SAM_API_KEY", "")

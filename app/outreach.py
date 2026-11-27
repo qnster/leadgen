@@ -32,8 +32,15 @@ def unsubscribe_url(email_addr: str) -> str:
     return f"{settings.public_base_url}/u/{token}"
 
 
-def footer() -> str:
-    lines = ["", "--", f"{settings.sender_name}, {settings.sender_title}",
+def sender_of(box: dict | None) -> tuple[str, str]:
+    """У каждого ящика может быть свой человек: {"name": "...", "title": "..."} в MAILBOXES_JSON."""
+    box = box or {}
+    return box.get("name") or settings.sender_name, box.get("title") or settings.sender_title
+
+
+def footer(box: dict | None = None) -> str:
+    name, title = sender_of(box)
+    lines = ["", "--", f"{name}, {title}",
              f"{settings.company_name} · {settings.company_site}", settings.company_address]
     lines.append('Not relevant? Reply "stop" and we\'ll delete your details and never email you again.')
     if settings.privacy_url:
@@ -103,7 +110,7 @@ def _pick_mailbox(db: Session, company: Company) -> dict | None:
 
 def _smtp_send(box: dict, to: str, subject: str, body: str, in_reply_to: str | None) -> str:
     msg = EmailMessage()
-    msg["From"] = formataddr((settings.sender_name, box["email"]))
+    msg["From"] = formataddr((sender_of(box)[0], box["email"]))
     msg["To"] = to
     msg["Subject"] = subject
     msg_id = make_msgid(domain=box["email"].split("@")[1])
@@ -157,7 +164,7 @@ def send_due(db: Session, log=print, ignore_hours: bool = False) -> dict:
             if settings.dry_run or box is DRY_MAILBOX:
                 msg_id = f"<dry-{m.id}@localhost>"
             else:
-                msg_id = _smtp_send(box, contact.email, subject, m.body + "\n" + footer(),
+                msg_id = _smtp_send(box, contact.email, subject, m.body + "\n" + footer(box),
                                     prev.smtp_message_id if prev else None)
         except Exception as exc:
             log(f"Ошибка отправки {contact.email}: {exc}")
