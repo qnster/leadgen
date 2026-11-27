@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+from urllib.parse import quote, unquote
 
 from dotenv import load_dotenv
 
@@ -15,6 +16,21 @@ def _bool(name: str, default: bool = False) -> bool:
     return v.strip().lower() in ("1", "true", "yes", "on")
 
 
+def _encode_db_password(url: str) -> str:
+    """Пароль с @ : / # ? ломает строку подключения — кодируем его автоматически."""
+    if "://" not in url or url.startswith("sqlite"):
+        return url
+    scheme, rest = url.split("://", 1)
+    if "@" not in rest:
+        return url
+    creds, hostpart = rest.rsplit("@", 1)          # хост — после последней @
+    if ":" not in creds:
+        return url
+    user, password = creds.split(":", 1)
+    password = password.strip("[]") if password.startswith("[") and password.endswith("]") else password
+    return f"{scheme}://{user}:{quote(unquote(password), safe='')}@{hostpart}"
+
+
 class Settings:
     def __init__(self) -> None:
         (BASE_DIR / "data").mkdir(exist_ok=True)
@@ -24,6 +40,7 @@ class Settings:
         for prefix in ("postgres://", "postgresql://"):
             if self.database_url.startswith(prefix):
                 self.database_url = "postgresql+psycopg://" + self.database_url[len(prefix):]
+        self.database_url = _encode_db_password(self.database_url.strip())
 
         self.admin_password = os.getenv("ADMIN_PASSWORD", "admin")
         self.secret_key = os.getenv("SECRET_KEY", "dev-secret-change-me")
