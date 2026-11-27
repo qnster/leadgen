@@ -145,8 +145,16 @@ def process_new(db: Session, log=print, limit: int | None = None) -> dict:
 def rescore_all(db: Session, log=print) -> int:
     """Сигналы стареют каждый день — пересчитываем качество всех обработанных лидов."""
     rows = db.scalars(select(Company).where(Company.fit.isnot(None), Company.is_demo.is_(False))).all()
+    reopened = 0
     for c in rows:
         scoring.apply(c)
+        # UK/ЕС, отложенные из-за отсутствия политики, снова в работу, если уведомление теперь есть
+        if (c.status == "linkedin_task" and (c.compliance_note or "").endswith("Пока только LinkedIn вручную.")
+                and compliance.privacy_ready("email")):
+            c.status = "enriched"
+            reopened += 1
+    if reopened:
+        log(f"Возвращено в обработку лидов из UK/ЕС: {reopened}")
     db.commit()
     log(f"Качество пересчитано у {len(rows)} лидов")
     return len(rows)

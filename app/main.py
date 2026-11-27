@@ -112,6 +112,53 @@ def healthz():
     return {"ok": True}
 
 
+@app.get("/privacy", response_class=HTMLResponse)
+def privacy_page():
+    """Полная политика конфиденциальности — ссылку можно отправить тому, кто попросит."""
+    import html as htmllib
+    import re
+    text = (BASE_DIR / "legal" / "privacy-policy.md").read_text(encoding="utf-8")
+    if settings.company_registry_code:
+        text = text.replace("[REGISTRY CODE]", settings.company_registry_code)
+    else:
+        text = re.sub(r"^Registry code: \[REGISTRY CODE\]\\\n", "", text, flags=re.M)
+    out, in_list, in_table = [], False, False
+    for raw in text.splitlines():
+        line = htmllib.escape(raw.rstrip("\\"))
+        line = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", line)
+        line = re.sub(r"^\*(.+)\*$", r"<i>\1</i>", line)
+        if line.startswith("- "):
+            if not in_list:
+                out.append("<ul>")
+                in_list = True
+            out.append(f"<li>{line[2:]}</li>")
+            continue
+        if in_list:
+            out.append("</ul>")
+            in_list = False
+        if line.startswith("|"):
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if set("".join(cells)) <= set("-: "):
+                continue
+            if not in_table:
+                out.append("<table>")
+                in_table = True
+            out.append("<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
+            continue
+        if in_table:
+            out.append("</table>")
+            in_table = False
+        if line.startswith("## "):
+            out.append(f"<h2>{line[3:]}</h2>")
+        elif line.strip():
+            out.append(f"<p>{line}</p>")
+    body = "\n".join(out)
+    return HTMLResponse(f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacy Policy — {settings.company_name}</title>
+<link rel="stylesheet" href="/static/style.css"></head><body><main style="max-width:760px;margin:0 auto">
+<h1>Privacy Policy — {settings.company_name}</h1>{body}</main></body></html>""")
+
+
 @app.api_route("/u/{token}", methods=["GET", "POST"], response_class=HTMLResponse)
 def unsubscribe(token: str, db: Session = Depends(get_db)):
     """Отписка в один клик из заголовка List-Unsubscribe (Gmail/Yahoo/Outlook)."""

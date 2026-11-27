@@ -35,9 +35,12 @@ NO_POLICY_NOTE = ("{cc}: нет опубликованной политики к
                   "автоматически нельзя (GDPR ст. 14). Пока только LinkedIn вручную.")
 
 
-def privacy_ready() -> bool:
+def privacy_ready(channel: str = "email") -> bool:
+    """Email: хватает уведомления в подписи. Мессенджеры: короткое сообщение его не вместит — нужна ссылка."""
     from .config import settings
-    return bool(settings.privacy_url)
+    if settings.privacy_url:
+        return True
+    return channel == "email" and settings.inline_privacy
 
 
 def decide(company: Company, contact: Contact | None) -> tuple[str, str]:

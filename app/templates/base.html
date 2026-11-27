@@ -24,7 +24,8 @@
   </nav>
   <main>
     {% if settings.dry_run %}<div class="banner">DRY RUN: письма помечаются отправленными, но реально не уходят. Выключается в .env (DRY_RUN=false).</div>{% endif %}
-    {% if not settings.privacy_url %}<div class="banner">Политика конфиденциальности не опубликована: письма и сообщения в UK и ЕС не готовятся автоматически (только ручные задачи в LinkedIn). США, Канада и Австралия работают.</div>{% endif %}
+    {% if not settings.privacy_url and settings.inline_privacy %}<div class="banner">Уведомление о данных добавлено в подпись писем — письма в UK и ЕС готовятся. Мессенджеры в UK и ЕС ждут ссылку на политику (PRIVACY_URL); полная политика для ответа на запрос — <a href="/privacy" target="_blank">/privacy</a>.</div>
+    {% elif not settings.privacy_url %}<div class="banner">Политика конфиденциальности не опубликована: письма и сообщения в UK и ЕС не готовятся автоматически (только ручные задачи в LinkedIn). США, Канада и Австралия работают.</div>{% endif %}
     {% if settings.insecure_password %}<div class="banner">Задайте свой ADMIN_PASSWORD в .env перед публикацией админки в интернете.</div>{% endif %}
     {% if not settings.ai_enabled %}<div class="banner">AI выключен (нет ANTHROPIC_API_KEY): брифы и письма собираются по шаблонам.</div>{% endif %}
     {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}

@@ -94,6 +94,11 @@ class Settings:
         self.company_site = os.getenv("COMPANY_SITE", "youragency.com")
         self.company_address = os.getenv("COMPANY_ADDRESS", "Street 1, City, Country")
         self.privacy_url = os.getenv("PRIVACY_URL", "")
+        # Краткое уведомление о данных прямо в подписи письма (GDPR ст. 14) — пока нет страницы на сайте
+        self.inline_privacy = _bool("INLINE_PRIVACY_NOTICE", True)
+        self.company_legal_name = os.getenv("COMPANY_LEGAL_NAME", "Whitedigital Agency OÜ")
+        self.company_registry_code = os.getenv("COMPANY_REGISTRY_CODE", "")
+        self.privacy_email = os.getenv("PRIVACY_EMAIL", "hello@white-digital.com")
 
     @property
     def insecure_password(self) -> bool:

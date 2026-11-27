@@ -35,11 +35,24 @@ def unsubscribe_url(email_addr: str) -> str:
 def footer() -> str:
     lines = ["", "--", f"{settings.sender_name}, {settings.sender_title}",
              f"{settings.company_name} · {settings.company_site}", settings.company_address]
+    lines.append('Not relevant? Reply "stop" and we\'ll delete your details and never email you again.')
     if settings.privacy_url:
         lines.append(f"How we handle data: {settings.privacy_url}")
-    lines.append("We found this address on your company's public website.")
-    lines.append('Not relevant? Reply "stop" and we\'ll delete it and never email you again.')
+    elif settings.inline_privacy:
+        lines += ["", privacy_notice()]
+    else:
+        lines.append("We found this address on your company's public website.")
     return "\n".join(lines)
+
+
+def privacy_notice() -> str:
+    """Короткое уведомление по GDPR ст. 14: кто, откуда, зачем, основание, срок, кому, права, жалоба."""
+    return (f"Privacy: {settings.company_legal_name} (Tallinn, Estonia) is the controller of your business "
+            "contact details, which we took from your company's public website to offer services relevant to "
+            "your role (legitimate interest, GDPR Art. 6(1)(f)). We keep them for up to 12 months, share them "
+            "only with our email, hosting and AI service providers, and never sell them. You can ask for access, correction "
+            f"or deletion, or object at any time by replying or writing to {settings.privacy_email}. You may "
+            "also complain to the Estonian Data Protection Inspectorate (aki.ee). Full notice on request.")
 
 
 def _quiet_period(local) -> bool:

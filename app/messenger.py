@@ -112,7 +112,7 @@ def messenger_allowed(company: Company) -> tuple[bool, str]:
         return False, f"{cc}: холодные сообщения без согласия запрещены"
     if cc not in MESSENGER_ALLOWED:
         return False, f"{cc or 'страна не определена'}: правила не заданы — ручная проверка"
-    if cc in compliance.NEEDS_PRIVACY_NOTICE and not compliance.privacy_ready():
+    if cc in compliance.NEEDS_PRIVACY_NOTICE and not compliance.privacy_ready("messenger"):
         return False, compliance.NO_POLICY_NOTE.format(cc=cc)
     if cc == "GB":
         return True, "UK: писать только компаниям (Ltd/PLC/LLP), не ИП"
