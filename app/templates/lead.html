@@ -3,7 +3,8 @@
 {% block content %}
 {% set b = c.brief or {} %}
 <div class="row" style="margin-bottom:12px">
-  <h1 style="margin:0">{% if c.tier %}<span class="tier {{ c.tier }}">{{ c.tier }}</span> {% endif %}{{ c.name or c.domain }}</h1>
+  <h1 style="margin:0">{{ c.name or c.domain }}</h1>
+  {% if c.tier %}<span class="pill {{ 'ok' if c.tier == 'A' else 'accent' if c.tier == 'B' else '' }}">{{ QUALITY[c.tier] }} · {{ c.score|round|int }}</span>{% endif %}
   <span class="pill">{{ STATUS_LABELS.get(c.status, c.status) }}</span>
   <div class="spacer"></div>
   <form method="post" action="/leads/{{ c.id }}/process"><button>Обработать заново</button></form>
@@ -26,6 +27,9 @@
 <div class="grid two">
   <div>
     <div class="card">
+      {% set why = explain_score(c) %}
+      {% if why %}<div class="small" style="margin-bottom:12px;padding:10px;background:var(--bg);border-radius:8px">
+        <b>Почему {{ QUALITY.get(c.tier, '').lower() }}:</b>{% for line in why %}<div>• {{ line }}</div>{% endfor %}</div>{% endif %}
       <h2>Бриф</h2>
       <dl class="kv">
         <dt>Сайт</dt><dd><a href="https://{{ c.domain }}" target="_blank" rel="noopener">{{ c.domain }}</a></dd>

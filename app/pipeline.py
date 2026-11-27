@@ -21,6 +21,7 @@ RUN_KINDS = {
     "collect_funding": "Сигналы: инвестраунды (SEC)",
     "collect_tenders": "Тендеры",
     "collect_hn": "Сигналы: Hacker News (вакансии, запросы на подрядчика)",
+    "rescore": "Пересчитать качество лидов",
     "collect_yc": "Сигналы: стартапы YC, которые нанимают",
     "collect_local": "Малый бизнес (карты)",
     "messenger": "Мессенджеры: диалоги, отправка, ответы",
@@ -141,6 +142,16 @@ def process_new(db: Session, log=print, limit: int | None = None) -> dict:
     return stats
 
 
+def rescore_all(db: Session, log=print) -> int:
+    """Сигналы стареют каждый день — пересчитываем качество всех обработанных лидов."""
+    rows = db.scalars(select(Company).where(Company.fit.isnot(None), Company.is_demo.is_(False))).all()
+    for c in rows:
+        scoring.apply(c)
+    db.commit()
+    log(f"Качество пересчитано у {len(rows)} лидов")
+    return len(rows)
+
+
 def assess_tenders(db: Session, log=print, limit: int = 40) -> int:
     rows = db.scalars(select(Tender).where(Tender.fit.is_(None)).order_by(Tender.deadline).limit(limit)).all()
     for t in rows:
@@ -193,6 +204,8 @@ def run(kind: str) -> int | None:
             stats["tenders_assessed"] = assess_tenders(db, log)
         if kind in ("collect_local", "full"):
             stats["local"] = local_business.collect(db, log)
+        if kind in ("rescore", "full"):
+            stats["rescore"] = rescore_all(db, log)
         if kind in ("process", "full"):
             stats["process"] = process_new(db, log)
         if kind in ("messenger", "full", "tick"):

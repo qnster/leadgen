@@ -37,7 +37,8 @@ def footer() -> str:
              f"{settings.company_name} · {settings.company_site}", settings.company_address]
     if settings.privacy_url:
         lines.append(f"How we handle data: {settings.privacy_url}")
-    lines.append('Not relevant? Reply "stop" and we won\'t email you again.')
+    lines.append("We found this address on your company's public website.")
+    lines.append('Not relevant? Reply "stop" and we\'ll delete it and never email you again.')
     return "\n".join(lines)
 
 
@@ -122,6 +123,8 @@ def send_due(db: Session, log=print, ignore_hours: bool = False) -> dict:
     stats = {"sent": 0, "skipped": 0}
     due = db.scalars(select(Message).where(Message.status == "approved", Message.due_at <= utcnow())
                      .order_by(Message.due_at)).all()
+    from .scoring import priority_key
+    due.sort(key=lambda m: priority_key(m.company))
     for m in due:
         company, contact = m.company, m.contact
         if contact is None or is_suppressed(db, contact.email) or company.status in ("replied", "lost",

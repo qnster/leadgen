@@ -28,12 +28,26 @@ RULES_TABLE = [
 ]
 
 
+# Где по закону обязательно уведомление о данных (GDPR ст. 14 / UK GDPR): без опубликованной
+# политики конфиденциальности автоматически писать туда нельзя — только вручную через LinkedIn.
+NEEDS_PRIVACY_NOTICE = {"GB", "FR", "NL", "SE", "FI"}
+NO_POLICY_NOTE = ("{cc}: нет опубликованной политики конфиденциальности (PRIVACY_URL) — в UK и ЕС писать "
+                  "автоматически нельзя (GDPR ст. 14). Пока только LinkedIn вручную.")
+
+
+def privacy_ready() -> bool:
+    from .config import settings
+    return bool(settings.privacy_url)
+
+
 def decide(company: Company, contact: Contact | None) -> tuple[str, str]:
     cc = (company.country or "").upper()
     if not cc:
         return "manual", "Страна не определена — проверить вручную."
     if cc in EMAIL_BLOCKED:
         return "linkedin", f"{cc}: холодный email без согласия запрещён — только LinkedIn, партнёры, входящие."
+    if cc in NEEDS_PRIVACY_NOTICE and not privacy_ready():
+        return "linkedin", NO_POLICY_NOTE.format(cc=cc)
     if contact is None:
         form = (company.audit or {}).get("contact_form")
         if form and (cc in EMAIL_ALLOWED or cc in EVIDENCE_REQUIRED):

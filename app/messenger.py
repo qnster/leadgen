@@ -112,6 +112,8 @@ def messenger_allowed(company: Company) -> tuple[bool, str]:
         return False, f"{cc}: холодные сообщения без согласия запрещены"
     if cc not in MESSENGER_ALLOWED:
         return False, f"{cc or 'страна не определена'}: правила не заданы — ручная проверка"
+    if cc in compliance.NEEDS_PRIVACY_NOTICE and not compliance.privacy_ready():
+        return False, compliance.NO_POLICY_NOTE.format(cc=cc)
     if cc == "GB":
         return True, "UK: писать только компаниям (Ltd/PLC/LLP), не ИП"
     return True, "Контакт опубликован компанией (сайт / карта) — сохранено как источник"
@@ -193,6 +195,8 @@ def send_approved(db: Session, log=print, max_per_run: int = 3) -> dict:
     stats = {"telegram": 0, "manual_waiting": 0, "errors": 0}
     approved = db.scalars(select(ChatMessage).join(Conversation).where(
         ChatMessage.status == "approved", ChatMessage.direction == "out").order_by(ChatMessage.created_at)).all()
+    from .scoring import priority_key
+    approved.sort(key=lambda m: priority_key(m.conversation.company))
     batch = []
     for m in approved:
         conv = m.conversation

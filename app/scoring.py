@@ -40,6 +40,31 @@ def reachability(company: Company) -> float:
     return 0.6
 
 
+QUALITY = {"A": "Горячий", "B": "Тёплый", "C": "Холодный"}
+FAMILY_LABELS = {"need": "явная потребность", "money": "есть деньги", "pain": "видимая проблема"}
+
+
+def priority_key(company: Company) -> tuple:
+    """Порядок работы: сначала A, внутри уровня — по баллу."""
+    return ({"A": 0, "B": 1, "C": 2}.get(company.tier or "C", 3), -(company.score or 0))
+
+
+def explain(company: Company) -> list[str]:
+    """Человеческое объяснение балла для карточки лида."""
+    s = (company.audit or {}).get("score")
+    if not s:
+        return []
+    reach = {1.0: "личный email", 0.9: "общий email", 0.85: "Telegram/WhatsApp",
+             0.75: "форма или Instagram/Facebook", 0.6: "только LinkedIn"}.get(s["reach"], str(s["reach"]))
+    out = [f"Соответствие профилю клиента: {s['fit']}/100",
+           f"Сила сигналов: {round(s['intent'] * 100)}%"
+           + (f" ({', '.join(FAMILY_LABELS.get(f, f) for f in s['families'])})" if s["families"] else ""),
+           f"Как связаться: {reach}"]
+    if len(s["families"]) >= 2:
+        out.append("Бонус: сигналы разных типов подтверждают друг друга")
+    return out
+
+
 def apply(company: Company) -> None:
     by_type: dict[str, float] = {}
     for s in company.signals:
@@ -54,6 +79,10 @@ def apply(company: Company) -> None:
     fit = company.fit if company.fit is not None else 50
     reach = reachability(company)
     company.score = round(fit * (0.3 + 0.7 * intent) * reach, 1)
+    audit = dict(company.audit or {})
+    audit["score"] = {"fit": fit, "intent": round(intent, 2), "reach": reach, "families": sorted(families),
+                      "signals": {t: round(w, 2) for t, w in sorted(by_type.items(), key=lambda x: -x[1])}}
+    company.audit = audit
     company.primary_signal = max(by_type, key=by_type.get) if by_type else None
     if company.score >= 55 and len(families) >= 2:
         company.tier = "A"

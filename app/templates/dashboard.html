@@ -25,6 +25,21 @@
   <div class="card kpi"><div class="label">Тендеры</div><div class="value"><a href="/tenders?go=1">{{ k.tenders_open_fit }}</a></div><div class="sub">открытых подходящих · новых {{ k.tenders_new }} · заявок {{ k.tenders_bid }}</div></div>
 </div>
 
+{% if top %}
+<div class="card">
+  <h2>Лучшие лиды сейчас — начните с них</h2>
+  <table>
+    <tr><th>Качество</th><th>Компания</th><th>Почему</th><th>Что сделать</th></tr>
+    {% for t in top %}{% set c = t.c %}
+    <tr><td><span class="pill {{ 'ok' if c.tier == 'A' else 'accent' }}">{{ QUALITY[c.tier] }} · {{ c.score|round|int }}</span></td>
+      <td><a href="/leads/{{ c.id }}">{{ c.name }}</a><div class="small muted">{{ c.country or '' }} · {{ SIGNAL_LABELS.get(c.primary_signal, '—') }}</div></td>
+      <td class="small">{{ explain_score(c)[:2]|join(' · ') }}</td>
+      <td><a class="btn" href="{{ t.link }}">{{ t.action }}</a></td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
 <div class="grid two">
   <div class="card"><h2>Письма и ответы по дням</h2><div class="chart-box"><canvas id="daily"></canvas></div></div>
   <div class="card"><h2>Воронка</h2><div class="chart-box"><canvas id="funnel"></canvas></div></div>

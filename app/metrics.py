@@ -34,6 +34,31 @@ def _messenger_kpi(db: Session, since) -> dict:
             "msg_by_channel": by_channel}
 
 
+ACTIONS = {
+    "queued": ("Проверить и одобрить сообщение", "/review"),
+    "linkedin_task": ("Ручная задача: LinkedIn или форма", None),
+    "manual_review": ("Проверить вручную", None),
+    "replied": ("Лид ответил — ответить", "/replies"),
+    "meeting": ("Встреча — подготовить предложение", None),
+}
+
+
+def top_leads(db: Session, limit: int = 10) -> list[dict]:
+    """Лучшие лиды, с которыми есть что делать прямо сейчас."""
+    from .scoring import priority_key
+    rows = db.scalars(select(Company).where(Company.status.in_(list(ACTIONS)), Company.tier.in_(["A", "B"]),
+                                            Company.is_demo.is_(False))
+                      .order_by(Company.score.desc()).limit(200)).all()
+    rows.sort(key=priority_key)
+    out = []
+    for c in rows[:limit]:
+        action, link = ACTIONS[c.status]
+        if c.channel == "messenger" and c.status == "queued":
+            action, link = "Одобрить приветствие в мессенджере", "/messengers"
+        out.append({"c": c, "action": action, "link": link or f"/leads/{c.id}"})
+    return out
+
+
 def compute(db: Session, days: int = 30) -> dict:
     now = utcnow()
     since = now - timedelta(days=days)

@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import or_, select
+from sqlalchemy import case, or_, select
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -34,6 +34,9 @@ app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, max_age=14
                    https_only=settings.public_base_url.startswith("https"))
 app.mount("/static", StaticFiles(directory=BASE_DIR / "app" / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "app" / "templates")
+from .scoring import QUALITY, explain as explain_score  # noqa: E402
+
+templates.env.globals.update(QUALITY=QUALITY, explain_score=explain_score)
 templates.env.globals.update(STATUS_LABELS=STATUS_LABELS, SIGNAL_LABELS=SIGNAL_LABELS,
                              REPLY_LABELS=REPLY_LABELS, TENDER_STATUS=TENDER_STATUS, CONV_STATUS=CONV_STATUS,
                              settings=settings)
@@ -144,7 +147,8 @@ def cron(kind: str, token: str = ""):
 @app.get("/", response_class=HTMLResponse, dependencies=[Depends(auth)])
 def dashboard(request: Request, days: int = 30, db: Session = Depends(get_db)):
     days = days if days in (7, 30, 90) else 30
-    return render(request, db, "dashboard.html", m=metrics_mod.compute(db, days), days=days)
+    return render(request, db, "dashboard.html", m=metrics_mod.compute(db, days), days=days,
+                  top=metrics_mod.top_leads(db))
 
 
 @app.get("/api/metrics", dependencies=[Depends(auth)])
@@ -162,6 +166,7 @@ def leads(request: Request, status: str = "", tier: str = "", country: str = "",
         stmt = stmt.where(Company.status == status)
     if tier:
         stmt = stmt.where(Company.tier == tier)
+    stmt = stmt.order_by(case({"A": 0, "B": 1, "C": 2}, value=Company.tier, else_=3))
     if country:
         stmt = stmt.where(Company.country == country.upper())
     if signal:
@@ -249,7 +254,9 @@ def lead_reply(request: Request, cid: int, from_email: str = Form(""), text: str
 
 @app.get("/review", response_class=HTMLResponse, dependencies=[Depends(auth)])
 def review(request: Request, db: Session = Depends(get_db)):
+    from .scoring import priority_key
     drafts = db.scalars(select(Message).where(Message.status == "draft").order_by(Message.created_at)).all()
+    drafts.sort(key=lambda m: priority_key(m.company))
     return render(request, db, "review.html", drafts=drafts, footer=outreach.footer())
 
 
@@ -395,7 +402,10 @@ def _manual_queue(db: Session) -> list:
     from . import messenger
     rows = db.scalars(select(ChatMessage).join(Conversation).where(
         ChatMessage.direction == "out", ChatMessage.status == "approved").order_by(ChatMessage.created_at)).all()
-    return [m for m in rows if messenger.is_manual(m.conversation)]
+    from .scoring import priority_key
+    rows = [m for m in rows if messenger.is_manual(m.conversation)]
+    rows.sort(key=lambda m: priority_key(m.conversation.company))
+    return rows
 
 
 @app.get("/messengers", response_class=HTMLResponse, dependencies=[Depends(auth)])
@@ -405,6 +415,9 @@ def messengers_page(request: Request, status: str = "", channel: str = "", db: S
                            .order_by(ChatMessage.created_at)).all()
     pitches = db.scalars(select(ChatMessage).where(ChatMessage.kind.in_(["pitch", "followup"]),
                                                    ChatMessage.status == "draft").order_by(ChatMessage.created_at)).all()
+    from .scoring import priority_key
+    greetings.sort(key=lambda m: priority_key(m.conversation.company))
+    pitches.sort(key=lambda m: priority_key(m.conversation.company))
     stmt = select(Conversation).order_by(Conversation.updated_at.desc()).limit(300)
     if status:
         stmt = stmt.where(Conversation.status == status)
