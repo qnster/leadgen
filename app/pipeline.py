@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import ai, compliance, enrich, outreach, scoring
-from .collectors import appstore, funding, jobs, local_business, tenders
+from .collectors import appstore, funding, hn, jobs, local_business, tenders, yc
 from .collectors.common import is_suppressed
 from .config import settings
 from .db import SessionLocal
@@ -20,6 +20,8 @@ RUN_KINDS = {
     "collect_jobs": "Сигналы: вакансии",
     "collect_funding": "Сигналы: инвестраунды (SEC)",
     "collect_tenders": "Тендеры",
+    "collect_hn": "Сигналы: Hacker News (вакансии, запросы на подрядчика)",
+    "collect_yc": "Сигналы: стартапы YC, которые нанимают",
     "collect_local": "Малый бизнес (карты)",
     "messenger": "Мессенджеры: диалоги, отправка, ответы",
     "tick": "Текущая работа: мессенджеры, отправка, ответы",
@@ -42,8 +44,14 @@ def draft_first_email(db: Session, company: Company, contact: Contact) -> Messag
     _, cases = ai.load_profile()
     case = next((c for c in cases if c["id"] == brief.get("best_case_id")), None)
     email = ai.write_email(company, contact, brief, case, company.tier or "B")
-    verdict = ai.judge(email, brief)
+    verdict = ai.judge(email, brief, case)
     ok = bool(verdict.get("pass")) and int(verdict.get("score", 0)) >= settings.judge_threshold
+    if not ok and settings.ai_enabled:  # одна попытка исправить письмо по замечаниям проверяющего
+        retry = ai.write_email(company, contact, brief, case, company.tier or "B", feedback=verdict.get("issues"))
+        verdict2 = ai.judge(retry, brief, case)
+        if int(verdict2.get("score", 0)) > int(verdict.get("score", 0)):
+            email, verdict = retry, verdict2
+            ok = bool(verdict.get("pass")) and int(verdict.get("score", 0)) >= settings.judge_threshold
     msg = Message(company_id=company.id, contact_id=contact.id, step=1,
                   subject=(email.get("subject") or "")[:300], body=email.get("body", ""),
                   model=email.get("model"), judge_score=int(verdict.get("score", 0)),
@@ -66,6 +74,15 @@ def process_company(db: Session, company: Company, log=print) -> None:
     company.fit_reason = brief.get("fit_reason")
     if not company.country and brief.get("country"):
         company.country = str(brief["country"]).upper()[:2]
+    if brief.get("brand_name") and len(brief["brand_name"]) <= 80:
+        brief["legal_name"] = company.name
+        company.name = brief["brand_name"]
+    ws = brief.get("website_score")
+    if isinstance(ws, (int, float)) and ws < 50 and brief.get("website_problems"):
+        from .collectors.common import add_signal
+        add_signal(db, company, "weak_website", "Слабый сайт: " + "; ".join(brief["website_problems"][:3]),
+                   {"score": ws, "problems": brief["website_problems"]},
+                   (company.audit or {}).get("home_url"), 0.6 if ws < 30 else 0.45)
     scoring.apply(company)
     if brief.get("disqualify"):
         company.status = "disqualified"
@@ -74,7 +91,8 @@ def process_company(db: Session, company: Company, log=print) -> None:
         return
     # Малый бизнес с опубликованным Telegram/WhatsApp ведём через мессенджеры, а не email
     from .messenger import messenger_allowed
-    if any(s.kind in ("telegram", "whatsapp") for s in company.socials) and company.tier in ("A", "B"):
+    small = company.source in ("osm", "places") or brief.get("size_guess") in ("1-10", "11-50")
+    if small and any(s.kind in ("telegram", "whatsapp") for s in company.socials) and company.tier in ("A", "B"):
         ok, note = messenger_allowed(company)
         if ok:
             company.channel, company.compliance_note, company.status = "messenger", note, "queued"
@@ -89,8 +107,13 @@ def process_company(db: Session, company: Company, log=print) -> None:
     elif channel == "email":
         company.status = "manual_review"
         company.compliance_note = note + " Уровень C — письмо не готовим автоматически."
-    elif channel == "linkedin":
+    elif channel in ("linkedin", "form"):
         company.status = "linkedin_task"
+        if company.tier in ("A", "B"):
+            # Готовый текст для ручной отправки: форма на сайте или сообщение в LinkedIn
+            _, cases = ai.load_profile()
+            case = next((c for c in cases if c["id"] == brief.get("best_case_id")), None)
+            company.brief = {**brief, "manual_message": ai.write_email(company, None, brief, case, company.tier)}
     else:
         company.status = "manual_review"
     db.commit()
@@ -98,8 +121,10 @@ def process_company(db: Session, company: Company, log=print) -> None:
 
 def process_new(db: Session, log=print, limit: int | None = None) -> dict:
     limit = limit or settings.max_companies_per_run
-    companies = db.scalars(select(Company).where(Company.status.in_(["new", "enriched"]), Company.is_demo.is_(False))
-                           .order_by(Company.created_at).limit(limit)).all()
+    pool = db.scalars(select(Company).where(Company.status.in_(["new", "enriched"]), Company.is_demo.is_(False))
+                      .order_by(Company.created_at).limit(2000)).all()
+    pool.sort(key=lambda c: max((scoring.signal_weight(s) for s in c.signals), default=0), reverse=True)
+    companies = pool[:limit]
     stats = {"processed": 0, "errors": 0}
     for c in companies:
         try:
@@ -157,6 +182,10 @@ def run(kind: str) -> int | None:
             stats["appstore"] = appstore.collect(db, log)
         if kind in ("collect_funding", "full"):
             stats["funding"] = funding.collect(db, log)
+        if kind in ("collect_hn", "full"):
+            stats["hn"] = hn.collect(db, log)
+        if kind in ("collect_yc", "full"):
+            stats["yc"] = yc.collect(db, log)
         if kind in ("collect_jobs", "full"):
             stats["jobs"] = jobs.collect(db, log)
         if kind in ("collect_tenders", "full"):

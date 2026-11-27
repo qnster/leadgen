@@ -23,6 +23,31 @@ def _get_client():
     return _client
 
 
+# Учёт расхода: цены $ за 1M токенов (вход, выход) — для оценки стоимости прогонов
+PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-5": (4.0, 20.0)}
+usage: dict[str, list[int]] = {}
+
+
+def _track(model: str, resp) -> None:
+    u = getattr(resp, "usage", None)
+    if u is None:
+        return
+    rec = usage.setdefault(model, [0, 0, 0])
+    rec[0] += (u.input_tokens or 0) + (getattr(u, "cache_read_input_tokens", 0) or 0)
+    rec[1] += u.output_tokens or 0
+    rec[2] += 1
+
+
+def cost_report() -> tuple[float, list[str]]:
+    total, lines = 0.0, []
+    for model, (inp, out, calls) in usage.items():
+        pin, pout = PRICES.get(model, (4.0, 20.0))
+        c = inp / 1e6 * pin + out / 1e6 * pout
+        total += c
+        lines.append(f"{model}: {calls} вызовов, вход {inp:,} / выход {out:,} токенов ≈ ${c:.2f}")
+    return total, lines
+
+
 def _call(model: str, system: str, prompt: str, max_tokens: int = 8000, effort: str | None = None) -> str:
     kwargs = dict(model=model, max_tokens=max_tokens, system=system,
                   messages=[{"role": "user", "content": prompt}])
@@ -38,6 +63,7 @@ def _call(model: str, system: str, prompt: str, max_tokens: int = 8000, effort: 
             resp = client.messages.create(**kwargs)
     else:
         resp = client.messages.create(**kwargs)
+    _track(model, resp)
     if resp.stop_reason == "refusal":
         raise AIError("Модель отказалась отвечать")
     text = "".join(b.text for b in resp.content if b.type == "text")
@@ -116,6 +142,9 @@ Return JSON with keys:
 "top_complaints": up to 3 short English phrases summarising the app reviews (empty list if none),
 "best_case_id": id of the most relevant case study or null,
 "owner_name": full name of the owner / founder / director / principal if the website states it, else null,
+"brand_name": the short name customers know the business by (e.g. "Ascension Fitness", not "Ascension Studio LLC (MT)"),
+"website_score": integer 0-100, how modern and effective their website looks from the text (booking, clarity, content freshness); null if no website text,
+"website_problems": up to 3 concrete problems with their website in Russian (missing online booking, outdated content, no prices, etc.), grounded in the text,
 "recommended_offer": short Russian text
 """
     try:
@@ -149,18 +178,29 @@ def _fallback_analyze(company, cases) -> dict:
 
 WRITE_SYSTEM = (
     "You write short, specific cold emails for a software development agency. Rules: plain text; body at most "
-    "110 words; no links; no flattery; never 'I hope this finds you well'; open with one concrete observation "
-    "taken ONLY from the provided hooks; mention at most one case study and only the one provided; end with a "
-    "low-friction question (e.g. offer to send the full breakdown), not a meeting request; no signature. "
+    "90 words; no links; no flattery or generic compliments; never 'I hope this finds you well'; never "
+    "'congrats on raising'; open with one concrete, verifiable observation taken ONLY from the provided hooks "
+    "(not creepy, nothing personal about individuals); mention at most one case study and only the one provided; "
+    "end with a low-friction yes/no question (e.g. 'want the 5-point fix list?'), not a meeting request; "
+    "no signature. "
     "Answer with a single JSON object and nothing else."
 )
 
 
-def write_email(company, contact, brief: dict, case: dict | None, tier: str) -> dict:
+def write_email(company, contact, brief: dict, case: dict | None, tier: str,
+                feedback: list[str] | None = None) -> dict:
     if not settings.ai_enabled:
         return _fallback_email(company, brief, case)
-    model = settings.model_smart if tier == "A" else settings.model_fast
-    greeting = f"Hi {contact.name.split()[0]}," if contact and contact.name else f"Hi {company.name} team,"
+    model = settings.model_smart if tier == "A" else settings.model_write
+    owner = (brief.get("owner_name") or "").split()
+    if contact and contact.name:
+        greeting = f"Hi {contact.name.split()[0]},"
+    elif owner and contact and not contact.is_generic and owner[0].lower() in contact.email.lower():
+        greeting = f"Hi {owner[0]},"
+    else:
+        greeting = f"Hi {brief.get('brand_name') or company.name} team,"
+    fix = ("A reviewer rejected the previous draft for these reasons, fix all of them: " + "; ".join(feedback)) \
+        if feedback else ""
     prompt = f"""Company: {company.name} ({company.domain}), country {company.country}
 Summary: {brief.get('summary')}
 Hooks (facts you may use): {json.dumps(brief.get('hooks', []), ensure_ascii=False)}
@@ -169,7 +209,7 @@ Likely pains: {json.dumps(brief.get('pains', []), ensure_ascii=False)}
 Case study: {json.dumps(case, ensure_ascii=False) if case else 'none'}
 Our offer: {brief.get('recommended_offer')}
 Start the email with: "{greeting}"
-
+{fix}
 Return JSON: {{"subject": "max 6 words, no clickbait", "body": "email body"}}"""
     try:
         data = _json(_call(model, WRITE_SYSTEM, prompt, max_tokens=8000))
@@ -196,13 +236,15 @@ def _fallback_email(company, brief: dict, case: dict | None) -> dict:
 # ---------------------------------------------------------------- judge
 
 JUDGE_SYSTEM = (
-    "You are a strict reviewer of cold emails. Check the email against the facts. Flag any claim not "
-    "supported by the facts, flattery, spammy words, links, length over 120 words, pushy meeting asks. "
+    "You are a strict reviewer of cold emails. Check the email against the facts. Flag and lower the score for: "
+    "any claim not supported by the facts; generic compliments or flattery; 'congrats on raising/funding'; "
+    "surveillance-level personal detail; spammy words; any link or attachment; body over 95 words; pushy meeting "
+    "asks; a greeting that uses a legal entity name (LLC, Inc, Ltd) instead of a person or brand. "
     "Answer with a single JSON object and nothing else."
 )
 
 
-def judge(email: dict, brief: dict) -> dict:
+def judge(email: dict, brief: dict, case: dict | None = None) -> dict:
     words = len(email.get("body", "").split())
     if not settings.ai_enabled:
         issues = []
@@ -213,8 +255,13 @@ def judge(email: dict, brief: dict) -> dict:
         score = 80 - 15 * len(issues)
         return {"score": score, "pass": score >= settings.judge_threshold,
                 "issues": issues or ["Проверено простыми правилами (без AI)"]}
-    prompt = f"""Facts: {json.dumps({'hooks': brief.get('hooks'), 'summary': brief.get('summary'),
-                                     'complaints': brief.get('top_complaints')}, ensure_ascii=False)}
+    icp, _ = load_profile()
+    facts = {"brand": brief.get("brand_name"), "hooks": brief.get("hooks"), "summary": brief.get("summary"),
+             "complaints": brief.get("top_complaints"), "pains": brief.get("pains")}
+    prompt = f"""Facts about the prospect: {json.dumps(facts, ensure_ascii=False)}
+Facts about us, the sender (claims about our services and this case study are allowed):
+{icp[:2500]}
+Case study we may mention: {json.dumps(case, ensure_ascii=False) if case else 'none'}
 Email subject: {email.get('subject')}
 Email body:
 {email.get('body')}
@@ -253,7 +300,7 @@ Description: {(tender.description or '')[:6000]}
 
 Return JSON:
 "fit": integer 0-100 (how well it matches what we build),
-"go": true if worth preparing a bid for a 12-person agency from Estonia (EU),
+"go": true if worth preparing a bid for a 12-person agency from Estonia (EU). Government buyers are expected here and are NOT a reason to reject; reject for: buying licences/hardware/off-the-shelf products, mandatory local registration or security clearance we cannot meet, call-ups only for pre-qualified suppliers, or work unrelated to building software/websites/apps,
 "summary": 1-2 Russian sentences: what they want to buy,
 "reason": one Russian sentence explaining go / no-go,
 "requirements": up to 4 key requirements in Russian (registration, certifications, clearance, experience),
@@ -281,9 +328,11 @@ def _fallback_tender(tender) -> dict:
 # ---------------------------------------------------------------- messengers
 
 GREETING_SYSTEM = (
-    "You write the very first message to a small-business owner in Telegram or WhatsApp. It must be a short, "
-    "friendly, neutral opener that starts a conversation: no sales pitch, no links, no emojis, max 25 words, "
-    "and it must clearly say who is writing (first name and company). Answer with a single JSON object."
+    "You write the very first message to a small-business owner in a messenger (Telegram, WhatsApp, Instagram or "
+    "Facebook). It starts a conversation, it does not sell: say who is writing (first name and company), ask ONE "
+    "specific, easy question about something visible on their website or listing (use only the facts given), "
+    "and end with a short opt-out line like 'If this isn't relevant, just say so and I won't message again.' "
+    "No links, no emojis, no pitch, max 45 words. Answer with a single JSON object."
 )
 
 
@@ -291,16 +340,22 @@ def write_greeting(company, owner_name: str | None) -> str:
     me = f"{settings.sender_name.split()[0]} from {settings.company_name}"
     if not settings.ai_enabled:
         hi = f"Hi {owner_name.split()[0]}!" if owner_name else "Hi!"
-        return f"{hi} This is {me}. Quick question about {company.name} — are you the right person to talk to about the website?"
-    prompt = f"""Business: {company.name} ({company.domain}), country {company.country}
+        return (f"{hi} This is {me}. Quick question about {company.name} — are you the right person to talk to "
+                f"about the website? If this isn't relevant, just say so and I won't message again.")
+    b = company.brief or {}
+    facts = {"summary": b.get("summary"), "website_problems": b.get("website_problems"),
+             "hooks": b.get("hooks"), "signals": [s.title for s in company.signals][:4]}
+    prompt = f"""Business: {b.get('brand_name') or company.name} ({company.domain}), country {company.country}
 Owner name (may be null): {owner_name}
+Facts you may use: {json.dumps(facts, ensure_ascii=False)[:2000]}
 Sender: {me}
 Return JSON: {{"text": "message in English"}}"""
     try:
         return _json(_call(settings.model_fast, GREETING_SYSTEM, prompt, max_tokens=3000, effort="low"))["text"]
     except Exception:
         hi = f"Hi {owner_name.split()[0]}!" if owner_name else "Hi!"
-        return f"{hi} This is {me}. Quick question about {company.name} — are you the right person to talk to about the website?"
+        return (f"{hi} This is {me}. Quick question about {company.name} — are you the right person to talk to "
+                f"about the website? If this isn't relevant, just say so and I won't message again.")
 
 
 PITCH_SYSTEM = (
@@ -386,6 +441,7 @@ Facts from their current website (truncated):
         messages=[{"role": "user", "content": prompt}],
     ) as stream:
         msg = stream.get_final_message()
+    _track(settings.model_smart, msg)
     if msg.stop_reason == "refusal":
         raise AIError("Модель отказалась собирать прототип")
     html = "".join(b.text for b in msg.content if b.type == "text")

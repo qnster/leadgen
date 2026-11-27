@@ -109,6 +109,26 @@ def healthz():
     return {"ok": True}
 
 
+@app.api_route("/u/{token}", methods=["GET", "POST"], response_class=HTMLResponse)
+def unsubscribe(token: str, db: Session = Depends(get_db)):
+    """Отписка в один клик из заголовка List-Unsubscribe (Gmail/Yahoo/Outlook)."""
+    from itsdangerous import BadSignature, URLSafeSerializer
+    try:
+        email_addr = URLSafeSerializer(settings.secret_key, salt="unsubscribe").loads(token)
+    except BadSignature:
+        return HTMLResponse("Invalid link", status_code=400)
+    if not db.scalar(select(Suppression).where(Suppression.value == email_addr)):
+        db.add(Suppression(value=email_addr, reason="Отписка по ссылке"))
+    contact = db.scalar(select(Contact).where(Contact.email == email_addr))
+    if contact:
+        for m in contact.company.messages:
+            if m.status in ("draft", "approved"):
+                m.status = "cancelled"
+        contact.company.status = "unsubscribed"
+    db.commit()
+    return HTMLResponse("<p style='font-family:sans-serif'>You have been unsubscribed. We won't email you again.</p>")
+
+
 @app.api_route("/cron/{kind}", methods=["GET", "POST"])
 def cron(kind: str, token: str = ""):
     """Внешнее расписание (cron-job.org) будит приложение и запускает задачу в фоне."""

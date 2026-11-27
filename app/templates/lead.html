@@ -77,6 +77,16 @@
       <h2>Комплаенс</h2>
       <p>{% if c.channel %}<span class="pill {{ 'ok' if c.channel == 'email' else 'warn' }}">{{ c.channel }}</span>{% endif %}</p>
       <p class="small">{{ c.compliance_note or '—' }}</p>
+      {% set mm = (c.brief or {}).get('manual_message') %}
+      {% if mm and c.status == 'linkedin_task' %}
+        <p class="small"><b>Текст для ручной отправки</b> ({{ 'форма на сайте' if c.channel == 'form' else 'LinkedIn' }}):</p>
+        <div class="email small" id="mm">{{ mm.subject }}
+
+{{ mm.body }}</div>
+        <p class="row"><button type="button" onclick="navigator.clipboard.writeText(document.getElementById('mm').innerText); this.textContent='Скопировано'">Скопировать</button>
+          {% if c.channel == 'form' and (c.audit or {}).get('contact_form') %}<a class="btn primary" href="{{ c.audit.contact_form }}" target="_blank" rel="noopener">Открыть форму</a>{% endif %}
+          <form method="post" action="/leads/{{ c.id }}/status"><input type="hidden" name="status" value="contacted"><button>Отправил</button></form></p>
+      {% endif %}
     </div>
     <div class="card">
       <h2>Сигналы</h2>

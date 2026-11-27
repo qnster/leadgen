@@ -1,0 +1,53 @@
+"""Стартапы Y Combinator, которые сейчас нанимают (бесплатное зеркало каталога yc-oss, без ключа).
+
+Фильтр: активные, до 50 человек, батчи с 2022 года, рынки США / UK / Канада / Австралия / ЕС.
+Сам по себе это слабый сигнал (фаундеры YC часто технические) — дальше поиск job-бордов
+и анализ сайта решают, стоит ли писать.
+"""
+import re
+
+from sqlalchemy.orm import Session
+
+from ..utils import domain_from_url
+from .common import add_signal, http_client, upsert_company
+
+URL = "https://yc-oss.github.io/api/companies/hiring.json"
+REGION_COUNTRY = {"United States of America": "US", "America / Canada": "US", "United Kingdom": "GB",
+                  "Canada": "CA", "Australia": "AU", "Netherlands": "NL", "France": "FR", "Sweden": "SE",
+                  "Finland": "FI", "Germany": "DE"}
+MAX_TEAM = 50
+MIN_YEAR = 2022
+
+
+def _year(batch: str) -> int:
+    m = re.search(r"(\d{4})", batch or "")
+    return int(m.group(1)) if m else 0
+
+
+def collect(db: Session, log) -> dict:
+    with http_client(timeout=60) as client:
+        items = client.get(URL).json()
+    stats = {"seen": len(items), "added": 0}
+    for it in items:
+        if (it.get("status") or "").lower() != "active" or not it.get("isHiring"):
+            continue
+        if not it.get("team_size") or it["team_size"] > MAX_TEAM or _year(it.get("batch")) < MIN_YEAR:
+            continue
+        country = next((REGION_COUNTRY[r] for r in it.get("regions") or [] if r in REGION_COUNTRY), None)
+        if not country:
+            continue
+        domain = domain_from_url(it.get("website"))
+        if not domain:
+            continue
+        company = upsert_company(db, domain, it.get("name"), country, "yc")
+        if company is None:
+            continue
+        sig = add_signal(db, company, "yc_startup",
+                         f"YC {it.get('batch')}, {it['team_size']} чел., нанимают: {it.get('one_liner') or ''}"[:300],
+                         {"batch": it.get("batch"), "team_size": it.get("team_size"), "industry": it.get("industry"),
+                          "one_liner": it.get("one_liner"), "locations": it.get("all_locations")},
+                         it.get("url"), 0.35)
+        stats["added"] += 1 if sig else 0
+    db.commit()
+    log(f"YC: просмотрено {stats['seen']}, новых стартапов {stats['added']}")
+    return stats

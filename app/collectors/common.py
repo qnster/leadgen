@@ -8,11 +8,14 @@ from ..config import BASE_DIR
 from ..models import Company, Signal, Suppression
 from ..utils import utcnow
 
-UA = "Mozilla/5.0 (compatible; LeadgenPrototype/0.1; +https://example.com/bot)"
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+      "Chrome/131.0 Safari/537.36")
 
 
 def http_client(timeout: float = 15) -> httpx.Client:
-    return httpx.Client(timeout=timeout, follow_redirects=True, headers={"User-Agent": UA})
+    return httpx.Client(timeout=timeout, follow_redirects=True,
+                        headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9",
+                                 "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8"})
 
 
 def load_seed(name: str):

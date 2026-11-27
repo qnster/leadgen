@@ -50,6 +50,8 @@ class Settings:
         self.ai_enabled = _bool("AI_ENABLED", bool(os.getenv("ANTHROPIC_API_KEY")))
         self.model_fast = os.getenv("MODEL_FAST", "claude-haiku-5-5")
         self.model_smart = os.getenv("MODEL_SMART", "claude-opus-5-5")
+        # Письма уровня B: Sonnet заметно лучше Haiku по тексту и в разы дешевле Opus
+        self.model_write = os.getenv("MODEL_WRITE", "claude-sonnet-5-5")
 
         self.pagespeed_enabled = _bool("PAGESPEED_ENABLED", True)
         self.pagespeed_key = os.getenv("PAGESPEED_API_KEY", "")
@@ -80,8 +82,8 @@ class Settings:
         self.tg_session = os.getenv("TG_SESSION", "")  # строка сессии (для хостингов без постоянного диска)
         # Секрет для внешнего расписания (cron-job.org): /cron/<задача>?token=...
         self.cron_token = os.getenv("CRON_TOKEN", "")
-        self.tg_daily_limit = int(os.getenv("TG_DAILY_LIMIT", "15"))
-        self.wa_daily_limit = int(os.getenv("WA_DAILY_LIMIT", "15"))
+        self.tg_daily_limit = int(os.getenv("TG_DAILY_LIMIT", "10"))
+        self.wa_daily_limit = int(os.getenv("WA_DAILY_LIMIT", "10"))
         self.ig_daily_limit = int(os.getenv("IG_DAILY_LIMIT", "10"))
         self.fb_daily_limit = int(os.getenv("FB_DAILY_LIMIT", "10"))
         self.google_places_key = os.getenv("GOOGLE_PLACES_API_KEY", "")

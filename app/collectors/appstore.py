@@ -58,6 +58,11 @@ def collect(db: Session, log) -> dict:
                     age = (utcnow() - released).days if released else 0
                     if count < cfg.get("min_ratings", 20):
                         continue
+                    # Игры и крупные бренды (сотни тысяч оценок, своя большая команда) — не наша аудитория
+                    if app.get("primaryGenreName") in cfg.get("exclude_genres", ["Games"]):
+                        continue
+                    if count > cfg.get("max_ratings", 50000):
+                        continue
                     low = rating is not None and rating < cfg.get("max_rating", 3.5)
                     stale = age >= cfg.get("stale_days", 365)
                     if not (low or stale):

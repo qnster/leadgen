@@ -86,12 +86,8 @@ def _osm(db: Session, cfg: dict, log) -> int:
             for tag, kind in SOCIAL_TAGS.items():
                 if tags.get(tag):
                     add_social(db, company, kind, tags[tag], None, osm_url)
-            # Вне США малый бизнес часто отвечает в WhatsApp на основной номер. Номер не проверен —
-            # отправка всё равно ручная: если WhatsApp на номере нет, wa.me просто не откроет чат.
-            phone = tags.get("contact:mobile") or tags.get("mobile") or tags.get("phone") or tags.get("contact:phone")
-            if (phone and phone.strip().startswith("+") and city["country"] != "US"
-                    and not tags.get("contact:whatsapp")):
-                add_social(db, company, "whatsapp", phone.split(";")[0], None, osm_url + "#phone")
+            # WhatsApp пишем только тем, кто сам указал его как канал связи: обычный телефон
+            # не считается (и правила UK/CA/AU, и антиспам WhatsApp смотрят именно на это).
             n += 1
         db.commit()
         added += n

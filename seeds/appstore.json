@@ -4,5 +4,7 @@
   "limit": 50,
   "max_rating": 3.5,
   "min_ratings": 20,
-  "stale_days": 365
+  "stale_days": 365,
+  "max_ratings": 50000,
+  "exclude_genres": ["Games", "Book"]
 }

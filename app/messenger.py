@@ -38,6 +38,11 @@ def _session_string() -> str:
     return SESSION_FILE.read_text().strip() if SESSION_FILE.exists() else ""
 
 
+def telegram_paused(db: Session) -> bool:
+    last = db.scalar(select(Event).where(Event.kind == "tg_pause").order_by(Event.created_at.desc()))
+    return bool(last and utcnow() - last.created_at < timedelta(hours=48))
+
+
 def telegram_ready() -> bool:
     return bool(settings.tg_api_id and settings.tg_api_hash and _session_string())
 
@@ -128,6 +133,8 @@ def create_conversations(db: Session, log=print, limit: int = 30) -> int:
         ok, note = messenger_allowed(c)
         if not ok or is_suppressed(db, c.domain):
             continue
+        if c.source not in ("osm", "places") and (c.brief or {}).get("size_guess") not in ("1-10", "11-50"):
+            continue  # у компаний покрупнее мессенджер на сайте — это поддержка клиентов, не владелец
         socials = sorted([s for s in c.socials if s.kind in CHANNEL_PRIORITY and social_matches_company(s, c)],
                          key=lambda s: CHANNEL_PRIORITY.index(s.kind))
         s = next((s for s in socials if not is_suppressed(db, s.handle)), None)
@@ -195,6 +202,8 @@ def send_approved(db: Session, log=print, max_per_run: int = 3) -> dict:
         if is_manual(conv):
             stats["manual_waiting"] += 1
             continue
+        if telegram_paused(db):
+            continue
         if len(batch) >= max_per_run or sent_today(db, "telegram") + len(batch) >= settings.tg_daily_limit:
             continue
         if m.kind == "greeting" and not business_hours(conv.company.country):
@@ -209,6 +218,11 @@ def send_approved(db: Session, log=print, max_per_run: int = 3) -> dict:
             if err:
                 stats["errors"] += 1
                 log(f"Telegram {m.conversation.handle}: {err}")
+                if any(k in err for k in ("PeerFlood", "FloodWait", "PEER_FLOOD", "UserRestricted")):
+                    db.add(Event(kind="tg_pause", meta={"reason": err[:200]}))
+                    db.commit()
+                    log("Telegram ограничил аккаунт — отправка остановлена на 48 часов")
+                    break
                 continue
             _mark_sent(db, m, ext_id)
             if peer:

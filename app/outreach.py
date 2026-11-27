@@ -26,6 +26,12 @@ COUNTRY_TZ = {"US": "America/New_York", "CA": "America/Toronto", "GB": "Europe/L
 DRY_MAILBOX = {"email": "dry-run@localhost", "daily_limit": 30}
 
 
+def unsubscribe_url(email_addr: str) -> str:
+    from itsdangerous import URLSafeSerializer
+    token = URLSafeSerializer(settings.secret_key, salt="unsubscribe").dumps(email_addr.lower())
+    return f"{settings.public_base_url}/u/{token}"
+
+
 def footer() -> str:
     lines = ["", "--", f"{settings.sender_name}, {settings.sender_title}",
              f"{settings.company_name} · {settings.company_site}", settings.company_address]
@@ -35,10 +41,26 @@ def footer() -> str:
     return "\n".join(lines)
 
 
+def _quiet_period(local) -> bool:
+    """Неделя Дня благодарения в США и 20 декабря – 6 января везде: ответов почти нет, жалоб больше."""
+    if (local.month == 12 and local.day >= 20) or (local.month == 1 and local.day <= 6):
+        return True
+    if local.month == 11:
+        first_thu = 1 + (3 - local.replace(day=1).weekday()) % 7
+        thanksgiving = first_thu + 21
+        return thanksgiving - 3 <= local.day <= thanksgiving + 1
+    return False
+
+
 def business_hours(country: str | None) -> bool:
+    """Отправляем утром по времени получателя (8–11, по исследованиям лучшее окно), только в будни."""
     tz = ZoneInfo(COUNTRY_TZ.get((country or "").upper(), "UTC"))
     local = utcnow().replace(tzinfo=ZoneInfo("UTC")).astimezone(tz)
-    return local.weekday() < 5 and 8 <= local.hour < 17
+    if (country or "").upper() == "US" and _quiet_period(local):
+        return False
+    if (local.month == 12 and local.day >= 20) or (local.month == 1 and local.day <= 6):
+        return False
+    return local.weekday() < 5 and 8 <= local.hour < 11
 
 
 def mailboxes() -> list[dict]:
@@ -72,7 +94,8 @@ def _smtp_send(box: dict, to: str, subject: str, body: str, in_reply_to: str | N
     msg["Subject"] = subject
     msg_id = make_msgid(domain=box["email"].split("@")[1])
     msg["Message-ID"] = msg_id
-    msg["List-Unsubscribe"] = f"<mailto:{box['email']}?subject=unsubscribe>"
+    msg["List-Unsubscribe"] = f"<{unsubscribe_url(to)}>, <mailto:{box['email']}?subject=unsubscribe>"
+    msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     if in_reply_to:
         msg["In-Reply-To"] = in_reply_to
         msg["References"] = in_reply_to

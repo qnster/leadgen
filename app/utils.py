@@ -42,6 +42,25 @@ def domain_from_url(url: str | None) -> str | None:
         return None
     if any(host == d or host.endswith("." + d) for d in _NOT_COMPANY):
         return None
+    return registrable(host)
+
+
+_tld = None
+
+
+def registrable(host: str) -> str:
+    """Один ключ на компанию: local.firestone.com, web.didiglobal.com → основной домен.
+    Платформенные поддомены (shop.myshopify.com, app.vercel.app) остаются отдельными компаниями."""
+    global _tld
+    try:
+        if _tld is None:
+            import tldextract
+            _tld = tldextract.TLDExtract(suffix_list_urls=(), include_psl_private_domains=True)
+        ext = _tld(host)
+        if ext.domain and ext.suffix:
+            return f"{ext.domain}.{ext.suffix}"
+    except Exception:
+        pass
     return host
 
 

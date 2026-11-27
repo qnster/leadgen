@@ -13,3 +13,4 @@ tzdata>=2024.1
 anthropic
 psycopg[binary]>=3.2
 telethon>=1.36
+tldextract>=5.1

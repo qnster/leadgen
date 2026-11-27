@@ -42,7 +42,15 @@ def _ashby(client, token):
         f"https://jobs.ashbyhq.com/{token}"
 
 
-FETCHERS = {"greenhouse": _greenhouse, "lever": _lever, "ashby": _ashby}
+def _smartrecruiters(client, token):
+    r = client.get(f"https://api.smartrecruiters.com/v1/companies/{token}/postings", params={"limit": 100})
+    r.raise_for_status()
+    return [{"title": j.get("name"), "url": f"https://jobs.smartrecruiters.com/{token}/{j.get('id')}",
+             "posted": j.get("releasedDate"), "location": (j.get("location") or {}).get("city")}
+            for j in r.json().get("content", [])], f"https://jobs.smartrecruiters.com/{token}"
+
+
+FETCHERS = {"greenhouse": _greenhouse, "lever": _lever, "ashby": _ashby, "smartrecruiters": _smartrecruiters}
 # Стек White Digital: такие вакансии — прямой повод предложить outstaff
 STACK_RE = re.compile(r"react native|react|node|nest|typescript|next\.?js|mobile|ios|android|full[- ]?stack", re.I)
 

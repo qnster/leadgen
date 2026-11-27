@@ -35,6 +35,9 @@ def decide(company: Company, contact: Contact | None) -> tuple[str, str]:
     if cc in EMAIL_BLOCKED:
         return "linkedin", f"{cc}: холодный email без согласия запрещён — только LinkedIn, партнёры, входящие."
     if contact is None:
+        form = (company.audit or {}).get("contact_form")
+        if form and (cc in EMAIL_ALLOWED or cc in EVIDENCE_REQUIRED):
+            return "form", f"Email на сайте нет, но есть форма обратной связи: {form} — отправить текст вручную."
         return "linkedin", "На сайте нет подходящего email — касание через LinkedIn."
     if contact.mx_ok is False:
         return "manual", "У домена нет MX-записи — адрес, скорее всего, не принимает почту."

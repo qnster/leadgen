@@ -15,7 +15,7 @@ STATUS_LABELS = {
     "unreachable": "Сайт недоступен",
     "disqualified": "Не подходит",
     "manual_review": "Ручная проверка",
-    "linkedin_task": "Задача LinkedIn",
+    "linkedin_task": "Ручная задача (LinkedIn / форма)",
     "queued": "Письмо готовится",
     "contacted": "В контакте",
     "replied": "Ответил",
@@ -37,6 +37,9 @@ SIGNAL_LABELS = {
     "funding_round": "Привлекли инвестиции",
     "no_mobile": "Сайт не адаптирован под телефон",
     "no_https": "Сайт без HTTPS",
+    "weak_website": "Слабый сайт (оценка AI)",
+    "freelancer_request": "Ищут подрядчика",
+    "yc_startup": "Стартап YC, нанимает",
 }
 
 TENDER_STATUS = {"new": "Новый", "review": "Смотрим", "bid": "Подаём заявку", "skip": "Пропуск",

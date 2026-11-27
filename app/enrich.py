@@ -1,6 +1,9 @@
 """Обогащение: обход сайта компании, поиск опубликованных email, признаки платформы,
 аудит PageSpeed (скорость + доступность). Всё бесплатно."""
+import html as htmllib
 import re
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import unquote, urljoin, urlparse
 
 import dns.exception
 import dns.resolver
@@ -13,6 +16,13 @@ from .models import Company, Contact
 from .utils import email_domain_matches, utcnow
 
 PATHS = ["", "/contact", "/contact-us", "/about", "/about-us", "/team", "/company", "/impressum"]
+# Страницы, где обычно лежат контакты и имена владельцев — ищем их по ссылкам с главной
+LINK_HINTS = re.compile(r"contact|about|team|people|leadership|founder|our-story|who-we-are|impressum|imprint|"
+                        r"kontakt|legal|privacy|get-in-touch|book|appointment", re.I)
+MAX_PAGES = 10
+CF_EMAIL_RE = re.compile(r'data-cfemail="([0-9a-fA-F]+)"|/cdn-cgi/l/email-protection#([0-9a-fA-F]+)')
+OBFUSCATED_RE = re.compile(r"([A-Za-z0-9._%+-]+)\s*(?:\[at\]|\(at\)|\{at\}|\s+at\s+|&#64;|\[@\])\s*"
+                           r"([A-Za-z0-9-]+(?:\s*(?:\.|\[dot\]|\(dot\)|\s+dot\s+)\s*[A-Za-z0-9-]+)+)", re.I)
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}")
 BAD_EMAIL_END = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".css", ".js")
 GENERIC = {"info", "hello", "contact", "office", "team", "sales", "mail", "enquiries", "inquiries", "hi",
@@ -20,7 +30,12 @@ GENERIC = {"info", "hello", "contact", "office", "team", "sales", "mail", "enqui
 # Адреса, на которые продавать нельзя или бессмысленно
 SKIP_LOCAL = {"privacy", "legal", "press", "media", "jobs", "careers", "billing", "accounts", "webmaster",
               "abuse", "security", "dpo", "gdpr", "support", "help", "feedback", "hr", "recruiting", "investors",
-              "ir", "compliance", "dmca", "copyright", "service", "customerservice", "returns", "orders"}
+              "ir", "compliance", "dmca", "copyright", "service", "customerservice", "returns", "orders",
+              "optout", "stateoptout", "unsubscribe", "trust", "recruit", "talent", "personal", "jobs",
+              "accessibility", "ethics", "whistleblower", "noreply", "bounce", "postmaster", "hostmaster"}
+# Плейсхолдеры из шаблонов и скриптов, а не реальные адреса
+JUNK_LOCAL = {"website", "subpages", "email", "name", "user", "username", "example", "test", "your", "yourname",
+              "you", "someone", "firstname", "first.last", "john.doe", "johndoe", "sentry", "wixpress"}
 PLATFORMS = [
     ("bubble", ["bubbleapps.io", "bubble.io/", "/package/run_js/"]),
     ("lovable", ["lovable.app", "lovable-tagger", "gptengineer"]),
@@ -110,6 +125,52 @@ def run_pagespeed(url: str) -> dict | None:
         return {"error": str(exc)[:200]}
 
 
+def _cf_decode(hexstr: str) -> str:
+    """Cloudflare прячет email на сайтах — декодируем (XOR с первым байтом)."""
+    try:
+        key = int(hexstr[:2], 16)
+        return "".join(chr(int(hexstr[i:i + 2], 16) ^ key) for i in range(2, len(hexstr), 2))
+    except ValueError:
+        return ""
+
+
+def extract_emails(html: str) -> set[str]:
+    out = set(EMAIL_RE.findall(htmllib.unescape(unquote(html))))
+    for a, b in CF_EMAIL_RE.findall(html):
+        dec = _cf_decode(a or b)
+        if "@" in dec:
+            out.add(dec)
+    for user, dom in OBFUSCATED_RE.findall(htmllib.unescape(html)):
+        dom = re.sub(r"\s*(?:\[dot\]|\(dot\)|\s+dot\s+)\s*", ".", dom, flags=re.I).replace(" ", "")
+        if "." in dom:
+            out.add(f"{user}@{dom}")
+    return out
+
+
+def find_contact_form(pages: dict[str, str]) -> str | None:
+    for url, html in pages.items():
+        low = html.lower()
+        if "<form" in low and ("textarea" in low or 'type="email"' in low):
+            for m in re.finditer(r"<form[^>]*>(.*?)</form>", low, re.S):
+                body = m.group(1)
+                if ("textarea" in body or 'type="email"' in body) and 'type="password"' not in body:
+                    return url
+    return None
+
+
+def _candidate_links(home_url: str, html: str) -> list[str]:
+    host = urlparse(home_url).hostname
+    links = []
+    for href in re.findall(r"""href=["']([^"'#]+)""", html, re.I):
+        url = urljoin(home_url + "/", href)
+        u = urlparse(url)
+        if u.scheme.startswith("http") and u.hostname == host and LINK_HINTS.search(u.path):
+            clean = url.split("?")[0].rstrip("/")
+            if clean not in links and not re.search(r"\.(pdf|jpg|png|zip)$", clean, re.I):
+                links.append(clean)
+    return links
+
+
 def _text(html: str) -> str:
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "noscript", "svg"]):
@@ -134,19 +195,32 @@ def enrich(db: Session, company: Company, log=print) -> None:
             company.status = "unreachable"
             company.error = "Сайт не открылся"
             return
-        for p in PATHS[1:]:
+        # Сначала страницы, на которые реально ведут ссылки с главной, потом стандартные пути
+        urls = _candidate_links(home_url, pages[home_url])
+        urls += [home_url + p for p in PATHS[1:] if home_url + p not in urls]
+
+        def fetch(u):
             try:
-                r = c.get(home_url + p)
+                r = c.get(u)
                 if r.status_code == 200 and "html" in r.headers.get("content-type", ""):
-                    pages[str(r.url)] = r.text
+                    return str(r.url).rstrip("/"), r.text
             except Exception:
-                continue
+                pass
+            return None
+
+        with ThreadPoolExecutor(6) as pool:
+            for res in pool.map(fetch, urls[:MAX_PAGES + 4]):
+                if res and res[0] not in pages and len(pages) <= MAX_PAGES:
+                    pages[res[0]] = res[1]
 
     # Контакты: только адреса на домене компании, с URL-доказательством
     found: dict[str, str] = {}
     for url, html in pages.items():
-        for raw in set(EMAIL_RE.findall(html)):
-            e = raw.lower().strip(".")
+        for raw in extract_emails(html):
+            e = re.sub(r"^(?:u003[ec]|x3[ec]|20)+", "", raw.lower().strip("."))  # хвосты экранирования из JSON/URL
+            local, _, dom = e.partition("@")
+            if len(local) < 2 or dom.startswith("www.") or local in JUNK_LOCAL:
+                continue
             if e.endswith(BAD_EMAIL_END) or e.startswith(("noreply", "no-reply", "donotreply")):
                 continue
             if not email_domain_matches(e, company.domain) or e in found:
@@ -211,6 +285,10 @@ def enrich(db: Session, company: Company, log=print) -> None:
                            f"Доступность {round(a11y * 100)}/100 (риск EAA/ADA)", ps, home_url, 0.45)
         elif ps:
             log(f"PageSpeed {company.domain}: {ps.get('error')}")
+    form = find_contact_form(pages)
+    if form:
+        audit["contact_form"] = form
+    audit["pages_crawled"] = len(pages)
     audit["home_url"] = home_url
     company.audit = audit
     company.status = "enriched"

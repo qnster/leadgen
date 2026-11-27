@@ -26,6 +26,9 @@ EXCLUDED_INDUSTRIES = {
 }
 SUFFIX_RE = re.compile(r"\b(inc|incorporated|llc|l\.l\.c|corp|corporation|co|company|ltd|limited|lp|llp|pbc|"
                        r"holdings?|group|the)\b\.?", re.I)
+INDUSTRY_WORDS = {"technologies", "technology", "tech", "labs", "lab", "ai", "software", "systems", "solutions",
+                  "health", "therapeutics", "bio", "platform", "platforms", "digital", "global", "ventures", "studios",
+                  "studio", "networks", "network", "data", "analytics", "robotics", "energy", "capital", "partners"}
 MIN_SOLD = 100_000
 MAX_FILINGS = 300
 MAX_CANDIDATES = 60
@@ -95,20 +98,39 @@ def find_domain(name: str) -> tuple[str | None, str | None]:
     core = _core(name)
     if len(core) < 3:
         return None, None
-    candidates = [f"{core}.com", f"{core}.io", f"{core}.ai", f"{core}.co", f"get{core}.com", f"try{core}.com",
-                  f"{core}hq.com", f"{core}app.com", f"{core}.app", f"{core}.health"]
-    with http_client(timeout=6) as c:
-        for d in candidates:
-            try:
-                r = c.get(f"https://{d}")
-            except Exception:
-                continue
-            if r.status_code >= 400 or "html" not in r.headers.get("content-type", ""):
-                continue
-            page = re.sub(r"[^a-z0-9]", "", r.text[:20000].lower())
-            final = (r.url.host or "").removeprefix("www.")
-            if core in page and ("parked" not in page and "domainforsale" not in page and "buythisdomain" not in page):
-                return final or d, str(r.url)
+    # Варианты названия: целиком, без отраслевых слов («Technologies», «Labs», «AI»…), первое слово
+    words = [w for w in re.split(r"[^a-z0-9]+", SUFFIX_RE.sub("", name.lower())) if w]
+    trimmed = [w for w in words if w not in INDUSTRY_WORDS]
+    variants = []
+    for v in (core, "".join(trimmed), "-".join(trimmed), words[0] if len(words) > 1 and len(words[0]) >= 5 else ""):
+        if v and len(v) >= 3 and v not in variants:
+            variants.append(v)
+    candidates = []
+    for v in variants:
+        candidates += [f"{v}.com", f"{v}.io", f"{v}.ai", f"{v}.co", f"get{v}.com", f"try{v}.com", f"{v}hq.com",
+                       f"{v}app.com", f"{v}.app", f"{v}.health", f"{v}labs.com", f"use{v}.com"]
+    candidates = list(dict.fromkeys(candidates))[:30]
+    check = re.sub(r"[^a-z0-9]", "", "".join(trimmed)) or core
+    from concurrent.futures import ThreadPoolExecutor
+
+    def probe(d):
+        try:
+            r = c.get(f"https://{d}")
+        except Exception:
+            return None
+        if r.status_code >= 400 or "html" not in r.headers.get("content-type", ""):
+            return None
+        page = re.sub(r"[^a-z0-9]", "", r.text[:20000].lower())
+        if any(p in page for p in ("parked", "domainforsale", "buythisdomain", "thisdomainmaybeforsale")):
+            return None
+        if core in page or (len(check) >= 4 and check in page):
+            return (r.url.host or "").removeprefix("www.") or d, str(r.url)
+        return None
+
+    with http_client(timeout=6) as c, ThreadPoolExecutor(8) as pool:
+        for res in pool.map(probe, candidates):  # порядок кандидатов сохраняется
+            if res:
+                return res
     return None, None
 
 
