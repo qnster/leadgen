@@ -1,0 +1,25 @@
+# Расписание лидогенератора: раз в 30 минут будит сервис на Render и запускает работу.
+# /cron/auto сам решает: в 06:00 UTC — полный сбор, каждые 2 часа — обработка лидов,
+# в остальное время — мессенджеры, отправка и проверка ответов.
+name: schedule
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch: {}
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Wake up and run
+        env:
+          URL: https://leadgen-en66.onrender.com
+          TOKEN: ${{ secrets.CRON_TOKEN }}
+        run: |
+          # Бесплатный Render просыпается до минуты — ждём ответа
+          for i in 1 2 3 4 5 6; do
+            curl -fsS --max-time 60 "$URL/healthz" && break || sleep 15
+          done
+          curl -fsS --max-time 60 "$URL/cron/auto?token=$TOKEN"

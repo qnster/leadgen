@@ -22,6 +22,8 @@ RUN_KINDS = {
     "collect_tenders": "Тендеры",
     "collect_local": "Малый бизнес (карты)",
     "messenger": "Мессенджеры: диалоги, отправка, ответы",
+    "tick": "Текущая работа: мессенджеры, отправка, ответы",
+    "auto": "Авто (по расписанию)",
     "process": "Обработка новых компаний",
     "send": "Отправка писем",
     "poll": "Проверка входящих",
@@ -124,8 +126,20 @@ def assess_tenders(db: Session, log=print, limit: int = 40) -> int:
     return len(rows)
 
 
+def resolve_auto() -> str:
+    """Один адрес для внешнего расписания (раз в 30 минут): само решает, что запускать."""
+    now = utcnow()
+    if now.hour == 6 and now.minute < 30:
+        return "full"
+    if now.hour % 2 == 0 and now.minute < 30:
+        return "process"
+    return "tick"
+
+
 def run(kind: str) -> int | None:
     """Запуск задачи с журналом. Одновременно выполняется только одна задача."""
+    if kind == "auto":
+        kind = resolve_auto()
     if not _lock.acquire(blocking=False):
         return None
     db = SessionLocal()
@@ -152,12 +166,12 @@ def run(kind: str) -> int | None:
             stats["local"] = local_business.collect(db, log)
         if kind in ("process", "full"):
             stats["process"] = process_new(db, log)
-        if kind in ("messenger", "full"):
+        if kind in ("messenger", "full", "tick"):
             from . import messenger
             stats["messenger"] = messenger.run_cycle(db, log)
-        if kind in ("send", "full"):
+        if kind in ("send", "full", "tick"):
             stats["send"] = outreach.send_due(db, log)
-        if kind in ("poll", "full"):
+        if kind in ("poll", "full", "tick"):
             stats["poll"] = outreach.poll_replies(db, log)
         entry.status = "ok"
     except Exception as exc:
