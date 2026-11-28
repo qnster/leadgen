@@ -353,6 +353,31 @@ def lead_sent(request: Request, cid: int, channel: str = Form("linkedin"), next:
                 f"{c.name if c else ''}: отмечено — отправлено ({labels.get(channel, channel)})")
 
 
+@app.post("/leads/{cid}/notfound", dependencies=[Depends(auth)])
+def lead_not_found(request: Request, cid: int, channel: str = Form(...), undo: str = Form(""),
+                   next: str = Form("/"), db: Session = Depends(get_db)):
+    """«Контакт не найден» в канале (нет ЛПР в LinkedIn, номер не в WhatsApp, адрес не работает). Лид не прячется."""
+    c = db.get(Company, cid)
+    if c is None:
+        return back(request, "/")
+    label = channels_mod.CHANNELS.get(channel, {}).get("label", channel)
+    if undo:
+        for e in db.scalars(select(Event).where(Event.company_id == cid, Event.kind == "contact_not_found")).all():
+            if (e.meta or {}).get("channel") == channel:
+                db.delete(e)
+        if "нет контакта" in c.tag_list:
+            c.tags = ", ".join(t for t in c.tag_list if t != "нет контакта") or None
+        db.commit()
+        return back(request, next if next.startswith("/") else "/", f"{c.name}: {label} — снова в работе")
+    db.add(Event(company_id=cid, kind="contact_not_found", meta={"channel": channel}))
+    db.commit()
+    task = (metrics_mod.task_list(db, only_ids=[cid]) or [None])[0]
+    if task and task["all_not_found"] and "нет контакта" not in c.tag_list:
+        c.tags = ", ".join(c.tag_list + ["нет контакта"])
+        db.commit()
+    return back(request, next if next.startswith("/") else "/", f"{c.name}: {label} — контакт не найден")
+
+
 @app.post("/leads/{cid}/note", dependencies=[Depends(auth)])
 def lead_note(request: Request, cid: int, next: str = Form("/"), db: Session = Depends(get_db)):
     """Подготовить заметку для LinkedIn (если AI ещё не сделал её при обработке)."""

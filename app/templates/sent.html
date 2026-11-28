@@ -18,7 +18,8 @@
     <td><a href="/leads/{{ c.id }}" class="lead-name">{{ t.brand }}</a>
       <div class="small muted">{{ c.country or '' }} · {{ niche_label(c.niche) }}</div>
       <div class="small muted">ЛПР: {{ t.owner or '—' }}</div></td>
-    <td>{{ channel_icons(t.kinds, t.sent_kinds|map(attribute='kind')|list) }}
+    <td>{{ channel_icons(t.kinds, t.sent_kinds|map(attribute='kind')|list,
+                         t.channels|selectattr('not_found_at')|map(attribute='kind')|list) }}
       <div class="small muted">{% for ch in t.sent_kinds %}{{ ch.label }} {{ ch.sent_at.strftime('%d.%m') }}{{ ', ' if not loop.last }}{% endfor %}</div></td>
     <td class="small">{% if t.last %}{{ t.last.strftime('%d.%m.%Y') }}{% if t.followup %}<div><span class="pill warn">пора повторить</span></div>{% endif %}{% else %}—{% endif %}</td>
     <td>{{ status_select(c, next) }}</td>

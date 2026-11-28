@@ -1,9 +1,10 @@
 {# Значки каналов: цветной — канал есть, серый — нет #}
-{% macro channel_icons(kinds, sent=None) -%}
+{% macro channel_icons(kinds, sent=None, nf=None) -%}
 <span class="chs">{% for key, ch in CHANNELS.items() %}
   {%- set on = key in kinds -%}
-  <span class="ch {{ 'on' if on else 'off' }}{{ ' done' if sent and key in sent }}" style="{{ 'background:' ~ ch.color if on }}"
-        title="{{ ch.label }}{{ ' — есть' if on else ' — нет' }}{{ ' · отправлено' if sent and key in sent }}">{{ ch.short }}</span>
+  {%- set miss = nf and key in nf -%}
+  <span class="ch {{ 'on' if on else 'off' }}{{ ' done' if sent and key in sent }}{{ ' nf' if miss }}" style="{{ 'background:' ~ ch.color if on and not miss }}"
+        title="{{ ch.label }}{{ ' — контакт не найден' if miss else (' — есть' if on else ' — нет') }}{{ ' · отправлено' if sent and key in sent }}">{{ ch.short }}</span>
 {%- endfor %}</span>
 {%- endmacro %}
 
@@ -44,6 +45,7 @@
         {% if index %}<span class="muted small">#{{ index }}</span>{% endif %}
         <a href="/leads/{{ c.id }}" class="lead-name">{{ t.brand }}</a>
         <span class="pill {{ 'ok' if c.tier == 'A' else 'accent' if c.tier == 'B' else '' }}">{{ QUALITY.get(c.tier, '—') }} · {{ (c.score or 0)|round|int }}</span>
+        {% if t.all_not_found %}<span class="pill bad">контакты не найдены</span>{% endif %}
         {% if t.done_today %}<span class="pill ok">✓ сделано сегодня</span>
         {% elif t.followup %}<span class="pill warn">пора повторить · писали {{ t.last.strftime('%d.%m') }}</span>
         {% elif t.last %}<span class="pill ok">✓ писали {{ t.last.strftime('%d.%m') }}</span>{% endif %}
@@ -53,23 +55,29 @@
       <div class="small muted">{{ t.why|join(' · ') }}</div>
     </div>
     <div class="lead-side">
-      {{ channel_icons(t.kinds, t.channels|selectattr('sent_at')|map(attribute='kind')|list) }}
+      {{ channel_icons(t.kinds, t.channels|selectattr('sent_at')|map(attribute='kind')|list,
+                       t.channels|selectattr('not_found_at')|map(attribute='kind')|list) }}
       {{ status_select(c, next) }}
     </div>
   </div>
   <div class="msgs">
     {% for ch in t.channels %}
-    <div class="msg {{ 'sent' if ch.sent_at }}">
+    <div class="msg {{ 'sent' if ch.sent_at }}{{ ' nf' if ch.not_found_at }}">
       <span class="ch on" style="background:{{ ch.color }}" title="{{ ch.label }}">{{ ch.short }}</span>
       <div class="grow">
-        <div class="small muted">{{ ch.label }} · <a href="{{ ch.url }}" target="_blank" rel="noopener">{{ ch.handle }}</a>{% if ch.sent_at %} · <b class="ok-text">✓ отправлено {{ ch.sent_at.strftime('%d.%m %H:%M') }}</b>{% endif %}</div>
+        <div class="small muted">{{ ch.label }} · <a href="{{ ch.url }}" target="_blank" rel="noopener">{{ ch.handle }}</a>{% if ch.sent_at %} · <b class="ok-text">✓ отправлено {{ ch.sent_at.strftime('%d.%m %H:%M') }}</b>{% endif %}{% if ch.not_found_at %} · <b class="bad-text">✕ контакт не найден {{ ch.not_found_at.strftime('%d.%m') }}</b>{% endif %}</div>
         {% if ch.text %}<div class="msg-text" id="t-{{ c.id }}-{{ ch.kind }}">{{ ch.text }}</div>
         {% else %}<div class="small muted">Текста для этого канала пока нет.</div>{% endif %}
       </div>
       <div class="msg-actions">
+        {% if ch.not_found_at %}
+        <form method="post" action="/leads/{{ c.id }}/notfound" class="inline"><input type="hidden" name="channel" value="{{ ch.kind }}"><input type="hidden" name="undo" value="1"><input type="hidden" name="next" value="{{ next }}"><button>↺ Вернуть</button></form>
+        {% else %}
         {% if ch.text %}<button type="button" class="primary" onclick="copyOpen('t-{{ c.id }}-{{ ch.kind }}', '{{ ch.url }}', this)">Скопировать и открыть</button>
         {% else %}<a class="btn" href="{{ ch.url }}" target="_blank" rel="noopener">Открыть</a>{% endif %}
         <form method="post" action="/leads/{{ c.id }}/sent" class="inline"><input type="hidden" name="channel" value="{{ ch.kind }}"><input type="hidden" name="next" value="{{ next }}"><button>{{ '✓ ещё раз' if ch.sent_at else 'Отправил' }}</button></form>
+        <form method="post" action="/leads/{{ c.id }}/notfound" class="inline"><input type="hidden" name="channel" value="{{ ch.kind }}"><input type="hidden" name="next" value="{{ next }}"><button class="ghost" title="Нет ЛПР в поиске, номер не в мессенджере, адрес не работает">Контакт не найден</button></form>
+        {% endif %}
       </div>
     </div>
     {% endfor %}

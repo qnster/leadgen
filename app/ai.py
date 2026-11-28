@@ -335,10 +335,13 @@ HUMAN_STYLE = (
     "emojis, hashtags, exclamation marks, quotes around phrases, or words like 'noticed', 'came across', "
     "'curious', 'quick question', 'I hope', 'reaching out', 'leverage', 'streamline', 'game-changer', 'seamless'. "
     "No sales: never describe our services, never name our company, never offer anything or ask for a call. "
-    "Tone: a founder who is genuinely interested in their product and open to working together some day, asking "
-    "because they care how it works. Never pretend to be a customer, patient, client or buyer, and never invent a "
-    "personal need (no 'I want to book', 'my dog', 'I'm looking for a dentist'). "
-    "One concrete fact from the given facts plus one easy question about their product or the problem behind it."
+    "Frame every message as ONE of two honest questions: (a) a PRODUCT question, like a fellow founder or product "
+    "person asking about a specific feature, design decision, roadmap or how something in their app or site works "
+    "and why; or (b) a PARTNER question, like someone exploring a possible partnership: do they build it in-house "
+    "or with partners, who looks after their app, site or tech, are they open to outside help on something "
+    "specific from the facts. Never pretend to be a customer, patient, client or buyer, never say you want to buy, "
+    "book, sign up or try their service, and never invent a personal need (no 'my dog', 'I'm looking for a "
+    "dentist'). One concrete fact from the given facts plus that one easy question."
 )
 
 
@@ -360,8 +363,9 @@ def humanize(text: str, limit: int = 200) -> str:
 
 
 CHANNEL_SYSTEM = (
-    "You write first-touch messages from a founder to another founder or small-business owner, one per channel, "
-    "showing honest interest in their product or a possible collaboration. "
+    "You write first-touch messages from a founder to another founder or small-business owner, one per channel. "
+    "Mix the frames across channels for the same lead: at least one product question and at least one partner "
+    "question when there are two or more channels. "
     "Each message is a short conversational hook, max 200 characters including spaces. Make them different per "
     "channel: WhatsApp and Telegram are the most casual, like texting a person; Instagram and Facebook can refer to "
     "their page or posts in a relaxed way; LinkedIn is peer to peer; email is a touch more complete but still "

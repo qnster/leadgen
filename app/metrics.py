@@ -247,13 +247,13 @@ def manual_sent_today(db: Session) -> int:
     return db.query(Event).filter(Event.kind == "manual_sent", Event.created_at >= start).count()
 
 
-def channel_touches(db: Session, ids: list[int]) -> dict[int, dict[str, object]]:
-    """{компания: {канал: дата последней ручной отправки}}."""
+def channel_touches(db: Session, ids: list[int], kind: str = "manual_sent") -> dict[int, dict[str, object]]:
+    """{компания: {канал: дата последнего события}} — ручные отправки или «контакт не найден»."""
     out: dict[int, dict[str, object]] = defaultdict(dict)
     if not ids:
         return out
     for cid, meta, at in db.execute(select(Event.company_id, Event.meta, Event.created_at).where(
-            Event.kind == "manual_sent", Event.company_id.in_(ids))).all():
+            Event.kind == kind, Event.company_id.in_(ids))).all():
         ch = (meta or {}).get("channel") or "manual"
         if ch not in out[cid] or at > out[cid][ch]:
             out[cid][ch] = at
@@ -266,6 +266,19 @@ def _messenger_ok(c) -> bool:
         return bool(messenger_allowed(c)[0])
     except Exception:
         return False
+
+
+def _group(c, chs: list[dict], now) -> int:
+    from . import channels
+    usable = [ch for ch in chs if _messenger_ok(c) or ch["kind"] not in ("whatsapp", "telegram")]
+    acted_today = any((ch.get("not_found_at") and ch["not_found_at"].date() == now.date())
+                      or (ch.get("sent_at") and ch["sent_at"].date() == now.date()) for ch in chs)
+    if acted_today:
+        return channels.priority_group(usable)
+    live = [ch for ch in usable if not ch.get("not_found_at")]
+    if not any(not ch.get("not_found_at") for ch in chs):
+        return 5
+    return channels.priority_group(live)
 
 
 def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -> list[dict]:
@@ -282,6 +295,7 @@ def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -
     stmt = stmt.options(selectinload(Company.socials), selectinload(Company.contacts), selectinload(Company.notes))
     rows = db.scalars(stmt.order_by(Company.score.desc()).limit(300 if only_ids is None else 2000)).all()
     touches = channel_touches(db, [c.id for c in rows])
+    missing = channel_touches(db, [c.id for c in rows], "contact_not_found")
     now = utcnow()
     items = []
     for c in rows:
@@ -295,13 +309,17 @@ def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -
         for ch in chs:
             ch["text"] = msgs.get(ch["kind"]) or (msgs.get("email") if ch["kind"] == "form" else None)
             ch["sent_at"] = done.get(ch["kind"])
+            nf = missing.get(c.id, {}).get(ch["kind"])
+            ch["not_found_at"] = nf if nf and not (ch["sent_at"] and ch["sent_at"] > nf) else None
             if ch["kind"] == "email" and ch["text"]:
                 ch["url"] = channels.mailto(ch["handle"], msgs.get("email_subject"), ch["text"])
         items.append({
             "c": c, "brand": b.get("brand_name") or c.name or c.domain, "owner": b.get("owner_name"),
             "why": (scoring.explain(c) or [""])[:2], "channels": chs, "kinds": {ch["kind"] for ch in chs},
-            "group": channels.priority_group(chs if _messenger_ok(c) else
-                                             [ch for ch in chs if ch["kind"] not in ("whatsapp", "telegram")]),
+            # каналы, где контакт не найден, не поднимают лида; все не найдены — в конец списка.
+            # Но в день действия лид стоит на месте с отметкой, чтобы не пропадать из виду.
+            "group": _group(c, chs, now),
+            "all_not_found": bool(chs) and all(ch["not_found_at"] for ch in chs),
             "last": last,
             "done_today": bool(last and last.date() == now.date()),
             "followup": bool(last and now - last > timedelta(days=7)),
