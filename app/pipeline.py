@@ -112,6 +112,8 @@ def process_company(db: Session, company: Company, log=print) -> None:
     if channel == "email" and company.tier in ("A", "B"):
         draft_first_email(db, company, contact)
         company.status = "queued"
+        # второй канал — LinkedIn; заметка нужна сразу, чтобы задача на дашборде была готова к работе
+        company.brief = {**(company.brief or {}), "linkedin_note": ai.linkedin_note(company, company.brief or {})}
     elif channel == "email":
         company.status = "manual_review"
         company.compliance_note = note + " Уровень C — письмо не готовим автоматически."

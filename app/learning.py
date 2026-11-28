@@ -36,6 +36,10 @@ def _outcomes(db: Session) -> tuple[dict[int, Company], set[int], set[int], dict
     for cid, ch in rows:
         contacted.add(cid)
         channel.setdefault(cid, ch or "messenger")
+    for cid, meta in db.execute(select(Event.company_id, Event.meta).where(Event.kind == "manual_sent")).all():
+        if cid:
+            contacted.add(cid)
+            channel.setdefault(cid, (meta or {}).get("channel") or "manual")
     for (cid,) in db.execute(select(Reply.company_id).where(Reply.category.in_(list(POSITIVE_REPLIES)))).all():
         success.add(cid)
     for (cid,) in db.execute(select(Event.company_id).where(Event.kind.in_(["meeting", "won", "positive_reply"]))).all():

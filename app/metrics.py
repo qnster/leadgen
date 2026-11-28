@@ -1,6 +1,7 @@
 """Показатели для дашборда."""
 from collections import Counter, defaultdict
 from datetime import timedelta
+from urllib.parse import quote
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -236,3 +237,54 @@ def speed_to_lead(db: Session, days: int = 90) -> dict:
     hours.sort()
     median = round(hours[len(hours) // 2], 1) if hours else None
     return {"replies": len(reps), "answered": len(hours), "median_hours": median, "waiting_over_4h": waiting}
+
+
+TASK_STATUSES = ["linkedin_task", "queued", "manual_review", "contacted"]
+
+
+def manual_sent_today(db: Session) -> int:
+    start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    return db.query(Event).filter(Event.kind == "manual_sent", Event.created_at >= start).count()
+
+
+def task_list(db: Session, limit: int = 15) -> list[dict]:
+    """Ручные задачи по приоритету: кому, как связаться, что написать. Контакт без ответа 7+ дней
+    возвращается в список как повторное касание."""
+    from . import scoring
+    from .models import Social
+    rows = db.scalars(select(Company).where(Company.status.in_(TASK_STATUSES), Company.tier.in_(["A", "B"]),
+                                            Company.is_demo.is_(False))
+                      .order_by(Company.score.desc()).limit(300)).all()
+    week_ago = utcnow() - timedelta(days=7)
+    last_touch = dict(db.execute(select(Event.company_id, func.max(Event.created_at))
+                                 .where(Event.kind == "manual_sent").group_by(Event.company_id)).all())
+    out = []
+    for c in sorted(rows, key=scoring.priority_key):
+        touched = last_touch.get(c.id)
+        if c.status == "contacted" and (not touched or touched > week_ago):
+            continue  # уже написали, ждём ответа
+        b = c.brief or {}
+        brand = b.get("brand_name") or c.name or c.domain
+        owner = b.get("owner_name")
+        socials = list(c.socials)
+        people = [s for s in socials if s.kind == "linkedin" and "in/" in (s.handle or "")]
+        company_li = next((s for s in socials if s.kind == "linkedin" and "company/" in (s.handle or "")), None)
+        mm = b.get("manual_message") or {}
+        draft = next((m for m in c.messages if m.status in ("draft", "approved") and m.kind != "reply"), None)
+        out.append({
+            "c": c, "brand": brand, "owner": owner, "touched": touched,
+            "why": (scoring.explain(c) or [""])[:2],
+            "people": [{"url": s.url or f"https://www.linkedin.com/{s.handle}", "handle": s.handle} for s in people[:2]],
+            "company_li": (company_li.url or f"https://www.linkedin.com/{company_li.handle}") if company_li else None,
+            "search": "https://www.linkedin.com/search/results/people/?keywords="
+                      + quote(f"{owner or ''} {brand} {'' if owner else 'founder'}".strip()),
+            "emails": [ct.email for ct in c.contacts if ct.mx_ok is not False][:3],
+            "form": (c.audit or {}).get("contact_form"),
+            "messengers": [s for s in socials if s.kind in ("instagram", "facebook", "whatsapp", "telegram")][:3],
+            "note": b.get("linkedin_note"),
+            "email_text": (f"{draft.subject}\n\n{draft.body}" if draft else
+                           (f"{mm.get('subject', '')}\n\n{mm.get('body', '')}" if mm else None)),
+        })
+        if len(out) >= limit:
+            break
+    return out

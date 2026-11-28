@@ -10,6 +10,68 @@
   </div>
 </div>
 
+{% if hot %}
+<div class="card" style="border-color:var(--warn)">
+  <h2>Горячие прямо сейчас — ответьте в течение часа</h2>
+  <table>
+    <tr><th>Компания</th><th>Что случилось</th><th></th></tr>
+    {% for h in hot %}{% set c = h.c %}
+    <tr><td><a href="/leads/{{ c.id }}">{{ c.name }}</a><div class="small muted">{{ c.country or '' }} · {{ niche_label(c.niche) }}</div></td>
+      <td class="small">{{ h.why }}</td><td><a class="btn primary" href="{{ h.link }}">{{ h.action }}</a></td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+<div class="card" id="tasks">
+  <div class="row" style="margin-bottom:6px">
+    <h2 style="margin:0">Задачи на сегодня — сверху самые важные</h2><div class="spacer"></div>
+    <span class="pill {{ 'warn' if sent_today >= 5 }}">Отправлено вручную сегодня: {{ sent_today }} · LinkedIn — не больше 5 в день</span>
+  </div>
+  <p class="small muted">Откройте ЛПР → отправьте текст → нажмите «Отправил». Лид уйдёт из списка и вернётся через 7 дней, если не ответит. Ответ вставьте в карточку лида — AI подготовит продолжение.</p>
+  {% for t in tasks %}{% set c = t.c %}
+  <div style="border-top:1px solid var(--border);padding:12px 0">
+    <div class="row small" style="gap:8px">
+      <b>{{ loop.index }}.</b>
+      <span class="pill {{ 'ok' if c.tier == 'A' else 'accent' }}">{{ QUALITY[c.tier] }} · {{ c.score|round|int }}</span>
+      <a href="/leads/{{ c.id }}"><b>{{ t.brand }}</b></a>
+      <span class="muted">{{ c.country or '' }} · {{ niche_label(c.niche) }} · <a href="https://{{ c.domain }}" target="_blank" rel="noopener">{{ c.domain }}</a></span>
+      <span class="pill">{{ STATUS_LABELS.get(c.status, c.status) }}</span>
+      {% if t.touched %}<span class="pill warn">повторное касание: писали {{ t.touched.strftime('%d.%m') }}</span>{% endif %}
+    </div>
+    <div class="small muted" style="margin:4px 0">{{ t.why|join(' · ') }}</div>
+    <div class="small" style="margin:6px 0">
+      <b>Кому:</b> {{ t.owner or 'основатель / CEO / CTO' }}
+      {% for p in t.people %} · <a href="{{ p.url }}" target="_blank" rel="noopener">LinkedIn: {{ p.handle }}</a>{% endfor %}
+      · <a href="{{ t.search }}" target="_blank" rel="noopener">Найти ЛПР в LinkedIn</a>
+      {% if t.company_li %} · <a href="{{ t.company_li }}" target="_blank" rel="noopener">страница компании</a>{% endif %}
+      {% if t.emails %}<br><b>Email:</b> {% for e in t.emails %}<a href="mailto:{{ e }}">{{ e }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endif %}
+      {% if t.form %}<br><b>Форма на сайте:</b> <a href="{{ t.form }}" target="_blank" rel="noopener">открыть</a>{% endif %}
+      {% if t.messengers %}<br><b>Соцсети:</b> {% for s in t.messengers %}<a href="{{ s.url or '#' }}" target="_blank" rel="noopener">{{ s.kind }} {{ s.handle }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endif %}
+    </div>
+    {% if t.note %}
+      <div class="email small" id="note-{{ c.id }}">{{ t.note }}</div>
+    {% else %}
+      <form method="post" action="/leads/{{ c.id }}/note" style="margin:6px 0"><input type="hidden" name="next" value="/#tasks"><button>Подготовить заметку для LinkedIn</button></form>
+    {% endif %}
+    {% if t.email_text %}<details class="small" style="margin-top:6px"><summary>Текст для email или формы</summary><div class="email small" id="mail-{{ c.id }}">{{ t.email_text }}</div>
+      <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('mail-{{ c.id }}').innerText); this.textContent='Скопировано'">Скопировать письмо</button></details>{% endif %}
+    <div class="row small" style="gap:6px;margin-top:8px;flex-wrap:wrap">
+      {% if t.note %}<button type="button" onclick="navigator.clipboard.writeText(document.getElementById('note-{{ c.id }}').innerText); this.textContent='Скопировано'">Скопировать заметку</button>{% endif %}
+      <form method="post" action="/leads/{{ c.id }}/sent"><input type="hidden" name="channel" value="linkedin"><input type="hidden" name="next" value="/#tasks"><button class="primary">Отправил в LinkedIn</button></form>
+      {% if t.emails %}<form method="post" action="/leads/{{ c.id }}/sent"><input type="hidden" name="channel" value="email"><input type="hidden" name="next" value="/#tasks"><button>Отправил email</button></form>{% endif %}
+      {% if t.form %}<form method="post" action="/leads/{{ c.id }}/sent"><input type="hidden" name="channel" value="form"><input type="hidden" name="next" value="/#tasks"><button>Отправил в форму</button></form>{% endif %}
+      {% for s in t.messengers %}{% if loop.first %}<form method="post" action="/leads/{{ c.id }}/sent"><input type="hidden" name="channel" value="{{ s.kind }}"><input type="hidden" name="next" value="/#tasks"><button>Отправил в {{ s.kind }}</button></form>{% endif %}{% endfor %}
+      <form method="post" action="/leads/{{ c.id }}/status" class="row" style="gap:4px"><input type="hidden" name="next" value="/#tasks">
+        <select name="status">{% for key, label in STATUS_LABELS.items() %}<option value="{{ key }}" {{ 'selected' if c.status == key }}>{{ label }}</option>{% endfor %}</select>
+        <button>Сменить статус</button></form>
+    </div>
+  </div>
+  {% else %}
+  <p class="muted">Задач нет: тёплые и горячие лиды появятся после обработки (каждые 2 часа) — или запустите «Обработка новых компаний» в «Запусках».</p>
+  {% endfor %}
+</div>
+
 <div class="grid kpis">
   <div class="card kpi"><div class="label">Компаний в базе</div><div class="value">{{ k.companies_total }}</div><div class="sub">+{{ k.companies_new }} за период</div></div>
   <div class="card kpi"><div class="label">Прошли квалификацию</div><div class="value">{{ k.qualified }}</div><div class="sub">LinkedIn-задач: {{ k.linkedin_tasks }}</div></div>
@@ -25,33 +87,8 @@
   <div class="card kpi"><div class="label">Тендеры</div><div class="value"><a href="/tenders?go=1">{{ k.tenders_open_fit }}</a></div><div class="sub">открытых подходящих · новых {{ k.tenders_new }} · заявок {{ k.tenders_bid }}</div></div>
 </div>
 
-{% if hot %}
-<div class="card" style="border-color:var(--warn)">
-  <h2>Горячие прямо сейчас — ответьте в течение часа</h2>
-  <table>
-    <tr><th>Компания</th><th>Что случилось</th><th></th></tr>
-    {% for h in hot %}{% set c = h.c %}
-    <tr><td><a href="/leads/{{ c.id }}">{{ c.name }}</a><div class="small muted">{{ c.country or '' }} · {{ niche_label(c.niche) }}</div></td>
-      <td class="small">{{ h.why }}</td><td><a class="btn primary" href="{{ h.link }}">{{ h.action }}</a></td></tr>
-    {% endfor %}
-  </table>
-</div>
-{% endif %}
 
-{% if top %}
-<div class="card">
-  <h2>Лучшие лиды сейчас — начните с них</h2>
-  <table>
-    <tr><th>Качество</th><th>Компания</th><th>Почему</th><th>Что сделать</th></tr>
-    {% for t in top %}{% set c = t.c %}
-    <tr><td><span class="pill {{ 'ok' if c.tier == 'A' else 'accent' }}">{{ QUALITY[c.tier] }} · {{ c.score|round|int }}</span></td>
-      <td><a href="/leads/{{ c.id }}">{{ c.name }}</a><div class="small muted">{{ c.country or '' }} · {{ SIGNAL_LABELS.get(c.primary_signal, '—') }}</div></td>
-      <td class="small">{{ explain_score(c)[:2]|join(' · ') }}</td>
-      <td><a class="btn" href="{{ t.link }}">{{ t.action }}</a></td></tr>
-    {% endfor %}
-  </table>
-</div>
-{% endif %}
+
 
 <div class="grid two">
   <div class="card"><h2>Письма и ответы по дням</h2><div class="chart-box"><canvas id="daily"></canvas></div></div>

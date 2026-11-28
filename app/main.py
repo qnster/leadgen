@@ -197,7 +197,8 @@ def cron(kind: str, token: str = ""):
 def dashboard(request: Request, days: int = 30, db: Session = Depends(get_db)):
     days = days if days in (7, 30, 90) else 30
     return render(request, db, "dashboard.html", m=metrics_mod.compute(db, days), days=days,
-                  top=metrics_mod.top_leads(db), hot=metrics_mod.hot_now(db))
+                  top=metrics_mod.top_leads(db), hot=metrics_mod.hot_now(db), tasks=metrics_mod.task_list(db),
+                  sent_today=metrics_mod.manual_sent_today(db))
 
 
 @app.get("/api/metrics", dependencies=[Depends(auth)])
@@ -295,7 +296,8 @@ def lead_add(request: Request, domain: str = Form(...), country: str = Form(""),
 
 
 @app.post("/leads/{cid}/status", dependencies=[Depends(auth)])
-def lead_status(request: Request, cid: int, status: str = Form(...), db: Session = Depends(get_db)):
+def lead_status(request: Request, cid: int, status: str = Form(...), next: str = Form(""),
+                db: Session = Depends(get_db)):
     c = db.get(Company, cid)
     if c and status in STATUS_LABELS:
         c.status = status
@@ -306,7 +308,45 @@ def lead_status(request: Request, cid: int, status: str = Form(...), db: Session
                 if m.status in ("draft", "approved"):
                     m.status = "cancelled"
         db.commit()
-    return back(request, f"/leads/{cid}", "Статус обновлён")
+    return back(request, next if next.startswith("/") else f"/leads/{cid}",
+                f"{c.name if c else ''}: статус «{STATUS_LABELS.get(status, status)}»")
+
+
+@app.post("/leads/{cid}/sent", dependencies=[Depends(auth)])
+def lead_sent(request: Request, cid: int, channel: str = Form("linkedin"), next: str = Form("/"),
+              db: Session = Depends(get_db)):
+    """Отметка «сообщение отправлено вручную»: статус «В контакте» и событие для аналитики."""
+    c = db.get(Company, cid)
+    if c:
+        c.status = "contacted"
+        db.add(Event(company_id=cid, kind="manual_sent", meta={"channel": channel}))
+        db.commit()
+    labels = {"linkedin": "LinkedIn", "email": "email", "form": "форма на сайте", "instagram": "Instagram",
+              "facebook": "Facebook", "whatsapp": "WhatsApp", "telegram": "Telegram"}
+    return back(request, next if next.startswith("/") else "/",
+                f"{c.name if c else ''}: отмечено — отправлено ({labels.get(channel, channel)})")
+
+
+@app.post("/leads/{cid}/note", dependencies=[Depends(auth)])
+def lead_note(request: Request, cid: int, next: str = Form("/"), db: Session = Depends(get_db)):
+    """Подготовить заметку для LinkedIn (если AI ещё не сделал её при обработке)."""
+    from . import ai
+    c = db.get(Company, cid)
+    if c:
+        brief = dict(c.brief or {})
+        brief["linkedin_note"] = ai.linkedin_note(c, brief)
+        c.brief = brief
+        db.commit()
+    return back(request, next if next.startswith("/") else "/", "Заметка для LinkedIn готова")
+
+
+@app.post("/api/import-leads")
+async def cron_import(request: Request, token: str = "", db: Session = Depends(get_db)):
+    """Перенос уже проанализированных лидов (с компьютера на сервер). Защищён CRON_TOKEN."""
+    if not settings.cron_token or not secrets.compare_digest(token, settings.cron_token):
+        return JSONResponse({"ok": False}, status_code=403)
+    from .transfer import import_companies
+    return JSONResponse({"ok": True, **import_companies(db, await request.json())})
 
 
 @app.post("/leads/{cid}/process", dependencies=[Depends(auth)])

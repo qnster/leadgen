@@ -1,0 +1,72 @@
+"""Перенос проанализированных лидов между базами (компьютер → сервер) без повторного AI-анализа."""
+from datetime import datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .models import Company, Contact, Signal, Social
+
+FIELDS = ["name", "country", "source", "status", "fit", "fit_reason", "score", "tier", "primary_signal", "brief",
+          "channel", "compliance_note", "audit", "page_text", "niche"]
+
+
+def _dt(v):
+    return v.isoformat() if isinstance(v, datetime) else v
+
+
+def export_company(c: Company) -> dict:
+    data = {f: getattr(c, f) for f in FIELDS}
+    data["domain"] = c.domain
+    data["page_text"] = (c.page_text or "")[:15000]
+    data["signals"] = [{"type": s.type, "title": s.title, "detail": s.detail, "evidence_url": s.evidence_url,
+                        "strength": s.strength, "detected_at": _dt(s.detected_at)} for s in c.signals]
+    data["contacts"] = [{"email": ct.email, "name": ct.name, "role": ct.role, "source_url": ct.source_url,
+                         "mx_ok": ct.mx_ok, "is_generic": ct.is_generic} for ct in c.contacts]
+    data["socials"] = [{"kind": s.kind, "handle": s.handle, "url": s.url, "source_url": s.source_url}
+                       for s in c.socials]
+    return data
+
+
+def import_companies(db: Session, items: list[dict]) -> dict:
+    """Новые компании создаёт, а уже проанализированные на сервере не трогает."""
+    from .collectors.common import is_suppressed
+    stats = {"created": 0, "updated": 0, "skipped": 0}
+    for it in items:
+        domain = (it.get("domain") or "").lower()
+        if not domain or is_suppressed(db, domain):
+            stats["skipped"] += 1
+            continue
+        c = db.scalar(select(Company).where(Company.domain == domain))
+        if c is not None and (c.fit is not None or c.status not in ("new", "enriched")):
+            stats["skipped"] += 1
+            continue
+        if c is None:
+            c = Company(domain=domain)
+            db.add(c)
+            stats["created"] += 1
+        else:
+            stats["updated"] += 1
+        for f in FIELDS:
+            if f in it:
+                setattr(c, f, it[f])
+        if c.status == "queued":       # черновики писем не переносим: на сервере LinkedIn-задача
+            c.status = "linkedin_task"
+        db.flush()
+        have_sig = {(s.type, s.evidence_url) for s in c.signals}
+        for s in it.get("signals", []):
+            if (s["type"], s.get("evidence_url")) in have_sig:
+                continue
+            det = s.get("detected_at")
+            db.add(Signal(company_id=c.id, type=s["type"], title=(s.get("title") or "")[:500], detail=s.get("detail"),
+                          evidence_url=s.get("evidence_url"), strength=s.get("strength") or 0.5,
+                          detected_at=datetime.fromisoformat(det) if det else None))
+        have_ct = {ct.email for ct in c.contacts}
+        for ct in it.get("contacts", []):
+            if ct["email"] not in have_ct and not is_suppressed(db, ct["email"]):
+                db.add(Contact(company_id=c.id, **ct))
+        have_so = {(s.kind, s.handle) for s in c.socials}
+        for s in it.get("socials", []):
+            if (s["kind"], s["handle"]) not in have_so:
+                db.add(Social(company_id=c.id, **s))
+        db.commit()
+    return stats
