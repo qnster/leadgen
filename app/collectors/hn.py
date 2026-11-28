@@ -66,6 +66,22 @@ def _country(text: str) -> str | None:
     return None
 
 
+def _post_emails(db, company, raw: str, url: str) -> None:
+    """Email из поста на HN — опубликован самой компанией, с доказательством-ссылкой."""
+    from ..enrich import GENERIC, SKIP_LOCAL, extract_emails
+    from ..models import Contact
+    from ..utils import email_domain_matches
+    have = {ct.email for ct in company.contacts}
+    for e in extract_emails(raw):
+        e = e.lower().strip(".")
+        local = e.split("@")[0]
+        if e in have or not email_domain_matches(e, company.domain):
+            continue
+        if local.split(".")[0] in SKIP_LOCAL:
+            continue
+        company.contacts.append(Contact(email=e, source_url=url, is_generic=local in GENERIC))
+
+
 def collect(db: Session, log) -> dict:
     stats = {"hiring": 0, "freelance": 0}
     with http_client(timeout=30) as client:
@@ -89,10 +105,11 @@ def collect(db: Session, log) -> dict:
                 stack = bool(STACK_RE.search(text))
                 sig = add_signal(db, company, "hiring_devs",
                                  f"HN «Who is hiring»: {head[:180]}",
-                                 {"text": text[:1500], "stack_match": stack},
+                                 {"text": text[:1500], "stack_match": stack, "author": c.get("author")},
                                  f"https://news.ycombinator.com/item?id={c['objectID']}",
                                  0.65 if stack else 0.5)
                 stats["hiring"] += 1 if sig else 0
+                _post_emails(db, company, raw, f"https://news.ycombinator.com/item?id={c['objectID']}")
             db.commit()
         story = _latest_story(client, "\"Seeking freelancer\"")
         if story:
@@ -108,7 +125,8 @@ def collect(db: Session, log) -> dict:
                 if company is None:
                     continue
                 sig = add_signal(db, company, "freelancer_request", f"Ищут подрядчика на HN: {text[:180]}",
-                                 {"text": text[:2000]}, f"https://news.ycombinator.com/item?id={c['objectID']}",
+                                 {"text": text[:2000], "author": c.get("author")},
+                                 f"https://news.ycombinator.com/item?id={c['objectID']}",
                                  0.95)
                 stats["freelance"] += 1 if sig else 0
             db.commit()
