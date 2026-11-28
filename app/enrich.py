@@ -68,6 +68,61 @@ SOCIAL_SKIP = {"sharer", "sharer.php", "share", "tr", "plugins", "dialog", "p", 
 COPYRIGHT_RE =re.compile(r"(?:©|&copy;|copyright)\s*(?:\d{4}\s*[-–]\s*)?(\d{4})", re.I)
 
 
+# Вакансии: ссылки на job-борды с сайта компании — точнее, чем угадывать адрес борда
+ATS_RE = {
+    "greenhouse": re.compile(r"(?:boards|job-boards)\.greenhouse\.io/(?:embed/job_board\?for=)?([A-Za-z0-9_-]{2,60})"),
+    "lever": re.compile(r"jobs\.lever\.co/([A-Za-z0-9_.-]{2,60})"),
+    "ashby": re.compile(r"jobs\.ashbyhq\.com/([A-Za-z0-9_.%-]{2,60})"),
+    "workable": re.compile(r"apply\.workable\.com/([A-Za-z0-9_-]{2,60})"),
+    "recruitee": re.compile(r"https?://([A-Za-z0-9-]{2,60})\.recruitee\.com"),
+    "smartrecruiters": re.compile(r"(?:jobs|careers)\.smartrecruiters\.com/([A-Za-z0-9_-]{2,60})"),
+    "bamboohr": re.compile(r"https?://([A-Za-z0-9-]{2,60})\.bamboohr\.com"),
+}
+ATS_SKIP = {"embed", "api", "www", "jobs", "careers", "v1", "js", "static", "assets", "app"}
+# Сервисы записи и бронирования: если они есть, нельзя писать лиду «у вас нет онлайн-записи»
+BOOKING_TOOLS = [
+    ("Calendly", ["calendly.com"]), ("Acuity", ["acuityscheduling.com"]), ("Mindbody", ["mindbodyonline.com", "healcode.com"]),
+    ("Jane App", ["janeapp.com"]), ("Cliniko", ["cliniko.com"]), ("Vagaro", ["vagaro.com"]), ("Fresha", ["fresha.com"]),
+    ("Square Appointments", ["squareup.com/appointments", "square.site/book"]), ("Setmore", ["setmore.com"]),
+    ("SimplyBook", ["simplybook."]), ("Booksy", ["booksy.com"]), ("Zocdoc", ["zocdoc.com"]),
+    ("HotDoc", ["hotdoc.com.au"]), ("HealthEngine", ["healthengine.com.au"]), ("Nookal", ["nookal.com"]),
+    ("NexHealth", ["nexhealth.com"]), ("LocalMed", ["localmed.com"]), ("Dentally", ["dentally.co"]),
+    ("Glofox", ["glofox.com"]), ("Mariana Tek", ["marianatek.com"]), ("WellnessLiving", ["wellnessliving.com"]),
+    ("ClassPass", ["classpass.com"]), ("Timely", ["gettimely.com"]), ("OpenTable", ["opentable."]),
+    ("Resy", ["resy.com"]), ("SevenRooms", ["sevenrooms.com"]), ("Tock", ["exploretock.com"]),
+    ("ServiceTitan", ["servicetitan.com"]), ("Housecall Pro", ["housecallpro.com"]), ("Jobber", ["getjobber.com"]),
+    ("Cloudbeds", ["cloudbeds.com"]), ("SiteMinder", ["siteminder.com", "thebookingbutton"]), ("Clio", ["clio.com"]),
+]
+APP_LINK_RE = re.compile(r"https?://(?:apps|itunes)\.apple\.com/[a-z/-]*?app/[^\s\"'<>]*?id(\d{6,12})"
+                         r"|https?://play\.google\.com/store/apps/details\?id=([A-Za-z0-9_.]+)")
+
+
+def detect_tools(pages: dict[str, str]) -> dict:
+    """Job-борд, сервисы записи и ссылки на мобильные приложения, найденные на страницах сайта."""
+    blob = "\n".join(pages.values())
+    low = blob.lower()
+    out: dict = {}
+    for ats, rx in ATS_RE.items():
+        for m in rx.finditer(blob):
+            slug = m.group(1).strip("/").split("/")[0]
+            if slug.lower() not in ATS_SKIP:
+                out["ats"] = {"ats": ats, "token": slug, "source": "site"}
+                break
+        if "ats" in out:
+            break
+    booking = [name for name, marks in BOOKING_TOOLS if any(mk in low for mk in marks)]
+    if booking:
+        out["booking_tools"] = booking[:4]
+    apps = []
+    for m in APP_LINK_RE.finditer(blob):
+        ref = f"ios:{m.group(1)}" if m.group(1) else f"android:{m.group(2)}"
+        if ref not in apps:
+            apps.append(ref)
+    if apps:
+        out["app_links"] = apps[:4]
+    return out
+
+
 GENERIC_2LETTER = {".io", ".co", ".ai", ".me", ".tv", ".gg", ".ly", ".so", ".to", ".fm", ".app", ".dev"}
 
 
@@ -288,6 +343,12 @@ def enrich(db: Session, company: Company, log=print) -> None:
     form = find_contact_form(pages)
     if form:
         audit["contact_form"] = form
+    tools = detect_tools(pages)
+    if tools.get("ats") and not audit.get("ats"):
+        audit["ats"] = tools["ats"]
+    for key in ("booking_tools", "app_links"):
+        if tools.get(key):
+            audit[key] = tools[key]
     audit["pages_crawled"] = len(pages)
     audit["home_url"] = home_url
     company.audit = audit

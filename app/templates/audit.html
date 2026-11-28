@@ -18,7 +18,13 @@
   {% if ps.a11y_failures %}<div class="card"><h2>Accessibility checks that failed</h2>{% for f in ps.a11y_failures %}<div>• {{ f }}</div>{% endfor %}</div>{% endif %}
   {% if b.top_complaints %}<div class="card"><h2>What users complain about</h2>{% for p in b.top_complaints %}<div>• {{ p }}</div>{% endfor %}</div>{% endif %}
   {% if b.hooks %}<div class="card"><h2>What we noticed</h2>{% for h in b.hooks %}<div>• {{ h.fact }}</div>{% endfor %}</div>{% endif %}
-  <div class="card"><h2>Want the full breakdown?</h2><p>Reply to the email and we'll walk you through what to fix first — 15 minutes, no strings attached.</p>
+  {% if case %}<div class="card"><h2>Similar work</h2><p><b>{{ case.title }}</b>{% if case.result %} — {{ case.result }}{% endif %}</p>
+    {% if case.url %}<p class="small"><a href="{{ case.url }}" target="_blank" rel="noopener">See the case study</a></p>{% endif %}</div>{% endif %}
+  <div class="card"><h2>Want the full breakdown?</h2>
+    {% if book_url %}<p>Pick a 15-minute slot and we'll walk you through what to fix first — no strings attached.</p>
+    <p><a class="btn primary" href="{{ book_url }}">Book a 15-minute call</a></p>
+    <p class="small muted">Or just reply to our email.</p>
+    {% else %}<p>Reply to the email and we'll walk you through what to fix first — 15 minutes, no strings attached.</p>{% endif %}
     <p class="muted small">{{ settings.sender_name }}, {{ settings.sender_title }} · {{ settings.company_name }} · {{ settings.company_site }}</p></div>
 </main>
 </body></html>

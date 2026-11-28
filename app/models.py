@@ -40,6 +40,9 @@ SIGNAL_LABELS = {
     "weak_website": "Слабый сайт (оценка AI)",
     "freelancer_request": "Ищут подрядчика",
     "yc_startup": "Стартап YC, нанимает",
+    "multi_location": "Несколько филиалов",
+    "engaged": "Смотрел наш аудит / прототип",
+    "agency_partner": "Агентство без своих разработчиков",
 }
 
 TENDER_STATUS = {"new": "Новый", "review": "Смотрим", "bid": "Подаём заявку", "skip": "Пропуск",
@@ -79,6 +82,8 @@ class Company(Base):
     page_text = Column(Text)
     error = Column(Text)
     is_demo = Column(Boolean, default=False)
+    niche = Column(String(40), index=True)         # см. profile/niches.json
+    engaged_at = Column(DateTime)                  # последний просмотр аудита / прототипа / клик
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -124,6 +129,8 @@ class Message(Base):
     company_id = Column(Integer, ForeignKey("companies.id"), index=True)
     contact_id = Column(Integer, ForeignKey("contacts.id"))
     step = Column(Integer, default=1)
+    kind = Column(String(20))                      # first / followup / reply (ответ на письмо лида)
+    variant = Column(String(30))                   # угол письма для A/B-теста, см. experiments.py
     subject = Column(String(300))
     body = Column(Text)
     model = Column(String(60))
@@ -148,6 +155,8 @@ class Reply(Base):
     company_id = Column(Integer, ForeignKey("companies.id"), index=True)
     message_id = Column(Integer, ForeignKey("messages.id"))
     from_email = Column(String(320))
+    subject = Column(String(300))
+    header_id = Column(String(300))                # Message-ID входящего письма — чтобы ответить в той же ветке
     body = Column(Text)
     category = Column(String(20), index=True)
     summary = Column(Text)
@@ -271,3 +280,11 @@ class RunLog(Base):
     log = Column(Text, default="")
     started_at = Column(DateTime, default=utcnow)
     finished_at = Column(DateTime)
+
+
+class KV(Base):
+    """Небольшие служебные значения: выученные коэффициенты конверсии, статистика A/B и т. п."""
+    __tablename__ = "kv"
+    key = Column(String(100), primary_key=True)
+    value = Column(JSON)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)

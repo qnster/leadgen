@@ -29,6 +29,34 @@
     {% for b in mailboxes %}<div>{{ b.email }} <span class="muted small">лимит {{ b.daily_limit or 30 }}/день</span></div>{% else %}<p class="muted">Не настроены</p>{% endfor %}
   </div>
 </div>
+<div class="grid half">
+  <div class="card">
+    <h2>Уведомления о горячих лидах</h2>
+    <p class="small">Ответ на письмо, ответ в мессенджере, просмотр аудита или прототипа, клик «Записаться» — сразу в Telegram. Ответ в первый час конвертируется в разы лучше, чем через день.</p>
+    <dl class="kv">
+      <dt>Бот</dt><dd>{{ 'подключён' if notify_bot else ('токен есть, чат не выбран' if settings.tg_notify_bot_token else 'не настроен') }}</dd>
+      <dt>Запасной канал</dt><dd>{{ '«Избранное» в рабочем Telegram' if tg_account else '—' }}</dd>
+    </dl>
+    <p class="row"><form method="post" action="/settings/notify-connect"><button>Подключить бота</button></form>
+      <form method="post" action="/settings/notify-test"><button>Отправить тест</button></form></p>
+    <details class="small"><summary>Как подключить (2 минуты)</summary>
+      <ol><li>В Telegram откройте @BotFather → /newbot → придумайте имя → скопируйте токен.</li>
+        <li>Добавьте в .env (или в Environment на Render) строку TG_NOTIFY_BOT_TOKEN=токен и перезапустите.</li>
+        <li>Откройте своего бота в Telegram и нажмите Start.</li>
+        <li>Здесь нажмите «Подключить бота».</li></ol></details>
+  </div>
+  <div class="card">
+    <h2>Конверсия</h2>
+    <dl class="kv">
+      <dt>Запись на звонок</dt><dd>{{ settings.booking_url or '— (добавьте BOOKING_URL: ссылка Calendly / Cal.com)' }}</dd>
+      <dt>Домен для ссылок в письмах</dt><dd>{{ settings.prospect_base_url or '— (PROSPECT_BASE_URL; без него ссылки на аудит в письма не ставятся)' }}</dd>
+      <dt>Follow-up</dt><dd>{{ 'AI пишет с новой пользой' if settings.ai_followups else 'шаблон' }}</dd>
+      <dt>Повторный заход</dt><dd>через {{ settings.reengage_days }} дн. молчания, если появился новый сигнал</dd>
+      <dt>Второй канал</dt><dd>LinkedIn через {{ settings.escalate_days }} дн. после первого письма без ответа (до 20–25 запросов в неделю)</dd>
+      <dt>Окно отправки</dt><dd>7:00–10:00 по времени получателя, будни</dd>
+    </dl>
+  </div>
+</div>
 <div class="card">
   <h2>Правила по странам</h2>
   <table>

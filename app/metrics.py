@@ -172,3 +172,67 @@ def compute(db: Session, days: int = 30) -> dict:
         "signals": [{"type": k, "label": SIGNAL_LABELS.get(k, k), "count": v} for k, v in signal_counts.most_common()],
         "mailboxes": boxes, "reply_mix": dict(reply_mix),
     }
+
+
+def hot_now(db: Session, limit: int = 8) -> list[dict]:
+    """Кому написать прямо сейчас: лид ответил или только что смотрел наш аудит / прототип."""
+    since = utcnow() - timedelta(days=7)
+    out = []
+    replied = db.scalars(select(Company).where(Company.status == "replied", Company.is_demo.is_(False))
+                         .order_by(Company.updated_at.desc()).limit(20)).all()
+    for c in replied:
+        answered = any(m.kind == "reply" and m.status == "sent" for m in c.messages)
+        if answered:
+            continue
+        draft = any(m.kind == "reply" and m.status == "draft" for m in c.messages)
+        out.append({"c": c, "why": "Ответил на письмо" + (" — черновик ответа готов" if draft else ""),
+                    "link": "/review" if draft else f"/leads/{c.id}", "action": "Ответить"})
+    engaged = db.scalars(select(Company).where(Company.engaged_at >= since, Company.is_demo.is_(False),
+                                               Company.status.notin_(["won", "lost", "unsubscribed", "replied"]))
+                         .order_by(Company.engaged_at.desc()).limit(20)).all()
+    for c in engaged:
+        out.append({"c": c, "why": f"Смотрел аудит или прототип {c.engaged_at:%d.%m %H:%M} UTC",
+                    "link": f"/leads/{c.id}", "action": "Написать сейчас"})
+    return out[:limit]
+
+
+def niche_breakdown(db: Session) -> list[dict]:
+    """Ниши: сколько лидов, их качество и как на них отвечают."""
+    from . import learning, niches
+    learned = learning.compute(db).get("niche", {})
+    rows = db.execute(select(Company.niche, Company.fit, Company.tier).where(Company.is_demo.is_(False))).all()
+    agg: dict[str, dict] = defaultdict(lambda: {"companies": 0, "analyzed": 0, "fit_sum": 0, "ab": 0})
+    for niche, fit, tier in rows:
+        a = agg[niche or "unknown"]
+        a["companies"] += 1
+        if fit is not None:
+            a["analyzed"] += 1
+            a["fit_sum"] += fit
+            a["ab"] += 1 if tier in ("A", "B") else 0
+    out = []
+    for key, a in agg.items():
+        l = learned.get(key, {})
+        out.append({"key": key, "label": niches.label(key) if key != "unknown" else "Не определена",
+                    "weight": niches.base_weight(key) if key != "unknown" else None,
+                    "companies": a["companies"], "analyzed": a["analyzed"],
+                    "fit": round(a["fit_sum"] / a["analyzed"]) if a["analyzed"] else None,
+                    "ab_share": _pct(a["ab"], a["analyzed"]), "contacted": l.get("contacted", 0),
+                    "success": l.get("success", 0), "mult": l.get("mult", 1.0)})
+    return sorted(out, key=lambda r: (-(r["weight"] or 0), -r["companies"]))
+
+
+def speed_to_lead(db: Session, days: int = 90) -> dict:
+    """Как быстро мы отвечаем на позитивные ответы: от их письма до нашего ответа."""
+    since = utcnow() - timedelta(days=days)
+    reps = db.scalars(select(Reply).where(Reply.received_at >= since,
+                                          Reply.category.in_(list(POSITIVE_REPLIES)))).all()
+    hours, waiting = [], 0
+    for r in reps:
+        ours = [m.sent_at for m in r.company.messages if m.kind == "reply" and m.sent_at and m.sent_at >= r.received_at]
+        if ours:
+            hours.append((min(ours) - r.received_at).total_seconds() / 3600)
+        elif utcnow() - r.received_at > timedelta(hours=4):
+            waiting += 1
+    hours.sort()
+    median = round(hours[len(hours) // 2], 1) if hours else None
+    return {"replies": len(reps), "answered": len(hours), "median_hours": median, "waiting_over_4h": waiting}

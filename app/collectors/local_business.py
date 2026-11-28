@@ -55,8 +55,22 @@ def add_social(db: Session, company, kind: str, handle: str, url: str | None, so
         db.add(Social(company_id=company.id, kind=kind, handle=handle, url=url, source_url=source_url))
 
 
+def _plan(cfg: dict) -> list[tuple[str, int, str | None]]:
+    """Что собирать: категории и квоты на город из profile/niches.json (выгодные ниши — больше).
+    Старый формат seeds/local_business.json (categories + max_per_city) работает как запасной."""
+    from .. import niches
+    plan = niches.osm_plan()
+    if plan:
+        return plan
+    per = max(1, cfg.get("max_per_city", 150) // max(1, len(cfg.get("categories", []))))
+    return [(cat, per, niches.from_osm(cat)) for cat in cfg.get("categories", [])]
+
+
 def _osm(db: Session, cfg: dict, log) -> int:
+    from .common import add_signal
     added = 0
+    plan = _plan(cfg)
+    by_domain: dict[str, list] = {}
     for city in cfg["cities"]:
         # Город задаётся рамкой координат (надёжно) или административной границей по названию
         if city.get("bbox"):
@@ -66,12 +80,13 @@ def _osm(db: Session, cfg: dict, log) -> int:
             scope = "(area.a)"
             prefix = (f'area["name"="{city["name"]}"]["boundary"="administrative"]'
                       f'["admin_level"="{city["admin_level"]}"]->.a;')
+        # Отдельный лимит на каждую категорию, иначе рестораны забивают всю выдачу
         parts = []
-        for cat in cfg["categories"]:
+        for cat, cap, _ in plan:
             k, v = cat.split("=", 1)
-            parts.append(f'nwr["website"]["{k}"="{v}"]{scope};')
-            parts.append(f'nwr["contact:website"]["{k}"="{v}"]{scope};')
-        q = f'[out:json][timeout:150];{prefix}({"".join(parts)});out tags center {cfg["max_per_city"]};'
+            parts.append(f'(nwr["website"]["{k}"="{v}"]{scope};nwr["contact:website"]["{k}"="{v}"]{scope};);'
+                         f'out tags center {cap};')
+        q = f'[out:json][timeout:180];{prefix}{"".join(parts)}'
         elements = _overpass(q, log)
         n = 0
         for e in elements:
@@ -82,14 +97,17 @@ def _osm(db: Session, cfg: dict, log) -> int:
             company = upsert_company(db, domain, tags.get("name"), city["country"], "osm")
             if company is None:
                 continue
+            by_domain.setdefault(domain, []).append((company, city["name"]))
             osm_url = f"https://www.openstreetmap.org/{e['type']}/{e['id']}"
+            category = next((f"{k}={tags[k]}" for k in ("amenity", "office", "craft", "shop", "leisure", "tourism",
+                                                        "healthcare") if k in tags), None)
             audit = dict(company.audit or {})
-            audit.setdefault("local", {"city": city["name"],
-                                       "category": next((f"{k}={tags[k]}" for k in ("amenity", "office", "craft",
-                                                                                     "shop", "leisure", "tourism")
-                                                         if k in tags), None),
+            audit.setdefault("local", {"city": city["name"], "category": category,
                                        "phone": tags.get("phone") or tags.get("contact:phone"), "osm": osm_url})
             company.audit = audit
+            if not company.niche:
+                from .. import niches
+                company.niche = niches.from_osm(category)
             for tag, kind in SOCIAL_TAGS.items():
                 if tags.get(tag):
                     add_social(db, company, kind, tags[tag], None, osm_url)
@@ -99,6 +117,24 @@ def _osm(db: Session, cfg: dict, log) -> int:
         db.commit()
         added += n
         log(f"OpenStreetMap {city['name']}: компаний с сайтом {n}")
+    # Один сайт у нескольких точек на карте — сеть клиник/студий: больше бюджет, сложнее задачи
+    chains = 0
+    for domain, items in by_domain.items():
+        if len(items) < 3:
+            continue
+        company = items[0][0]
+        audit = dict(company.audit or {})
+        local = dict(audit.get("local") or {})
+        local["locations"] = len(items)
+        local["cities"] = sorted({c for _, c in items})
+        audit["local"] = local
+        company.audit = audit
+        add_signal(db, company, "multi_location", f"Сеть: {len(items)} филиалов на карте",
+                   {"locations": len(items), "cities": local["cities"]}, local.get("osm"), 0.4)
+        chains += 1
+    db.commit()
+    if chains:
+        log(f"OpenStreetMap: сетей с 3+ филиалами {chains}")
     return added
 
 

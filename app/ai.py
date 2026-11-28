@@ -6,6 +6,7 @@
 import json
 import re
 
+from . import niches
 from .config import BASE_DIR, settings
 
 _client = None
@@ -100,6 +101,23 @@ def _signals_text(company) -> str:
     return "\n".join(lines) or "(no signals)"
 
 
+def _tools_text(company) -> str:
+    a = company.audit or {}
+    lines = []
+    if a.get("platform"):
+        lines.append(f"- website platform: {a['platform']}")
+    if a.get("booking_tools"):
+        lines.append(f"- online booking / scheduling: {', '.join(a['booking_tools'])}")
+    if a.get("ats"):
+        lines.append(f"- careers page on {a['ats'].get('ats')}")
+    for app in (a.get("app_links") or [])[:3]:
+        lines.append(f"- links to their mobile app: {app}")
+    loc = a.get("local") or {}
+    if (loc.get("locations") or 1) > 1:
+        lines.append(f"- {loc['locations']} locations found on the map")
+    return "\n".join(lines) or "(nothing detected)"
+
+
 # ---------------------------------------------------------------- analyze
 
 ANALYZE_SYSTEM = (
@@ -125,6 +143,12 @@ Company: {company.name} ({company.domain}), country: {company.country or 'unknow
 Detected signals:
 {_signals_text(company)}
 
+Detected on their website (tools they already use — do NOT claim something is missing if a tool covers it):
+{_tools_text(company)}
+
+Niches to choose from:
+{niches.prompt_list()}
+
 Website text (truncated):
 {(company.page_text or '')[:8000]}
 
@@ -145,7 +169,8 @@ Return JSON with keys:
 "brand_name": the short name customers know the business by (e.g. "Ascension Fitness", not "Ascension Studio LLC (MT)"),
 "website_score": integer 0-100, how modern and effective their website looks from the text (booking, clarity, content freshness); null if no website text,
 "website_problems": up to 3 concrete problems with their website in Russian (missing online booking, outdated content, no prices, etc.), grounded in the text,
-"recommended_offer": short Russian text
+"recommended_offer": short Russian text,
+"niche": one niche id from the list above that best describes the company
 """
     try:
         return _json(_call(settings.model_fast, ANALYZE_SYSTEM, prompt, max_tokens=8000))
@@ -178,8 +203,9 @@ def _fallback_analyze(company, cases) -> dict:
 
 WRITE_SYSTEM = (
     "You write short, specific cold emails for a software development agency. Rules: plain text; body at most "
-    "90 words; no links; no flattery or generic compliments; never 'I hope this finds you well'; never "
-    "'congrats on raising'; open with one concrete, verifiable observation taken ONLY from the provided hooks "
+    "75 words (shorter is better); no links; no flattery or generic compliments; never 'I hope this finds you well'; "
+    "never 'congrats on raising'; no pitch paragraph about us; open with one or two concrete, verifiable "
+    "observations taken ONLY from the provided hooks "
     "(not creepy, nothing personal about individuals); mention at most one case study and only the one provided; "
     "end with a low-friction yes/no question (e.g. 'want the 5-point fix list?'), not a meeting request; "
     "no signature. "
@@ -188,7 +214,7 @@ WRITE_SYSTEM = (
 
 
 def write_email(company, contact, brief: dict, case: dict | None, tier: str,
-                feedback: list[str] | None = None) -> dict:
+                feedback: list[str] | None = None, angle: str | None = None) -> dict:
     if not settings.ai_enabled:
         return _fallback_email(company, brief, case)
     model = settings.model_smart if tier == "A" else settings.model_write
@@ -209,6 +235,8 @@ Likely pains: {json.dumps(brief.get('pains', []), ensure_ascii=False)}
 Case study: {json.dumps(case, ensure_ascii=False) if case else 'none'}
 Our offer: {brief.get('recommended_offer')}
 Start the email with: "{greeting}"
+{_angle_text(angle)}
+{_reengage_text(company)}
 {fix}
 Return JSON: {{"subject": "max 6 words, no clickbait", "body": "email body"}}"""
     try:
@@ -219,6 +247,19 @@ Return JSON: {{"subject": "max 6 words, no clickbait", "body": "email body"}}"""
         data = _fallback_email(company, brief, case)
         data["ai_error"] = str(exc)[:300]
         return data
+
+
+def _angle_text(angle: str | None) -> str:
+    from .experiments import ANGLES
+    a = ANGLES.get(angle or "")
+    return f"Angle for this email: {a['prompt']}" if a else ""
+
+
+def _reengage_text(company) -> str:
+    if not (company.audit or {}).get("reengage"):
+        return ""
+    return ("We emailed this company months ago and got no reply. Do not mention that email. Write a fresh, "
+            "different note built on the newest signal only.")
 
 
 def _fallback_email(company, brief: dict, case: dict | None) -> dict:
@@ -238,13 +279,15 @@ def _fallback_email(company, brief: dict, case: dict | None) -> dict:
 JUDGE_SYSTEM = (
     "You are a strict reviewer of cold emails. Check the email against the facts. Flag and lower the score for: "
     "any claim not supported by the facts; generic compliments or flattery; 'congrats on raising/funding'; "
-    "surveillance-level personal detail; spammy words; any link or attachment; body over 95 words; pushy meeting "
+    "surveillance-level personal detail; spammy words; any link or attachment; body over 80 words; a paragraph "
+    "that pitches our services instead of talking about them; pushy meeting "
     "asks; a greeting that uses a legal entity name (LLC, Inc, Ltd) instead of a person or brand. "
     "Answer with a single JSON object and nothing else."
 )
 
 
-def judge(email: dict, brief: dict, case: dict | None = None) -> dict:
+def judge(email: dict, brief: dict, case: dict | None = None, followup_of: str | None = None,
+          step: int | None = None) -> dict:
     words = len(email.get("body", "").split())
     if not settings.ai_enabled:
         issues = []
@@ -262,6 +305,7 @@ def judge(email: dict, brief: dict, case: dict | None = None) -> dict:
 Facts about us, the sender (claims about our services and this case study are allowed):
 {icp[:2500]}
 Case study we may mention: {json.dumps(case, ensure_ascii=False) if case else 'none'}
+{_followup_context(followup_of, step)}
 Email subject: {email.get('subject')}
 Email body:
 {email.get('body')}
@@ -271,6 +315,16 @@ Return JSON: {{"score": integer 0-100, "pass": boolean, "issues": [short issues 
         return _json(_call(settings.model_fast, JUDGE_SYSTEM, prompt, max_tokens=4000))
     except Exception as exc:
         return {"score": 0, "pass": False, "issues": [f"Проверка не выполнена: {exc}"[:300]]}
+
+
+def _followup_context(first_body: str | None, step: int | None) -> str:
+    if not first_body:
+        return ""
+    return (f"Context: this is follow-up #{step or 2}, sent as a reply in the same thread after our first email "
+            "below got no answer. A 'Re:' subject, no greeting, no introduction of the sender and no pitch are "
+            "EXPECTED here and must not be flagged. Judge only: facts match the prospect facts, it adds something "
+            "new compared with the first email, no flattery, no guilt-tripping, no pushy ask, at most 60 words, "
+            "no invented time, effort or cost estimates.\nOur first email:\n" + first_body[:1200])
 
 
 # ---------------------------------------------------------------- tenders
@@ -496,3 +550,113 @@ def _fallback_classify(text: str) -> dict:
                     "return_date": None, "referral_email": ref.group(0) if ref else None}
     return {"category": "question", "summary": "Не распознано — посмотрите вручную", "return_date": None,
             "referral_email": None}
+
+
+# ---------------------------------------------------------------- follow-ups, replies, LinkedIn
+
+FOLLOWUP_SYSTEM = (
+    "You write a follow-up to a cold email from a small software agency that got no reply. It is sent as a reply "
+    "in the same thread and must add NEW value, never just 'bumping this'. Kinds: 'idea' = one new concrete "
+    "observation or a short tip they can use even without us (may include the review link if given); 'proof' = one "
+    "sentence on a similar client from the case study (only its stated result) plus a yes/no question; 'close' = "
+    "a short, polite last note that makes it easy to say 'not now' or point to the right person. Plain text, max "
+    "60 words, no flattery, no guilt-tripping, no meeting push, no time, effort or price estimates, no signature. "
+    "Answer with a single JSON object."
+)
+
+
+def followup_kind(step: int, last: bool) -> str:
+    return "close" if last else ("idea" if step == 2 else "proof")
+
+
+def write_followup(company, brief: dict, case: dict | None, step: int, first_body: str,
+                   review_url: str | None = None, last: bool = False) -> dict:
+    kind = followup_kind(step, last)
+    if not settings.ai_enabled:
+        return {"body": template_followup(step, last), "model": "template"}
+    link = (f"Review page you may link once: {review_url}" if review_url and kind == "idea"
+            else "Do not include links.")
+    prompt = f"""Company: {brief.get('brand_name') or company.name} ({company.domain}), country {company.country}
+Hooks (facts you may use): {json.dumps(brief.get('hooks', []), ensure_ascii=False)}
+Website problems: {json.dumps(brief.get('website_problems', []), ensure_ascii=False)}
+Pains: {json.dumps(brief.get('pains', []), ensure_ascii=False)}
+Case study: {json.dumps(case, ensure_ascii=False) if case else 'none'}
+Our first email (do not repeat it):
+{first_body[:1200]}
+This is follow-up step {step}, kind '{kind}'.
+{link}
+Return JSON: {{"body": "follow-up text"}}"""
+    try:
+        data = _json(_call(settings.model_write, FOLLOWUP_SYSTEM, prompt, max_tokens=3000))
+        data["model"] = settings.model_write
+        return data
+    except Exception as exc:
+        return {"body": template_followup(step, last), "model": "template", "ai_error": str(exc)[:300]}
+
+
+def template_followup(step: int, last: bool = False) -> str:
+    if last:
+        return "Last note from me — if this isn't a priority right now, no worries. Should I check back next quarter?"
+    if step == 2:
+        return "Just bumping this in case it got buried. Happy to send the short breakdown if it's useful."
+    return "Quick one: would a short list of what we'd fix first be useful, or is someone else the right person?"
+
+
+REPLY_SYSTEM = (
+    "You draft a reply on behalf of a founder of a small software agency to a prospect who answered our cold email. "
+    "Answer exactly what they asked, using only the facts given (no invented prices, timelines or clients). "
+    "If they show interest, propose a 15-minute call and include the booking link if given, plus one line of "
+    "relevant proof from the case study. If they ask for the review or details, give 2-4 concrete points from the "
+    "facts. If they refer us to someone, thank them briefly. Plain text, max 120 words, friendly and direct, "
+    "no signature. Answer with a single JSON object and nothing else."
+)
+
+
+def draft_reply(company, brief: dict, case: dict | None, their_text: str, our_last: str | None,
+                category: str) -> dict:
+    fallback = "Thanks for getting back to me! " + (
+        f"Here is a link to grab 15 minutes that suit you: {settings.booking_url}" if settings.booking_url
+        else "Would a 15-minute call this week work for you?")
+    if not settings.ai_enabled:
+        return {"body": fallback, "model": "template"}
+    facts = {k: brief.get(k) for k in ("summary", "hooks", "pains", "website_problems", "recommended_offer")}
+    prompt = f"""Prospect: {brief.get('brand_name') or company.name} ({company.domain}), country {company.country}
+Reply category: {category}
+Facts: {json.dumps(facts, ensure_ascii=False)[:2500]}
+Case study: {json.dumps(case, ensure_ascii=False) if case else 'none'}
+Booking link: {settings.booking_url or 'none (ask for a convenient time instead)'}
+Our last email:
+{(our_last or '')[:1500]}
+Their reply:
+{their_text[:3000]}
+Return JSON: {{"body": "reply text"}}"""
+    try:
+        data = _json(_call(settings.model_write, REPLY_SYSTEM, prompt, max_tokens=4000))
+        data["model"] = settings.model_write
+        return data
+    except Exception as exc:
+        return {"body": fallback, "model": "template", "ai_error": str(exc)[:300]}
+
+
+LINKEDIN_SYSTEM = (
+    "You write a LinkedIn connection request note from a software agency founder. Max 280 characters. "
+    "One concrete observation from the facts, one line on what we do, a soft question. No links, no flattery, "
+    "no 'congrats on raising'. Answer with JSON only."
+)
+
+
+def linkedin_note(company, brief: dict) -> str:
+    name = brief.get("brand_name") or company.name
+    fallback = f"Hi! I run {settings.company_name}, we build web and mobile products. Noticed {name} — open to connect?"
+    if not settings.ai_enabled:
+        return fallback
+    facts = {"company": name, "summary": brief.get("summary"), "hooks": brief.get("hooks"),
+             "signals": [s.title for s in company.signals][:4], "offer": brief.get("recommended_offer"),
+             "owner": brief.get("owner_name")}
+    prompt = (f"Facts: {json.dumps(facts, ensure_ascii=False)[:2500]}\n"
+              f"Sender: {settings.sender_name}, {settings.company_name}\n"
+              'Return JSON: {"note": "..."}')
+    try:
+        return _json(_call(settings.model_write, LINKEDIN_SYSTEM, prompt, max_tokens=3000))["note"][:300]
+    except Exception:
+        return fallback

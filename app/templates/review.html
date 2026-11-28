@@ -2,18 +2,21 @@
 {% block title %}Проверка писем{% endblock %}
 {% block content %}
 <h1>Проверка писем <span class="muted">{{ drafts|length }}</span></h1>
-<p class="muted">Каждое письмо перед отправкой смотрит человек. Можно поправить текст и одобрить. Подпись с отпиской добавляется автоматически.</p>
+<p class="muted">Каждое письмо перед отправкой смотрит человек. Можно поправить текст и одобрить. Подпись с отпиской добавляется автоматически. Ответы лидам — вверху: на них важно ответить в течение часа.</p>
 {% for m in drafts %}
 <div class="card">
   <div class="row small" style="margin-bottom:8px">
     {% if m.company.tier %}<span class="tier {{ m.company.tier }}">{{ m.company.tier }}</span>{% endif %}
     <a href="/leads/{{ m.company.id }}"><b>{{ m.company.name or m.company.domain }}</b></a>
     <span class="muted">{{ m.company.country }} · кому: {{ m.contact.email if m.contact else '—' }}</span>
-    <span class="pill accent">{{ SIGNAL_LABELS.get(m.signal_type, m.signal_type or '—') }}</span>
+    {% if m.kind == 'reply' %}<span class="pill ok">Ответ лиду</span>{% else %}<span class="pill accent">{{ SIGNAL_LABELS.get(m.signal_type, m.signal_type or '—') }}</span>{% endif %}
+    {% if m.variant %}<span class="pill">угол: {{ m.variant }}</span>{% endif %}
     <span class="pill {{ 'ok' if (m.judge_score or 0) >= settings.judge_threshold else 'warn' }}">проверка {{ m.judge_score }}/100</span>
     <span class="muted">{{ m.model }}</span>
   </div>
   {% if m.judge_notes %}<p class="small muted">Замечания: {{ m.judge_notes }}</p>{% endif %}
+  {% if m.kind == 'reply' %}{% set last_in = m.company.replies|sort(attribute='received_at')|last %}
+  {% if last_in %}<div class="small" style="margin-bottom:8px"><b>Что написал лид:</b><div class="email small">{{ last_in.body[:1200] }}</div></div>{% endif %}{% endif %}
   <form method="post" action="/messages/{{ m.id }}/approve">
     <input class="wide" name="subject" value="{{ m.subject }}" required>
     <p><textarea name="body" required>{{ m.body }}</textarea></p>

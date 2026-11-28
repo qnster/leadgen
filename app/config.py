@@ -61,7 +61,8 @@ class Settings:
         self.auto_approve = _bool("AUTO_APPROVE", False)
         self.judge_threshold = int(os.getenv("JUDGE_THRESHOLD", "75"))
         self.max_companies_per_run = int(os.getenv("MAX_COMPANIES_PER_RUN", "40"))
-        self.followup_days = [int(x) for x in os.getenv("FOLLOWUP_DAYS", "3,7").split(",") if x.strip()]
+        # 4 письма за 2 недели: на follow-up приходится 42–59% всех ответов (Instantly, Belkins 2025)
+        self.followup_days = [int(x) for x in os.getenv("FOLLOWUP_DAYS", "3,7,14").split(",") if x.strip()]
         self.enable_scheduler = _bool("ENABLE_SCHEDULER", False)
 
         try:
@@ -90,6 +91,19 @@ class Settings:
         self.ig_daily_limit = int(os.getenv("IG_DAILY_LIMIT", "10"))
         self.fb_daily_limit = int(os.getenv("FB_DAILY_LIMIT", "10"))
         self.google_places_key = os.getenv("GOOGLE_PLACES_API_KEY", "")
+
+        # Уведомления о горячих лидах: бот от @BotFather (бесплатно); chat id подхватывается в «Настройках»
+        self.tg_notify_bot_token = os.getenv("TG_NOTIFY_BOT_TOKEN", "")
+        self.tg_notify_chat_id = os.getenv("TG_NOTIFY_CHAT_ID", "")
+        # Конверсия: ссылка на запись созвона (Calendly / Cal.com / Google Calendar) — в ответах и на странице аудита
+        self.booking_url = os.getenv("BOOKING_URL", "")
+        # Адрес публичных страниц для лидов (аудит, прототип). Лучше свой поддомен, например
+        # https://review.white-digital.com: ссылки на *.onrender.com в письмах хуже доходят до входящих.
+        self.prospect_base_url = (os.getenv("PROSPECT_BASE_URL") or "").rstrip("/")
+        self.ai_followups = _bool("AI_FOLLOWUPS", True)      # follow-up с новой ценностью вместо «просто напоминаю»
+        self.reengage_days = int(os.getenv("REENGAGE_DAYS", "60"))   # повторный заход при новом сигнале
+        # LinkedIn параллельно письмам: email + LinkedIn ≈ в 1,9 раза больше позитивных ответов (Saleshandy 2025)
+        self.escalate_days = int(os.getenv("ESCALATE_DAYS", "2"))
 
         self.sender_name = os.getenv("SENDER_NAME", "Alex Smith")
         self.sender_title = os.getenv("SENDER_TITLE", "Partner")

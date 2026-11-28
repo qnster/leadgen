@@ -34,9 +34,11 @@ app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, max_age=14
                    https_only=settings.public_base_url.startswith("https"))
 app.mount("/static", StaticFiles(directory=BASE_DIR / "app" / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "app" / "templates")
+from . import niches as niches_mod  # noqa: E402
 from .scoring import QUALITY, explain as explain_score  # noqa: E402
 
-templates.env.globals.update(QUALITY=QUALITY, explain_score=explain_score)
+templates.env.globals.update(QUALITY=QUALITY, explain_score=explain_score, niche_label=niches_mod.label,
+                             NICHES=niches_mod.all_niches)
 templates.env.globals.update(STATUS_LABELS=STATUS_LABELS, SIGNAL_LABELS=SIGNAL_LABELS,
                              REPLY_LABELS=REPLY_LABELS, TENDER_STATUS=TENDER_STATUS, CONV_STATUS=CONV_STATUS,
                              settings=settings)
@@ -195,7 +197,7 @@ def cron(kind: str, token: str = ""):
 def dashboard(request: Request, days: int = 30, db: Session = Depends(get_db)):
     days = days if days in (7, 30, 90) else 30
     return render(request, db, "dashboard.html", m=metrics_mod.compute(db, days), days=days,
-                  top=metrics_mod.top_leads(db))
+                  top=metrics_mod.top_leads(db), hot=metrics_mod.hot_now(db))
 
 
 @app.get("/api/metrics", dependencies=[Depends(auth)])
@@ -211,7 +213,7 @@ LEAD_SORTS = {"quality": "Качество", "score": "Балл", "new": "Сна
 
 @app.get("/leads", response_class=HTMLResponse, dependencies=[Depends(auth)])
 def leads(request: Request, tier: str = "", country: str = "", signal: str = "", q: str = "",
-          sort: str = "quality", analyzed: str = "", db: Session = Depends(get_db)):
+          sort: str = "quality", analyzed: str = "", niche: str = "", db: Session = Depends(get_db)):
     statuses = [s for s in request.query_params.getlist("status") if s]
     stmt = select(Company).where(Company.is_demo.is_(False)) if not request.query_params.get("demo") else select(Company)
     if statuses:
@@ -226,6 +228,8 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
         stmt = stmt.where(Company.country == country.upper())
     if signal:
         stmt = stmt.where(Company.primary_signal == signal)
+    if niche:
+        stmt = stmt.where(Company.niche == niche)
     if q:
         stmt = stmt.where(or_(Company.domain.ilike(f"%{q}%"), Company.name.ilike(f"%{q}%")))
     quality = case({"A": 0, "B": 1, "C": 2}, value=Company.tier, else_=3)
@@ -245,7 +249,7 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
                              .group_by(Company.status)).all())
     return render(request, db, "leads.html", rows=rows, countries=countries, total=total, sorts=LEAD_SORTS,
                   counts=counts, f={"statuses": statuses, "tier": tier, "country": country, "signal": signal,
-                                    "q": q, "sort": sort, "analyzed": analyzed})
+                                    "q": q, "sort": sort, "analyzed": analyzed, "niche": niche})
 
 
 @app.post("/leads/bulk-status", dependencies=[Depends(auth)])
@@ -344,7 +348,7 @@ def lead_reply(request: Request, cid: int, from_email: str = Form(""), text: str
 def review(request: Request, db: Session = Depends(get_db)):
     from .scoring import priority_key
     drafts = db.scalars(select(Message).where(Message.status == "draft").order_by(Message.created_at)).all()
-    drafts.sort(key=lambda m: priority_key(m.company))
+    drafts.sort(key=lambda m: (0 if m.kind == "reply" else 1, priority_key(m.company)))
     return render(request, db, "review.html", drafts=drafts, footer=outreach.footer())
 
 
@@ -355,6 +359,10 @@ def approve(request: Request, mid: int, subject: str = Form(...), body: str = Fo
     if m:
         m.subject, m.body, m.status, m.due_at = subject.strip(), body.strip(), "approved", utcnow()
         db.commit()
+        if m.kind == "reply":  # ответ лиду уходит сразу, не ждёт утреннего окна
+            stats = outreach.send_due(db, ignore_hours=True, only_ids=[m.id])
+            return back(request, "/review", "Ответ отправлен" if stats.get("sent") else
+                        "Ответ одобрен и уйдёт при следующей отправке")
     return back(request, "/review", "Письмо одобрено и встанет в очередь отправки")
 
 
@@ -363,7 +371,8 @@ def reject(request: Request, mid: int, db: Session = Depends(get_db)):
     m = db.get(Message, mid)
     if m:
         m.status = "rejected"
-        m.company.status = "manual_review"
+        if m.kind != "reply":
+            m.company.status = "manual_review"
         db.commit()
     return back(request, "/review", "Письмо отклонено")
 
@@ -373,7 +382,13 @@ def regenerate(request: Request, mid: int, db: Session = Depends(get_db)):
     m = db.get(Message, mid)
     if m and m.contact:
         m.status = "cancelled"
-        pipeline.draft_first_email(db, m.company, m.contact)
+        if m.kind == "reply":
+            last_in = max(m.company.replies, key=lambda r: r.received_at, default=None)
+            last_out = max((x for x in m.company.messages if x.sent_at), key=lambda x: x.sent_at, default=None)
+            if last_in:
+                outreach.draft_reply_message(db, m.company, last_in, last_out)
+        else:
+            pipeline.draft_first_email(db, m.company, m.contact)
         db.commit()
     return back(request, "/review", "Создан новый вариант")
 
@@ -431,7 +446,44 @@ def run_start(request: Request, kind: str):
 
 @app.get("/settings", response_class=HTMLResponse, dependencies=[Depends(auth)])
 def settings_page(request: Request, db: Session = Depends(get_db)):
-    return render(request, db, "settings.html", rules=compliance.RULES_TABLE, mailboxes=outreach.mailboxes())
+    from . import notify
+    from .messenger import telegram_ready
+    return render(request, db, "settings.html", rules=compliance.RULES_TABLE, mailboxes=outreach.mailboxes(),
+                  notify_bot=notify.bot_ready(db), notify_chat=notify.chat_id(db), tg_account=telegram_ready())
+
+
+@app.post("/settings/notify-connect", dependencies=[Depends(auth)])
+def notify_connect(request: Request, db: Session = Depends(get_db)):
+    from . import notify
+    if not settings.tg_notify_bot_token:
+        return back(request, "/settings", "Сначала добавьте TG_NOTIFY_BOT_TOKEN (см. инструкцию ниже)")
+    try:
+        chat = notify.discover_chat(db)
+    except Exception as exc:
+        return back(request, "/settings", f"Telegram не ответил: {exc}")
+    if not chat:
+        return back(request, "/settings", "Бот пока не получил сообщений: откройте его в Telegram и нажмите Start")
+    notify.send(db, "Лидогенератор подключён: сюда будут приходить горячие лиды.")
+    return back(request, "/settings", "Уведомления подключены — проверьте Telegram")
+
+
+@app.post("/settings/notify-test", dependencies=[Depends(auth)])
+def notify_test(request: Request, db: Session = Depends(get_db)):
+    from . import notify
+    channel = notify.send(db, "Тест уведомлений лидогенератора: всё работает.")
+    return back(request, "/settings", {"bot": "Отправлено ботом", "saved": "Отправлено в «Избранное» Telegram",
+                                       "none": "Не отправлено: уведомления не настроены"}[channel])
+
+
+# ------------------------------------------------------------------ analytics
+
+@app.get("/analytics", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def analytics_page(request: Request, db: Session = Depends(get_db)):
+    from . import experiments, learning
+    data = learning.compute(db)
+    return render(request, db, "analytics.html", data=data, experiments=experiments.report(db),
+                  angles=experiments.ANGLES, niche_rows=metrics_mod.niche_breakdown(db),
+                  speed=metrics_mod.speed_to_lead(db), SIGNAL_LABELS=SIGNAL_LABELS)
 
 
 # ------------------------------------------------------------------ tenders
@@ -639,14 +691,53 @@ def conversation_prototype(request: Request, cid: int):
     return back(request, f"/messengers/{cid}", "AI собирает прототип — обычно 1–3 минуты, обновите страницу")
 
 
+BOT_UA = ("bot", "crawler", "spider", "preview", "slurp", "facebookexternalhit", "linkedinbot", "slackbot",
+          "whatsapp", "telegrambot", "googleimageproxy", "proofpoint", "mimecast", "barracuda", "safelinks")
+
+
+def _engaged(db: Session, request: Request, company: Company, kind: str, meta: dict | None = None) -> None:
+    """Лид открыл наш аудит, прототип или ссылку на запись: событие, сигнал интереса, уведомление."""
+    if request.session.get("ok"):  # действия админа не считаем
+        return
+    ua = request.headers.get("user-agent", "")
+    db.add(Event(company_id=company.id, kind=kind, meta={**(meta or {}), "ua": ua[:200]}))
+    if any(b in ua.lower() for b in BOT_UA):  # превью почтовых сканеров и мессенджеров — не человек
+        db.commit()
+        return
+    from . import notify, scoring
+    from .models import Signal
+    company.engaged_at = utcnow()
+    sig = next((s for s in company.signals if s.type == "engaged"), None)
+    title = {"audit_view": "Открыл наш мини-аудит", "prototype_view": "Открыл прототип",
+             "booking_click": "Нажал «Записаться на звонок»"}.get(kind, "Проявил интерес")
+    if sig:
+        sig.detected_at, sig.title, sig.strength = utcnow(), title, 0.85 if kind == "booking_click" else 0.75
+    else:
+        db.add(Signal(company=company, type="engaged", title=title, detail={"kind": kind},
+                      evidence_url=f"{settings.public_base_url}/leads/{company.id}",
+                      strength=0.85 if kind == "booking_click" else 0.75, detected_at=utcnow()))
+    db.flush()
+    scoring.apply(company)
+    db.commit()
+    notify.lead_alert(db, company, kind, f"{title}: {company.name} ({company.domain}) — самое время написать")
+
+
+@app.get("/go/{token}/{target}")
+def tracked_go(request: Request, token: str, target: str, db: Session = Depends(get_db)):
+    c = db.scalar(select(Company).where(Company.audit_token == token))
+    url = {"book": settings.booking_url, "site": f"https://{settings.company_site}"}.get(target)
+    if not c or not url:
+        return RedirectResponse(f"https://{settings.company_site}", status_code=302)
+    _engaged(db, request, c, "booking_click" if target == "book" else "site_click")
+    return RedirectResponse(url, status_code=302)
+
+
 @app.get("/p/{token}", response_class=HTMLResponse)
 def prototype_page(request: Request, token: str, db: Session = Depends(get_db)):
     conv = db.scalar(select(Conversation).where(Conversation.prototype_token == token))
     if not conv or not conv.prototype_html:
         return HTMLResponse("Not found", status_code=404)
-    if not request.session.get("ok"):
-        db.add(Event(company_id=conv.company_id, kind="prototype_view", meta={"conversation": conv.id}))
-        db.commit()
+    _engaged(db, request, conv.company, "prototype_view", {"conversation": conv.id})
     # HTML собран AI из чужого сайта — изолируем: без доступа к cookies и origin админки
     return HTMLResponse(conv.prototype_html, headers={
         "Content-Security-Policy": "sandbox allow-scripts allow-popups allow-forms",
@@ -660,7 +751,10 @@ def audit_page(request: Request, token: str, db: Session = Depends(get_db)):
     c = db.scalar(select(Company).where(Company.audit_token == token))
     if not c:
         return HTMLResponse("Not found", status_code=404)
-    if not request.session.get("ok"):  # просмотры админа не считаем
-        db.add(Event(company_id=c.id, kind="audit_view", meta={"ua": request.headers.get("user-agent", "")[:200]}))
-        db.commit()
-    return templates.TemplateResponse(request, "audit.html", {"c": c})
+    _engaged(db, request, c, "audit_view")
+    from . import ai
+    _, cases = ai.load_profile()
+    case = next((x for x in cases if x["id"] == (c.brief or {}).get("best_case_id")), None)
+    return templates.TemplateResponse(request, "audit.html", {"c": c, "case": case,
+                                                               "book_url": f"/go/{c.audit_token}/book"
+                                                               if settings.booking_url else None})

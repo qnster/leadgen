@@ -1,0 +1,734 @@
+{
+  "_comment": "Ниши White Digital. weight — множитель приоритета (0.3–1.3): насколько ниша выгодна нам (бюджет, потребность в заказной разработке, наши кейсы, конкуренция). Лидогенератор умножает на него балл лида и делит квоты сбора. osm/osm_cap — категории OpenStreetMap и сколько компаний брать на город; yc — отрасли и теги Y Combinator; match — слова для распознавания ниши. Веса — по исследованию ниш (ноябрь 2026); дальше система сама поправляет их по реальным ответам (страница «Аналитика»).",
+  "niches": [
+    {
+      "id": "nocode_rescue",
+      "label": "Продукт на no-code / AI-конструкторе",
+      "group": "startup",
+      "weight": 1.3,
+      "match": [
+        "bubble",
+        "lovable",
+        "bolt.new",
+        "replit",
+        "flutterflow",
+        "adalo",
+        "glide",
+        "no-code",
+        "nocode",
+        "vibe"
+      ],
+      "offer": "Перенос продукта с Bubble/Lovable/Bolt на нормальный код (React Native / Next.js + Nest.js): безопасность, скорость, масштаб; фикс-цена за аудит и план миграции.",
+      "cases": [
+        "bairro",
+        "growai"
+      ]
+    },
+    {
+      "id": "logistics",
+      "label": "Логистика, доставка, выездные команды",
+      "group": "startup",
+      "weight": 1.25,
+      "match": [
+        "logistics",
+        "delivery",
+        "fleet",
+        "courier",
+        "freight",
+        "supply chain",
+        "route",
+        "dispatch",
+        "field service",
+        "transportation",
+        "last-mile"
+      ],
+      "yc": [
+        "B2B -> Supply Chain and Logistics",
+        "Logistics",
+        "Supply Chain",
+        "Delivery"
+      ],
+      "offer": "Приложение для водителей/курьеров и панель диспетчера: маршруты, GPS, офлайн-режим, интеграции с TMS/ERP.",
+      "cases": [
+        "riro",
+        "movelix",
+        "bairro"
+      ]
+    },
+    {
+      "id": "fintech",
+      "label": "Финтех",
+      "group": "startup",
+      "weight": 1.05,
+      "match": [
+        "fintech",
+        "payments",
+        "lending",
+        "credit",
+        "banking",
+        "neobank",
+        "insurance",
+        "insurtech",
+        "wealth",
+        "trading",
+        "invest",
+        "debt",
+        "savings",
+        "personal finance"
+      ],
+      "yc": [
+        "Fintech",
+        "Fintech -> Consumer Finance",
+        "Fintech -> Payments",
+        "Fintech -> Credit and Lending",
+        "Fintech -> Insurance",
+        "Fintech -> Banking and Exchange",
+        "Fintech -> Asset Management",
+        "B2B -> Finance and Accounting",
+        "Payments",
+        "Insurance"
+      ],
+      "offer": "Для стартапов после seed / Series A: мобильное приложение или веб-кабинет на React Native / Next.js с Plaid, подписками и KYC; аутстаф React Native / Node.js.",
+      "cases": [
+        "lever-us",
+        "adra"
+      ]
+    },
+    {
+      "id": "healthtech",
+      "label": "Цифровое здоровье и wellness-приложения",
+      "group": "startup",
+      "weight": 1.05,
+      "match": [
+        "digital health",
+        "healthtech",
+        "health tech",
+        "telehealth",
+        "wellness app",
+        "mental health",
+        "fitness app",
+        "nutrition",
+        "patient",
+        "care"
+      ],
+      "yc": [
+        "Healthcare -> Consumer Health and Wellness",
+        "Healthcare -> Healthcare Services",
+        "Healthcare -> Healthcare IT",
+        "Healthcare",
+        "Digital Health",
+        "Health Tech",
+        "Consumer Health Services"
+      ],
+      "offer": "Приложение для пациентов с подключением устройств по Bluetooth и AI-функциями, кабинет врача или коуча, запись и сообщения.",
+      "cases": [
+        "ketobm",
+        "growai"
+      ]
+    },
+    {
+      "id": "proptech",
+      "label": "Недвижимость и управление объектами (proptech)",
+      "group": "startup",
+      "weight": 0.95,
+      "match": [
+        "proptech",
+        "property management",
+        "real estate tech",
+        "short-term rental",
+        "vacation rental",
+        "construction tech",
+        "tenant",
+        "landlord",
+        "hospitality software"
+      ],
+      "yc": [
+        "Real Estate and Construction",
+        "Real Estate and Construction -> Construction",
+        "Real Estate and Construction -> Housing and Real Estate",
+        "Construction",
+        "Proptech",
+        "Real Estate"
+      ],
+      "offer": "Сайт с прямым бронированием и интеграцией с Hostaway/Guesty, приложение для жильцов и персонала, стабилизация существующего приложения.",
+      "cases": [
+        "tasa",
+        "funds-stream"
+      ]
+    },
+    {
+      "id": "marketplace",
+      "label": "Маркетплейсы и потребительские приложения",
+      "group": "startup",
+      "weight": 1.0,
+      "match": [
+        "marketplace",
+        "consumer app",
+        "social",
+        "community",
+        "dating",
+        "events",
+        "ticketing",
+        "booking platform",
+        "e-commerce",
+        "grocery"
+      ],
+      "yc": [
+        "Consumer",
+        "Consumer -> Content",
+        "Consumer -> Home and Personal",
+        "Consumer -> Travel, Leisure and Tourism",
+        "Consumer -> Food and Beverage",
+        "Consumer -> Social",
+        "B2B -> Retail",
+        "Marketplace",
+        "E-commerce",
+        "Consumer"
+      ],
+      "offer": "MVP мобильного приложения за ~3 месяца: каталог, оплаты, чат, карты; поддержка после запуска.",
+      "cases": [
+        "bairro",
+        "trafa",
+        "funds-stream"
+      ]
+    },
+    {
+      "id": "travel",
+      "label": "Путешествия и туризм",
+      "group": "startup",
+      "weight": 0.85,
+      "match": [
+        "travel",
+        "tourism",
+        "trip",
+        "tour operator",
+        "itinerary",
+        "airline",
+        "hostel"
+      ],
+      "yc": [
+        "Consumer -> Travel, Leisure and Tourism",
+        "Travel"
+      ],
+      "offer": "Приложение для планирования поездок и бронирований, AI-ассистент, групповые оплаты.",
+      "cases": [
+        "travl",
+        "tasa"
+      ]
+    },
+    {
+      "id": "edtech",
+      "label": "Образование (edtech)",
+      "group": "startup",
+      "weight": 0.7,
+      "match": [
+        "edtech",
+        "education",
+        "learning",
+        "tutoring",
+        "course",
+        "exam",
+        "school software",
+        "language learning"
+      ],
+      "yc": [
+        "Education",
+        "Education -> ",
+        "EdTech",
+        "Education"
+      ],
+      "offer": "Учебное приложение: курсы, тесты, прогресс, подписки; веб-кабинет преподавателя.",
+      "cases": [
+        "zno",
+        "growai"
+      ]
+    },
+    {
+      "id": "ai_product",
+      "label": "AI-продукты, которым нужно приложение",
+      "group": "startup",
+      "weight": 1.2,
+      "match": [
+        "agentic",
+        "ai agent",
+        "ai assistant",
+        "ai-powered",
+        "chatbot",
+        "copilot",
+        "generative ai",
+        "llm"
+      ],
+      "yc": [
+        "AI Assistant",
+        "Generative AI"
+      ],
+      "offer": "Мобильное и веб-приложение вокруг AI-функций (React Native / Next.js + Nest.js): интерфейс, подписки, аналитика; аутстаф full-stack разработчиков.",
+      "cases": [
+        "growai",
+        "travl"
+      ]
+    },
+    {
+      "id": "b2b_saas",
+      "label": "B2B SaaS (HR, продажи, операции)",
+      "group": "startup",
+      "weight": 0.95,
+      "match": [
+        "saas",
+        "hr tech",
+        "recruiting",
+        "crm",
+        "operations",
+        "workflow",
+        "productivity",
+        "legal tech",
+        "marketing software",
+        "sales software"
+      ],
+      "yc": [
+        "B2B",
+        "B2B -> Human Resources",
+        "B2B -> Recruiting and Talent",
+        "B2B -> Operations",
+        "B2B -> Productivity",
+        "B2B -> Sales",
+        "B2B -> Marketing",
+        "B2B -> Legal",
+        "B2B -> Analytics",
+        "HR Tech",
+        "SaaS"
+      ],
+      "offer": "AI-рекрутинг и HR SaaS — модули и мобильные приложения; остальным B2B SaaS — аутстаф React / Node.js / React Native или выделенная команда.",
+      "cases": [
+        "growai",
+        "movelix",
+        "tasa"
+      ]
+    },
+    {
+      "id": "deep_tech",
+      "label": "Инфраструктура, dev-tools, железо, наука",
+      "group": "startup",
+      "weight": 0.45,
+      "match": [
+        "developer tools",
+        "infrastructure",
+        "devops",
+        "security",
+        "robotics",
+        "hardware",
+        "semiconductor",
+        "drug discovery",
+        "biotech",
+        "aerospace",
+        "defense",
+        "manufacturing",
+        "climate hardware",
+        "database",
+        "open source"
+      ],
+      "yc": [
+        "B2B -> Engineering, Product and Design",
+        "B2B -> Infrastructure",
+        "B2B -> Security",
+        "Industrials",
+        "Industrials -> Manufacturing and Robotics",
+        "Industrials -> Aviation and Space",
+        "Industrials -> Defense",
+        "Industrials -> Climate",
+        "Industrials -> Energy",
+        "Healthcare -> Drug Discovery and Delivery",
+        "Healthcare -> Diagnostics",
+        "Healthcare -> Therapeutics",
+        "Government",
+        "Developer Tools",
+        "Infrastructure",
+        "Hardware",
+        "Robotics",
+        "Hard Tech",
+        "Open Source",
+        "API"
+      ],
+      "offer": "Обычно сильная своя инженерия — только аутстаф под фронтенд или мобильное приложение.",
+      "cases": []
+    },
+    {
+      "id": "agency_partner",
+      "label": "Маркетинговые и дизайн-агентства (white-label)",
+      "group": "partner",
+      "weight": 1.2,
+      "match": [
+        "marketing agency",
+        "digital agency",
+        "design agency",
+        "advertising agency",
+        "branding agency",
+        "seo agency",
+        "creative agency",
+        "web design agency"
+      ],
+      "osm": [
+        "office=advertising_agency"
+      ],
+      "osm_cap": 35,
+      "offer": "White-label разработка под их клиентов: Webflow, веб-приложения, мобильные приложения; работаем под их брендом, фикс-цена или почасово.",
+      "cases": [
+        "bairro",
+        "funds-stream"
+      ]
+    },
+    {
+      "id": "smb_dental",
+      "label": "Стоматологии",
+      "group": "smb",
+      "weight": 1.05,
+      "match": [
+        "dental",
+        "dentist",
+        "orthodont",
+        "endodont"
+      ],
+      "osm": [
+        "amenity=dentist"
+      ],
+      "osm_cap": 35,
+      "offer": "Для клиник и сетей из 3–30 точек: сайт с онлайн-записью, формами для новых пациентов и отзывами, интеграция с системой записи (Dentrix, Dentally и т. п.).",
+      "cases": [
+        "tasa"
+      ]
+    },
+    {
+      "id": "smb_clinic",
+      "label": "Клиники, медспа, физиотерапия",
+      "group": "smb",
+      "weight": 1.1,
+      "match": [
+        "clinic",
+        "medical",
+        "physio",
+        "chiropract",
+        "med spa",
+        "medspa",
+        "aesthetic",
+        "dermatolog",
+        "psycholog",
+        "therapy",
+        "optometr",
+        "podiatr"
+      ],
+      "osm": [
+        "amenity=clinic",
+        "amenity=doctors",
+        "healthcare=physiotherapist",
+        "healthcare=psychotherapist"
+      ],
+      "osm_cap": 45,
+      "offer": "Сайт с онлайн-записью, анкетами до визита и напоминаниями; простое приложение или портал пациента.",
+      "cases": [
+        "ketobm",
+        "tasa"
+      ]
+    },
+    {
+      "id": "smb_vet",
+      "label": "Ветклиники",
+      "group": "smb",
+      "weight": 0.95,
+      "match": [
+        "veterinar",
+        "vet clinic",
+        "animal hospital",
+        "pet"
+      ],
+      "osm": [
+        "amenity=veterinary"
+      ],
+      "osm_cap": 20,
+      "offer": "Сайт с онлайн-записью, работающей на всех устройствах, напоминания о прививках, портал владельца питомца.",
+      "cases": [
+        "tasa"
+      ]
+    },
+    {
+      "id": "smb_fitness",
+      "label": "Фитнес, йога и пилатес-студии",
+      "group": "smb",
+      "weight": 0.7,
+      "match": [
+        "fitness",
+        "gym",
+        "yoga",
+        "pilates",
+        "crossfit",
+        "boxing",
+        "martial arts",
+        "dance studio",
+        "lagree"
+      ],
+      "osm": [
+        "leisure=fitness_centre",
+        "leisure=dance"
+      ],
+      "osm_cap": 10,
+      "offer": "Только студиям со своим заброшенным приложением: восстановление или пересборка; остальным хватает Mindbody / Glofox.",
+      "cases": [
+        "tasa",
+        "ketobm"
+      ]
+    },
+    {
+      "id": "smb_legal",
+      "label": "Юридические фирмы",
+      "group": "smb",
+      "weight": 1.15,
+      "match": [
+        "law firm",
+        "lawyer",
+        "attorney",
+        "solicitor",
+        "legal services",
+        "barrister",
+        "notary"
+      ],
+      "osm": [
+        "office=lawyer",
+        "office=notary"
+      ],
+      "osm_cap": 45,
+      "offer": "Сайт, который приводит заявки: страницы услуг, онлайн-запись на консультацию, клиентский портал с документами.",
+      "cases": [
+        "growai"
+      ]
+    },
+    {
+      "id": "smb_home_services",
+      "label": "Ремонт и сервис на дому (HVAC, сантехники, электрики)",
+      "group": "smb",
+      "weight": 0.9,
+      "match": [
+        "hvac",
+        "plumb",
+        "electric",
+        "roofing",
+        "cleaning",
+        "landscap",
+        "pest control",
+        "home services",
+        "renovation",
+        "locksmith"
+      ],
+      "osm": [
+        "craft=hvac",
+        "craft=plumber",
+        "craft=electrician",
+        "craft=roofer"
+      ],
+      "osm_cap": 30,
+      "offer": "Для компаний от ~10 мастеров: сайт с онлайн-заявкой и расчётом цены, связанный с их Jobber / ServiceTitan / Housecall Pro.",
+      "cases": [
+        "riro",
+        "movelix"
+      ]
+    },
+    {
+      "id": "smb_real_estate",
+      "label": "Агентства недвижимости и управляющие компании",
+      "group": "smb",
+      "weight": 0.9,
+      "match": [
+        "real estate agency",
+        "realtor",
+        "estate agent",
+        "property sales",
+        "letting agent",
+        "brokerage"
+      ],
+      "osm": [
+        "office=estate_agent",
+        "office=property_management"
+      ],
+      "osm_cap": 30,
+      "offer": "Сайт с каталогом объектов и заявками, кабинет собственника, автоматизация лидов из порталов.",
+      "cases": [
+        "tasa"
+      ]
+    },
+    {
+      "id": "smb_education",
+      "label": "Частные школы, курсы, автошколы",
+      "group": "smb",
+      "weight": 0.75,
+      "match": [
+        "tutoring",
+        "driving school",
+        "language school",
+        "music school",
+        "academy",
+        "training centre",
+        "childcare",
+        "preschool"
+      ],
+      "osm": [
+        "amenity=driving_school",
+        "amenity=language_school",
+        "amenity=prep_school",
+        "amenity=music_school"
+      ],
+      "osm_cap": 10,
+      "offer": "Сайт с записью и оплатой курсов, кабинет ученика, напоминания.",
+      "cases": [
+        "zno"
+      ]
+    },
+    {
+      "id": "smb_finance",
+      "label": "Бухгалтеры и финансовые консультанты",
+      "group": "smb",
+      "weight": 1.0,
+      "match": [
+        "accountant",
+        "accounting firm",
+        "bookkeep",
+        "tax",
+        "insurance broker",
+        "financial advisor",
+        "mortgage broker"
+      ],
+      "osm": [
+        "office=accountant",
+        "office=financial_advisor",
+        "office=insurance"
+      ],
+      "osm_cap": 30,
+      "offer": "Клиентский портал для документов и онлайн-запись; для сетей, купленных фондами, — единый сайт и интеграции.",
+      "cases": [
+        "lever-us"
+      ]
+    },
+    {
+      "id": "smb_beauty",
+      "label": "Салоны красоты и барбершопы",
+      "group": "smb",
+      "weight": 0.5,
+      "match": [
+        "beauty",
+        "salon",
+        "hair",
+        "barber",
+        "nail",
+        "lash",
+        "brow",
+        "spa",
+        "massage",
+        "skin"
+      ],
+      "osm": [
+        "shop=beauty",
+        "shop=hairdresser",
+        "shop=massage"
+      ],
+      "osm_cap": 0,
+      "offer": "Сайт с прайсом и онлайн-записью, связанный с их системой бронирования; программа лояльности.",
+      "cases": [
+        "tasa"
+      ]
+    },
+    {
+      "id": "smb_hospitality",
+      "label": "Отели и гостевые дома",
+      "group": "smb",
+      "weight": 0.65,
+      "match": [
+        "hotel",
+        "guest house",
+        "motel",
+        "bed and breakfast",
+        "lodge",
+        "resort"
+      ],
+      "osm": [
+        "tourism=hotel",
+        "tourism=guest_house"
+      ],
+      "osm_cap": 10,
+      "offer": "Сайт с прямым бронированием без комиссии OTA, приложение для персонала (задачи, уборка).",
+      "cases": [
+        "tasa",
+        "travl"
+      ]
+    },
+    {
+      "id": "smb_retail",
+      "label": "Магазины и автосервисы",
+      "group": "smb",
+      "weight": 0.45,
+      "match": [
+        "retail",
+        "store",
+        "shop",
+        "furniture",
+        "car repair",
+        "auto repair",
+        "garage",
+        "boutique"
+      ],
+      "osm": [
+        "shop=car_repair",
+        "shop=furniture"
+      ],
+      "osm_cap": 0,
+      "offer": "Сайт с каталогом и онлайн-записью/заказом, интеграция с учётной системой.",
+      "cases": [
+        "bairro"
+      ]
+    },
+    {
+      "id": "smb_restaurant",
+      "label": "Рестораны и кафе",
+      "group": "smb",
+      "weight": 0.3,
+      "match": [
+        "restaurant",
+        "cafe",
+        "bar",
+        "pub",
+        "bistro",
+        "pizzeria",
+        "bakery",
+        "food truck",
+        "catering"
+      ],
+      "osm": [
+        "amenity=restaurant"
+      ],
+      "osm_cap": 0,
+      "offer": "Мобильная версия сайта, онлайн-заказ и бронь без комиссий агрегаторов, подарочные карты.",
+      "cases": [
+        "bairro"
+      ]
+    },
+    {
+      "id": "excluded",
+      "label": "Не наш клиент (игры, крипто, гемблинг, агентства-конкуренты)",
+      "group": "excluded",
+      "weight": 0.2,
+      "match": [
+        "game studio",
+        "gaming",
+        "casino",
+        "gambling",
+        "betting",
+        "crypto exchange",
+        "adult",
+        "software development agency",
+        "app development company",
+        "outsourcing"
+      ],
+      "yc": [
+        "Consumer -> Gaming"
+      ],
+      "offer": "—",
+      "cases": []
+    }
+  ]
+}

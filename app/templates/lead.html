@@ -36,6 +36,7 @@
         <dt>Страна</dt><dd>{{ c.country or '—' }}</dd>
         <dt>О компании</dt><dd>{{ b.summary or '—' }}</dd>
         <dt>Отрасль / размер</dt><dd>{{ b.industry or '—' }} · {{ b.size_guess or '—' }}</dd>
+        <dt>Ниша</dt><dd><a href="/leads?niche={{ c.niche or '' }}">{{ niche_label(c.niche) }}</a></dd>
         <dt>Соответствие ICP</dt><dd>{{ c.fit if c.fit is not none else '—' }}/100 — {{ c.fit_reason or '' }}</dd>
         <dt>Скор</dt><dd>{{ c.score|round(1) if c.score else '—' }}</dd>
         <dt>Вероятные боли</dt><dd>{% for p in b.pains or [] %}<div>• {{ p }}</div>{% else %}—{% endfor %}</dd>
@@ -50,7 +51,8 @@
       <h2>Письма</h2>
       {% for m in c.messages %}
         <div style="margin-bottom:14px">
-          <div class="row small"><b>Шаг {{ m.step }}</b><span class="pill {{ 'ok' if m.status == 'sent' else 'bad' if m.status in ['bounced','rejected'] else '' }}">{{ m.status }}</span>
+          <div class="row small"><b>{{ 'Наш ответ лиду' if m.kind == 'reply' else 'Шаг ' ~ m.step }}</b>
+            {% if m.variant %}<span class="pill">угол: {{ m.variant }}</span>{% endif %}<span class="pill {{ 'ok' if m.status == 'sent' else 'bad' if m.status in ['bounced','rejected'] else '' }}">{{ m.status }}</span>
             <span class="muted">{{ m.model or '' }}{% if m.judge_score is not none %} · проверка {{ m.judge_score }}/100{% endif %}</span>
             <span class="muted">{{ m.sent_at.strftime('%d.%m %H:%M') if m.sent_at else ('в очереди с ' ~ m.due_at.strftime('%d.%m') if m.due_at else '') }}</span></div>
           <div class="email" style="margin-top:6px"><b>{{ m.subject }}</b>
@@ -91,6 +93,13 @@
           {% if c.channel == 'form' and (c.audit or {}).get('contact_form') %}<a class="btn primary" href="{{ c.audit.contact_form }}" target="_blank" rel="noopener">Открыть форму</a>{% endif %}
           <form method="post" action="/leads/{{ c.id }}/status"><input type="hidden" name="status" value="contacted"><button>Отправил</button></form></p>
       {% endif %}
+      {% set ln = (c.brief or {}).get('linkedin_note') %}
+      {% if ln %}
+        <p class="small"><b>Заметка к запросу в LinkedIn</b> ({{ ln|length }} симв.):</p>
+        <div class="email small" id="ln">{{ ln }}</div>
+        <p class="row"><button type="button" onclick="navigator.clipboard.writeText(document.getElementById('ln').innerText); this.textContent='Скопировано'">Скопировать</button>
+          <a class="btn" target="_blank" rel="noopener" href="https://www.linkedin.com/search/results/people/?keywords={{ ((b.owner_name or '') ~ ' ' ~ (b.brand_name or c.name) ~ (' founder' if not b.owner_name else ''))|trim|urlencode }}">Найти ЛПР в LinkedIn</a></p>
+      {% endif %}
     </div>
     <div class="card">
       <h2>Сигналы</h2>
@@ -114,11 +123,17 @@
       {% set ps = (c.audit or {}).get('pagespeed') or {} %}
       <dl class="kv">
         <dt>Платформа</dt><dd>{{ (c.audit or {}).get('platform') or '—' }}</dd>
+        {% if (c.audit or {}).get('booking_tools') %}<dt>Онлайн-запись</dt><dd>{{ c.audit.booking_tools|join(', ') }}</dd>{% endif %}
+        {% if (c.audit or {}).get('ats') %}<dt>Вакансии</dt><dd>{{ c.audit.ats.ats }} / {{ c.audit.ats.token }}</dd>{% endif %}
+        {% if (c.audit or {}).get('app_links') %}<dt>Приложения</dt><dd>{{ c.audit.app_links|join(', ') }}</dd>{% endif %}
+        {% if ((c.audit or {}).get('local') or {}).get('locations') %}<dt>Филиалов</dt><dd>{{ c.audit.local.locations }}</dd>{% endif %}
         {% set perf, a11y = ps.get('performance'), ps.get('accessibility') %}
         <dt>Скорость</dt><dd>{{ (perf * 100)|round|int if perf is not none else '—' }}</dd>
         <dt>Доступность</dt><dd>{{ (a11y * 100)|round|int if a11y is not none else '—' }}{% if ps.get('error') %} <span class="small muted">{{ ps.get('error') }}</span>{% endif %}</dd>
       </dl>
-      <p class="small">Страница для клиента: <a href="{{ audit_url }}" target="_blank" rel="noopener">{{ audit_url }}</a></p>
+      <p class="small">Страница для клиента: <a href="{{ audit_url }}" target="_blank" rel="noopener">{{ audit_url }}</a>
+        {% if settings.prospect_base_url %}<br>Ссылка для писем: {{ settings.prospect_base_url }}/a/{{ c.audit_token }}{% endif %}
+        <br><span class="muted">Когда лид её открывает, вы получаете уведомление, а лид поднимается в «горячие».</span></p>
     </div>
     <div class="card">
       <h2>Соцсети и мессенджеры</h2>

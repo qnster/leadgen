@@ -5,12 +5,14 @@ import traceback
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import ai, compliance, enrich, outreach, scoring
-from .collectors import appstore, funding, hn, jobs, local_business, tenders, yc
+from datetime import timedelta
+
+from . import ai, compliance, enrich, experiments, learning, niches, outreach, scoring
+from .collectors import appstore, funding, hn, jobs, local_business, news, tenders, yc
 from .collectors.common import is_suppressed
 from .config import settings
 from .db import SessionLocal
-from .models import Company, Contact, Message, RunLog, Tender
+from .models import Company, Contact, Event, Message, Reply, RunLog, Tender
 from .utils import utcnow
 
 _lock = threading.Lock()
@@ -19,6 +21,7 @@ RUN_KINDS = {
     "collect_appstore": "Сигналы: App Store",
     "collect_jobs": "Сигналы: вакансии",
     "collect_funding": "Сигналы: инвестраунды (SEC)",
+    "collect_news": "Сигналы: инвестраунды в Европе, UK, Канаде, Австралии (новости)",
     "collect_tenders": "Тендеры",
     "collect_hn": "Сигналы: Hacker News (вакансии, запросы на подрядчика)",
     "rescore": "Пересчитать качество лидов",
@@ -44,16 +47,18 @@ def draft_first_email(db: Session, company: Company, contact: Contact) -> Messag
     brief = company.brief or {}
     _, cases = ai.load_profile()
     case = next((c for c in cases if c["id"] == brief.get("best_case_id")), None)
-    email = ai.write_email(company, contact, brief, case, company.tier or "B")
+    angle = experiments.choose(db, company)
+    email = ai.write_email(company, contact, brief, case, company.tier or "B", angle=angle)
     verdict = ai.judge(email, brief, case)
     ok = bool(verdict.get("pass")) and int(verdict.get("score", 0)) >= settings.judge_threshold
     if not ok and settings.ai_enabled:  # одна попытка исправить письмо по замечаниям проверяющего
-        retry = ai.write_email(company, contact, brief, case, company.tier or "B", feedback=verdict.get("issues"))
+        retry = ai.write_email(company, contact, brief, case, company.tier or "B", feedback=verdict.get("issues"),
+                               angle=angle)
         verdict2 = ai.judge(retry, brief, case)
         if int(verdict2.get("score", 0)) > int(verdict.get("score", 0)):
             email, verdict = retry, verdict2
             ok = bool(verdict.get("pass")) and int(verdict.get("score", 0)) >= settings.judge_threshold
-    msg = Message(company_id=company.id, contact_id=contact.id, step=1,
+    msg = Message(company_id=company.id, contact_id=contact.id, step=1, kind="first", variant=angle,
                   subject=(email.get("subject") or "")[:300], body=email.get("body", ""),
                   model=email.get("model"), judge_score=int(verdict.get("score", 0)),
                   judge_notes="; ".join(verdict.get("issues", [])),
@@ -75,6 +80,8 @@ def process_company(db: Session, company: Company, log=print) -> None:
     company.fit_reason = brief.get("fit_reason")
     if not company.country and brief.get("country"):
         company.country = str(brief["country"]).upper()[:2]
+    if brief.get("niche") and niches.get(brief["niche"]):
+        company.niche = brief["niche"]
     if brief.get("brand_name") and len(brief["brand_name"]) <= 80:
         brief["legal_name"] = company.name
         company.name = brief["brand_name"]
@@ -114,17 +121,29 @@ def process_company(db: Session, company: Company, log=print) -> None:
             # Готовый текст для ручной отправки: форма на сайте или сообщение в LinkedIn
             _, cases = ai.load_profile()
             case = next((c for c in cases if c["id"] == brief.get("best_case_id")), None)
-            company.brief = {**brief, "manual_message": ai.write_email(company, None, brief, case, company.tier)}
+            company.brief = {**brief, "manual_message": ai.write_email(company, None, brief, case, company.tier),
+                             "linkedin_note": ai.linkedin_note(company, brief)}
     else:
         company.status = "manual_review"
     db.commit()
+
+
+SOURCE_PRIOR = {"manual": 1.3, "hn": 1.15, "jobs": 1.1, "appstore": 1.1, "news": 1.1, "sec_form_d": 1.0, "yc": 0.95,
+                "osm": 0.9, "places": 0.9}
+
+
+def pre_priority(c: Company) -> float:
+    """Порядок AI-анализа до самого анализа: сила сигналов × ниша × источник."""
+    sig = max((scoring.signal_weight(s) for s in c.signals), default=0)
+    niche = niches.base_weight(c.niche or niches.guess(c))
+    return (0.4 + sig) * niche * SOURCE_PRIOR.get(c.source or "", 1.0)
 
 
 def process_new(db: Session, log=print, limit: int | None = None) -> dict:
     limit = limit or settings.max_companies_per_run
     pool = db.scalars(select(Company).where(Company.status.in_(["new", "enriched"]), Company.is_demo.is_(False))
                       .order_by(Company.created_at).limit(2000)).all()
-    pool.sort(key=lambda c: max((scoring.signal_weight(s) for s in c.signals), default=0), reverse=True)
+    pool.sort(key=pre_priority, reverse=True)
     companies = pool[:limit]
     stats = {"processed": 0, "errors": 0}
     for c in companies:
@@ -142,8 +161,114 @@ def process_new(db: Session, log=print, limit: int | None = None) -> dict:
     return stats
 
 
+STARTUP_SOURCES = ("yc", "hn", "sec_form_d", "appstore", "jobs", "news", "manual")
+
+
+def stack_signals(db: Session, log=print, limit: int = 15) -> int:
+    """Перекрёстная проверка перспективных стартапов в других источниках: вакансии на их job-борде и их
+    приложение в App Store. Независимые сигналы подтверждают друг друга и поднимают лид в «горячие»."""
+    from .collectors import appstore as appstore_mod, jobs as jobs_mod
+    from .collectors.common import http_client
+    rows = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.fit >= 45,
+                                            Company.source.in_(STARTUP_SOURCES),
+                                            Company.status.notin_(["disqualified", "unsubscribed", "lost", "won"]))
+                      .order_by(Company.score.desc().nullslast()).limit(300)).all()
+    todo = [c for c in rows if "stack_checked" not in (c.audit or {})][:limit]
+    added = 0
+    with http_client(timeout=10) as client:
+        for c in todo:
+            before = len(c.signals)
+            ats = (c.audit or {}).get("ats")
+            if ats:
+                jobs_mod.scan_board(db, client, {"name": c.name, **ats}, log, company=c)
+            appstore_mod.check_company_apps(db, client, c)
+            audit = dict(c.audit or {})
+            audit["stack_checked"] = utcnow().isoformat(timespec="seconds")
+            c.audit = audit
+            scoring.apply(c)
+            added += len(c.signals) - before
+            db.commit()
+    log(f"Перекрёстная проверка: компаний {len(todo)}, новых сигналов {added}")
+    return added
+
+
+def _last_sent(c: Company):
+    return max((m.sent_at for m in c.messages if m.sent_at), default=None)
+
+
+def reengage(db: Session, log=print) -> int:
+    """Повторный заход: лид молчал или просил «не сейчас», а теперь появился новый сигнал."""
+    cutoff = utcnow() - timedelta(days=settings.reengage_days)
+    rows = db.scalars(select(Company).where(Company.status.in_(["contacted", "nurture"]),
+                                            Company.is_demo.is_(False))).all()
+    n = 0
+    for c in rows:
+        last = _last_sent(c)
+        if not last or last > cutoff or any(r.category not in ("ooo", "bounce") and r.category != "not_now"
+                                            for r in c.replies):
+            continue
+        if any(m.status in ("draft", "approved") for m in c.messages):
+            continue
+        fresh = [s for s in c.signals if (s.detected_at or s.created_at) and (s.detected_at or s.created_at) > last]
+        if not fresh:
+            continue
+        audit = dict(c.audit or {})
+        audit["reengage"] = utcnow().isoformat(timespec="seconds")
+        c.audit, c.status = audit, "enriched"
+        n += 1
+    db.commit()
+    if n:
+        log(f"Повторный заход по новым сигналам: {n} лидов")
+    return n
+
+
+def escalate(db: Session, log=print, limit: int = 20) -> int:
+    """Второе касание в LinkedIn параллельно письмам: через ESCALATE_DAYS после первого письма без ответа
+    (A и B). Письма-продолжения при этом идут своим чередом. LinkedIn — не больше ~20–25 запросов в неделю."""
+    cutoff = utcnow() - timedelta(days=settings.escalate_days)
+    rows = db.scalars(select(Company).where(Company.status == "contacted", Company.tier.in_(["A", "B"]),
+                                            Company.is_demo.is_(False))).all()
+    n = 0
+    for c in rows:
+        if n >= limit or (c.audit or {}).get("escalated") or c.replies:
+            continue
+        first = min((m.sent_at for m in c.messages if m.sent_at), default=None)
+        if not first or first > cutoff:
+            continue
+        brief = dict(c.brief or {})
+        brief["linkedin_note"] = ai.linkedin_note(c, brief)
+        audit = dict(c.audit or {})
+        audit["escalated"] = utcnow().isoformat(timespec="seconds")
+        c.brief, c.audit, c.status = brief, audit, "linkedin_task"
+        c.compliance_note = ("Письмо без ответа — второе касание в LinkedIn (заметка готова на карточке). "
+                             "Письма-продолжения уходят по расписанию.")
+        n += 1
+    db.commit()
+    if n:
+        log(f"Второе касание в LinkedIn: {n} лидов")
+    return n
+
+
+def daily_digest(db: Session, log=print) -> None:
+    from . import notify
+    since = utcnow() - timedelta(days=1)
+    hot = db.query(Company).filter(Company.tier == "A", Company.status.in_(["queued", "linkedin_task", "replied"]),
+                                   Company.is_demo.is_(False)).count()
+    drafts = db.query(Message).filter(Message.status == "draft").count()
+    replies = db.query(Reply).filter(Reply.received_at >= since, Reply.category.notin_(["bounce", "ooo"])).count()
+    views = db.query(Event).filter(Event.kind.in_(["audit_view", "prototype_view"]), Event.created_at >= since).count()
+    tasks = db.query(Company).filter(Company.status == "linkedin_task").count()
+    text = (f"Лидогенератор, сводка за сутки:\n• ответов: {replies}\n• просмотров аудита/прототипа: {views}\n"
+            f"• горячих лидов в работе: {hot}\n• писем ждут проверки: {drafts}\n• ручных задач: {tasks}")
+    channel = notify.send(db, text + f"\n{settings.public_base_url}")
+    log(f"Сводка отправлена: {channel}")
+
+
 def rescore_all(db: Session, log=print) -> int:
     """Сигналы стареют каждый день — пересчитываем качество всех обработанных лидов."""
+    learning.refresh(db, log)
+    reengage(db, log)
+    escalate(db, log)
     rows = db.scalars(select(Company).where(Company.is_demo.is_(False))).all()
     reopened = 0
     for c in rows:
@@ -201,6 +326,8 @@ def run(kind: str) -> int | None:
             stats["appstore"] = appstore.collect(db, log)
         if kind in ("collect_funding", "full"):
             stats["funding"] = funding.collect(db, log)
+        if kind in ("collect_news", "full"):
+            stats["news"] = news.collect(db, log)
         if kind in ("collect_hn", "full"):
             stats["hn"] = hn.collect(db, log)
         if kind in ("collect_yc", "full"):
@@ -215,7 +342,9 @@ def run(kind: str) -> int | None:
         if kind in ("rescore", "full"):
             stats["rescore"] = rescore_all(db, log)
         if kind in ("process", "full"):
+            learning.load(db)
             stats["process"] = process_new(db, log)
+            stats["stack"] = stack_signals(db, log)
         if kind in ("messenger", "full", "tick"):
             from . import messenger
             stats["messenger"] = messenger.run_cycle(db, log)
@@ -223,6 +352,8 @@ def run(kind: str) -> int | None:
             stats["send"] = outreach.send_due(db, log)
         if kind in ("poll", "full", "tick"):
             stats["poll"] = outreach.poll_replies(db, log)
+        if kind == "full":
+            daily_digest(db, log)
         entry.status = "ok"
     except Exception as exc:
         db.rollback()

@@ -36,6 +36,61 @@ def fetch_low_reviews(client, cc: str, app_id: int, limit: int = 10) -> list[dic
     return out
 
 
+LOOKUP_URL = "https://itunes.apple.com/lookup"
+
+
+def app_signal(db: Session, client, company, app: dict, cc: str, cfg: dict | None = None) -> bool:
+    """Ставит сигнал по приложению компании: низкий рейтинг или давно без обновлений."""
+    cfg = cfg or {}
+    rating = app.get("averageUserRating")
+    count = app.get("userRatingCount") or 0
+    released = parse_iso(app.get("currentVersionReleaseDate"))
+    age = (utcnow() - released).days if released else 0
+    if app.get("primaryGenreName") in cfg.get("exclude_genres", ["Games"]):
+        return False
+    low = rating is not None and count >= cfg.get("min_ratings", 20) and rating < cfg.get("max_rating", 3.5)
+    stale = age >= cfg.get("stale_days", 365)
+    if not (low or stale):
+        return False
+    reviews = fetch_low_reviews(client, cc, app["trackId"]) if low else []
+    detail = {
+        "app": app.get("trackName"), "rating": rating, "ratings": count,
+        "version": app.get("version"), "last_update": app.get("currentVersionReleaseDate"),
+        "days_since_update": age, "genre": app.get("primaryGenreName"),
+        "store_country": cc, "low_reviews": reviews,
+    }
+    if low:
+        title = f"{app.get('trackName')}: рейтинг {rating:.1f} ({count} оценок)"
+        sig = add_signal(db, company, "app_low_rating", title, detail, app.get("trackViewUrl"),
+                         0.8 if rating < 3 else 0.65)
+    else:
+        title = f"{app.get('trackName')}: не обновлялось {age} дн."
+        sig = add_signal(db, company, "app_stale", title, detail, app.get("trackViewUrl"),
+                         0.6 if age > 730 else 0.5)
+    return sig is not None
+
+
+def check_company_apps(db: Session, client, company) -> int:
+    """Перекрёстная проверка: приложения, на которые ссылается сайт компании, или поиск по названию."""
+    cc = {"GB": "gb", "CA": "ca", "AU": "au"}.get(company.country or "", "us")
+    apps = []
+    ids = [ref.split(":", 1)[1] for ref in (company.audit or {}).get("app_links", []) if ref.startswith("ios:")]
+    try:
+        if ids:
+            r = client.get(LOOKUP_URL, params={"id": ",".join(ids[:3]), "country": cc})
+            apps = r.json().get("results", [])
+        else:
+            name = ((company.brief or {}).get("brand_name") or company.name or "").strip()
+            if len(name) < 3:
+                return 0
+            r = client.get(SEARCH_URL, params={"term": name, "country": cc, "entity": "software", "limit": 5})
+            apps = [a for a in r.json().get("results", [])
+                    if domain_from_url(a.get("sellerUrl")) == company.domain]
+    except Exception:
+        return 0
+    return sum(1 for a in apps if a.get("trackId") and app_signal(db, client, company, a, cc))
+
+
 def collect(db: Session, log) -> dict:
     cfg = load_seed("appstore.json")
     stats = {"apps_seen": 0, "signals": 0}

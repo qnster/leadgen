@@ -8,6 +8,7 @@ import re
 
 from sqlalchemy.orm import Session
 
+from .. import niches
 from ..utils import domain_from_url
 from .common import add_signal, http_client, upsert_company
 
@@ -27,7 +28,7 @@ def _year(batch: str) -> int:
 def collect(db: Session, log) -> dict:
     with http_client(timeout=60) as client:
         items = client.get(URL).json()
-    stats = {"seen": len(items), "added": 0}
+    stats = {"seen": len(items), "added": 0, "skipped": 0}
     for it in items:
         if (it.get("status") or "").lower() != "active" or not it.get("isHiring"):
             continue
@@ -39,15 +40,26 @@ def collect(db: Session, log) -> dict:
         domain = domain_from_url(it.get("website"))
         if not domain:
             continue
+        detail = {"batch": it.get("batch"), "team_size": it.get("team_size"), "industry": it.get("industry"),
+                  "subindustry": it.get("subindustry"), "tags": (it.get("tags") or [])[:12],
+                  "one_liner": it.get("one_liner"), "locations": it.get("all_locations")}
+        niche = niches.from_yc(detail)
+        # Игры/крипто и т. п. не берём; инфраструктура и dev-tools почти всегда строят сами — берём только маленькие
+        if niche == "excluded" or (niche == "deep_tech" and it["team_size"] > 10):
+            stats["skipped"] += 1
+            continue
         company = upsert_company(db, domain, it.get("name"), country, "yc")
         if company is None:
             continue
+        if not company.niche:
+            company.niche = niche
+        # Маленькая команда без инженерного штата чаще нуждается во внешней разработке
+        strength = 0.45 if it["team_size"] <= 10 else 0.35
         sig = add_signal(db, company, "yc_startup",
                          f"YC {it.get('batch')}, {it['team_size']} чел., нанимают: {it.get('one_liner') or ''}"[:300],
-                         {"batch": it.get("batch"), "team_size": it.get("team_size"), "industry": it.get("industry"),
-                          "one_liner": it.get("one_liner"), "locations": it.get("all_locations")},
-                         it.get("url"), 0.35)
+                         detail, it.get("url"), strength)
         stats["added"] += 1 if sig else 0
     db.commit()
-    log(f"YC: просмотрено {stats['seen']}, новых стартапов {stats['added']}")
+    log(f"YC: просмотрено {stats['seen']}, новых стартапов {stats['added']}, "
+        f"пропущено (игры, dev-tools, инфраструктура) {stats['skipped']}")
     return stats

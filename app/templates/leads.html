@@ -24,6 +24,8 @@
     <select name="country"><option value="">Все страны</option>{% for c in countries %}<option {{ 'selected' if f.country == c }}>{{ c }}</option>{% endfor %}</select>
     <select name="signal"><option value="">Все сигналы</option>
       {% for key, label in SIGNAL_LABELS.items() %}<option value="{{ key }}" {{ 'selected' if f.signal == key }}>{{ label }}</option>{% endfor %}</select>
+    <select name="niche"><option value="">Все ниши</option>
+      {% for n in NICHES() %}<option value="{{ n.id }}" {{ 'selected' if f.niche == n.id }}>{{ n.label }}</option>{% endfor %}</select>
     <select name="sort">{% for key, label in sorts.items() %}<option value="{{ key }}" {{ 'selected' if f.sort == key }}>Сортировка: {{ label }}</option>{% endfor %}</select>
     <button type="submit" class="primary">Показать</button><a href="/leads" class="muted">сбросить</a>
   </div>

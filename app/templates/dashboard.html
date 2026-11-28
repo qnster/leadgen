@@ -25,6 +25,19 @@
   <div class="card kpi"><div class="label">Тендеры</div><div class="value"><a href="/tenders?go=1">{{ k.tenders_open_fit }}</a></div><div class="sub">открытых подходящих · новых {{ k.tenders_new }} · заявок {{ k.tenders_bid }}</div></div>
 </div>
 
+{% if hot %}
+<div class="card" style="border-color:var(--warn)">
+  <h2>Горячие прямо сейчас — ответьте в течение часа</h2>
+  <table>
+    <tr><th>Компания</th><th>Что случилось</th><th></th></tr>
+    {% for h in hot %}{% set c = h.c %}
+    <tr><td><a href="/leads/{{ c.id }}">{{ c.name }}</a><div class="small muted">{{ c.country or '' }} · {{ niche_label(c.niche) }}</div></td>
+      <td class="small">{{ h.why }}</td><td><a class="btn primary" href="{{ h.link }}">{{ h.action }}</a></td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
 {% if top %}
 <div class="card">
   <h2>Лучшие лиды сейчас — начните с них</h2>

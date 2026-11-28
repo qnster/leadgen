@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Аналитика{% endblock %}
+{% block content %}
+<h1>Аналитика конверсии</h1>
+<p class="muted">Что реально приносит ответы: ниши, сигналы, источники и углы писем. Система сама поднимает приоритет того, что работает: коэффициент больше 1 — ниша или сигнал отвечает лучше среднего. Пока в разрезе меньше 15 контактов, коэффициент равен 1 и решают стартовые веса из profile/niches.json; дальше он плавно смещается к реальной доле ответов.</p>
+
+<div class="grid kpis">
+  <div class="card kpi"><div class="label">Получили контакт</div><div class="value">{{ data.contacted }}</div><div class="sub">письмо или сообщение</div></div>
+  <div class="card kpi"><div class="label">Успешных</div><div class="value">{{ data.success }}</div><div class="sub">позитивный ответ, встреча или сделка</div></div>
+  <div class="card kpi"><div class="label">Базовая конверсия</div><div class="value">{{ (data.base_rate * 100)|round(1) }}%</div><div class="sub">со сглаживанием к 3%</div></div>
+  <div class="card kpi"><div class="label">Скорость ответа лиду</div><div class="value">{{ speed.median_hours if speed.median_hours is not none else '—' }}{{ ' ч' if speed.median_hours is not none }}</div><div class="sub">медиана; ждут дольше 4 ч: {{ speed.waiting_over_4h }}</div></div>
+</div>
+
+<div class="card">
+  <h2>Ниши</h2>
+  <table>
+    <tr><th>Ниша</th><th class="num">Стартовый вес</th><th class="num">Компаний</th><th class="num">Проанализировано</th><th class="num">Средний fit</th><th class="num">Тёплых и горячих</th><th class="num">Контакт</th><th class="num">Успех</th><th class="num">По ответам</th></tr>
+    {% for r in niche_rows %}
+    <tr><td><a href="/leads?niche={{ r.key if r.key != 'unknown' else '' }}">{{ r.label }}</a></td>
+      <td class="num">{{ '%.2f'|format(r.weight) if r.weight is not none else '—' }}</td>
+      <td class="num">{{ r.companies }}</td><td class="num">{{ r.analyzed }}</td>
+      <td class="num">{{ r.fit if r.fit is not none else '—' }}</td><td class="num">{{ r.ab_share }}%</td>
+      <td class="num">{{ r.contacted }}</td><td class="num">{{ r.success }}</td>
+      <td class="num" style="color:{{ 'var(--ok)' if r.mult > 1.05 else 'var(--bad)' if r.mult < 0.95 else 'inherit' }}">×{{ '%.2f'|format(r.mult) }}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="small muted">Стартовые веса — из исследования ниш; меняются в profile/niches.json. Колонка «По ответам» пересчитывается каждый день.</p>
+</div>
+
+<div class="grid half">
+  <div class="card">
+    <h2>A/B-тест: угол первого письма</h2>
+    <table>
+      <tr><th>Группа</th><th>Угол</th><th class="num">Отправлено</th><th class="num">Позитив</th><th class="num">Доля</th></tr>
+      {% for r in experiments %}
+      <tr><td>{{ {'startup': 'Стартапы', 'smb': 'Малый бизнес', 'partner': 'Агентства'}.get(r.segment, r.segment) }}</td><td>{{ r.label }}</td>
+        <td class="num">{{ r.sent }}</td><td class="num">{{ r.positive }}</td><td class="num">{{ r.rate }}%</td></tr>
+      {% else %}<tr><td colspan="5" class="muted">Данные появятся после первых отправок. Углы: {% for k, a in angles.items() %}{{ a.label }}{{ ', ' if not loop.last }}{% endfor %}.</td></tr>{% endfor %}
+    </table>
+    <p class="small muted">Новые письма чаще получают угол с лучшей долей позитивных ответов, но слабые углы иногда тоже пробуются — чтобы не сделать вывод по случайности. Для уверенного вывода нужны сотни писем на угол: чтобы надёжно отличить 3% от 6% ответов, ≈750 писем на вариант.</p>
+  </div>
+  <div class="card">
+    <h2>Сигналы, источники, каналы</h2>
+    {% for dim, title in [('signal', 'Главный сигнал'), ('source', 'Источник'), ('channel', 'Канал')] %}
+    <h3 class="small" style="margin:12px 0 4px">{{ title }}</h3>
+    <table>
+      <tr><th></th><th class="num">Контакт</th><th class="num">Успех</th><th class="num">Коэффициент</th></tr>
+      {% for key, v in (data[dim] or {}).items()|sort(attribute='1.contacted', reverse=True) %}
+      <tr><td>{{ SIGNAL_LABELS.get(key, key) if dim == 'signal' else key }}</td><td class="num">{{ v.contacted }}</td><td class="num">{{ v.success }}</td><td class="num">×{{ '%.2f'|format(v.mult) }}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">Пока нет контактов</td></tr>{% endfor %}
+    </table>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

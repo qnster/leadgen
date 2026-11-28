@@ -50,7 +50,34 @@ def _smartrecruiters(client, token):
             for j in r.json().get("content", [])], f"https://jobs.smartrecruiters.com/{token}"
 
 
-FETCHERS = {"greenhouse": _greenhouse, "lever": _lever, "ashby": _ashby, "smartrecruiters": _smartrecruiters}
+def _workable(client, token):
+    r = client.get(f"https://apply.workable.com/api/v1/widget/accounts/{token}")
+    r.raise_for_status()
+    return [{"title": j.get("title"), "url": j.get("url") or j.get("application_url"),
+             "posted": j.get("published_on") or j.get("created_at"),
+             "location": ", ".join(x for x in (j.get("city"), j.get("country")) if x)}
+            for j in r.json().get("jobs", [])], f"https://apply.workable.com/{token}"
+
+
+def _recruitee(client, token):
+    r = client.get(f"https://{token}.recruitee.com/api/offers/")
+    r.raise_for_status()
+    return [{"title": j.get("title"), "url": j.get("careers_url"), "posted": j.get("published_at"),
+             "location": j.get("location")} for j in r.json().get("offers", [])], f"https://{token}.recruitee.com"
+
+
+def _bamboohr(client, token):
+    r = client.get(f"https://{token}.bamboohr.com/careers/list")
+    r.raise_for_status()
+    return [{"title": j.get("jobOpeningName"), "url": f"https://{token}.bamboohr.com/careers/{j.get('id')}",
+             "posted": None, "location": (j.get("location") or {}).get("city")}
+            for j in r.json().get("result", [])], f"https://{token}.bamboohr.com/careers"
+
+
+FETCHERS = {"greenhouse": _greenhouse, "lever": _lever, "ashby": _ashby, "smartrecruiters": _smartrecruiters,
+            "workable": _workable, "recruitee": _recruitee, "bamboohr": _bamboohr}
+# Угадываем адрес борда только там, где неверный адрес честно отвечает 404; остальные — по ссылке с сайта
+PROBE_ATS = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable")
 # Стек White Digital: такие вакансии — прямой повод предложить outstaff
 STACK_RE = re.compile(r"react native|react|node|nest|typescript|next\.?js|mobile|ios|android|full[- ]?stack", re.I)
 
@@ -68,8 +95,10 @@ def _slugs(company: Company) -> list[str]:
 def discover_ats(db: Session, log, limit: int = 40) -> int:
     """Ищем job-борды у компаний, которые уже есть в базе (из App Store, SEC и т. д.)."""
     found = 0
-    candidates = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.status != "needs_domain")
-                            .order_by(Company.created_at.desc())).all()
+    # Сначала самые перспективные стартапы; у малого бизнеса с карт job-бордов почти не бывает
+    candidates = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.status != "needs_domain",
+                                                  Company.source.notin_(["osm", "places"]))
+                            .order_by(Company.score.desc().nullslast(), Company.created_at.desc())).all()
     checked = 0
     with http_client(timeout=8) as client:
         for c in candidates:
@@ -81,7 +110,8 @@ def discover_ats(db: Session, log, limit: int = 40) -> int:
             checked += 1
             audit["ats_checked"] = utcnow().isoformat(timespec="seconds")
             for slug in _slugs(c):
-                for ats, fetch in FETCHERS.items():
+                for ats in PROBE_ATS:
+                    fetch = FETCHERS[ats]
                     try:
                         jobs, _ = fetch(client, slug)
                     except Exception:
@@ -109,38 +139,46 @@ def collect(db: Session, log) -> dict:
     stats = {"boards": 0, "signals": 0}
     with http_client() as client:
         for seed in seeds:
-            fetch = FETCHERS.get(seed.get("ats", "").lower())
-            if not fetch:
-                continue
-            try:
-                jobs, board_url = fetch(client, seed["token"])
-            except Exception as exc:
-                log(f"Вакансии {seed.get('name')}: ошибка {exc}")
+            res = scan_board(db, client, seed, log)
+            if res is None:
                 continue
             stats["boards"] += 1
-            dev = [j for j in jobs if j["title"] and DEV_RE.search(j["title"]) and not EXCLUDE_RE.search(j["title"])]
-            if not dev:
-                continue
-            ages = []
-            for j in dev:
-                posted = parse_iso(j["posted"])
-                j["posted"] = posted.isoformat() if posted else None
-                j["age_days"] = (utcnow() - posted).days if posted else None
-                if j["age_days"] is not None:
-                    ages.append(j["age_days"])
-            company = upsert_company(db, seed["domain"], seed.get("name"), seed.get("country"), "jobs")
-            if company is None:
-                continue
-            old = sum(1 for a in ages if a >= 30)
-            stack = sum(1 for j in dev if STACK_RE.search(j["title"]))
-            strength = min(1.0, 0.35 + 0.05 * len(dev) + (0.2 if old else 0) + (0.15 if stack else 0))
-            title = f"{len(dev)} вакансий разработчиков" + (f", {stack} по нашему стеку" if stack else "") + (
-                f", {old} открыты 30+ дней" if old else "")
-            sig = add_signal(db, company, "hiring_devs", title,
-                             {"jobs": dev[:20], "total_dev_jobs": len(dev), "open_30_plus": old, "stack_match": stack},
-                             board_url, strength)
-            if sig:
-                stats["signals"] += 1
-            db.commit()
+            stats["signals"] += 1 if res else 0
     log(f"Вакансии: проверено бордов {stats['boards']}, новых сигналов {stats['signals']}")
     return stats
+
+
+def scan_board(db: Session, client, seed: dict, log=print, company: Company | None = None) -> bool | None:
+    """Читает один job-борд и ставит сигнал «нанимают разработчиков». None — борд не открылся."""
+    fetch = FETCHERS.get((seed.get("ats") or "").lower())
+    if not fetch:
+        return None
+    try:
+        jobs, board_url = fetch(client, seed["token"])
+    except Exception as exc:
+        log(f"Вакансии {seed.get('name') or seed.get('token')}: ошибка {exc}")
+        return None
+    dev = [j for j in jobs if j["title"] and DEV_RE.search(j["title"]) and not EXCLUDE_RE.search(j["title"])]
+    if not dev:
+        return False
+    ages = []
+    for j in dev:
+        posted = parse_iso(j["posted"])
+        j["posted"] = posted.isoformat() if posted else None
+        j["age_days"] = (utcnow() - posted).days if posted else None
+        if j["age_days"] is not None:
+            ages.append(j["age_days"])
+    if company is None:
+        company = upsert_company(db, seed["domain"], seed.get("name"), seed.get("country"), "jobs")
+    if company is None:
+        return False
+    old = sum(1 for a in ages if a >= 30)
+    stack = sum(1 for j in dev if STACK_RE.search(j["title"]))
+    strength = min(1.0, 0.35 + 0.05 * len(dev) + (0.2 if old else 0) + (0.15 if stack else 0))
+    title = f"{len(dev)} вакансий разработчиков" + (f", {stack} по нашему стеку" if stack else "") + (
+        f", {old} открыты 30+ дней" if old else "")
+    sig = add_signal(db, company, "hiring_devs", title,
+                     {"jobs": dev[:20], "total_dev_jobs": len(dev), "open_30_plus": old, "stack_match": stack},
+                     board_url, strength)
+    db.commit()
+    return sig is not None
