@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Лиды{% endblock %}
 {% block content %}
+{% from "_macros.html" import channel_icons, tag_chips with context %}
 {% macro sort_link(key, label) -%}
   {%- set args = request.query_params.multi_items()|rejectattr(0, 'equalto', 'sort')|list -%}
   <a href="?{% for k, v in args %}{{ k }}={{ v|urlencode }}&{% endfor %}sort={{ key }}" style="color:inherit">{{ label }}{{ ' ↓' if f.sort == key }}</a>
@@ -27,6 +28,7 @@
     <select name="niche"><option value="">Все ниши</option>
       {% for n in NICHES() %}<option value="{{ n.id }}" {{ 'selected' if f.niche == n.id }}>{{ n.label }}</option>{% endfor %}</select>
     <select name="sort">{% for key, label in sorts.items() %}<option value="{{ key }}" {{ 'selected' if f.sort == key }}>Сортировка: {{ label }}</option>{% endfor %}</select>
+    <input name="tag" value="{{ request.query_params.get('tag', '') }}" list="tag-suggestions" placeholder="Тег" size="10">
     <button type="submit" class="primary">Показать</button><a href="/leads" class="muted">сбросить</a>
   </div>
   <div class="row small" style="gap:6px;margin-top:10px">
@@ -56,7 +58,8 @@
     <td>{% if c.tier %}<span class="pill {{ 'ok' if c.tier == 'A' else 'accent' if c.tier == 'B' else '' }}"
           title="{{ 'Предварительно — по сигналам, AI ещё не анализировал. ' if c.fit is none }}{{ explain_score(c)|join(' · ') }}">{{ QUALITY[c.tier] }}{{ ' (предв.)' if c.fit is none }}</span>
         {% else %}<span class="pill" title="Нет сигналов и AI ещё не анализировал">не оценён</span>{% endif %}</td>
-    <td><a href="/leads/{{ c.id }}">{{ c.name or c.domain }}</a><div class="small muted">{{ c.domain }}</div></td>
+    <td><a href="/leads/{{ c.id }}" class="lead-name">{{ c.name or c.domain }}</a> {{ tag_chips(c) }}
+      <div class="small muted">{{ c.domain }}</div>{{ channel_icons(channels_of(c)|map(attribute='kind')|list) }}</td>
     <td>{{ c.country or '—' }}</td>
     <td class="small">{{ SIGNAL_LABELS.get(sig, '—') }}<div class="muted">сигналов: {{ c.signals|length }}</div></td>
     <td class="num">{{ c.score|round|int if c.score else '—' }}</td>

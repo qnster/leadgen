@@ -84,6 +84,7 @@ class Company(Base):
     is_demo = Column(Boolean, default=False)
     niche = Column(String(40), index=True)         # см. profile/niches.json
     engaged_at = Column(DateTime)                  # последний просмотр аудита / прототипа / клик
+    tags = Column(String(500))                     # метки менеджера через запятую
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -92,6 +93,12 @@ class Company(Base):
     messages = relationship("Message", back_populates="company", cascade="all, delete-orphan",
                             order_by="Message.step")
     replies = relationship("Reply", back_populates="company", cascade="all, delete-orphan")
+    notes = relationship("LeadNote", back_populates="company", cascade="all, delete-orphan",
+                         order_by="LeadNote.created_at.desc()")
+
+    @property
+    def tag_list(self) -> list[str]:
+        return [t.strip() for t in (self.tags or "").split(",") if t.strip()]
 
 
 class Signal(Base):
@@ -288,3 +295,17 @@ class KV(Base):
     key = Column(String(100), primary_key=True)
     value = Column(JSON)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class LeadNote(Base):
+    """Заметки менеджера по лиду: о чём договорились, что ответил, что сделать дальше."""
+    __tablename__ = "lead_notes"
+    id = Column(Integer, primary_key=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), index=True)
+    text = Column(Text)
+    created_at = Column(DateTime, default=utcnow, index=True)
+    company = relationship("Company", back_populates="notes")
+
+
+TAG_SUGGESTIONS = ["интересно", "ждём ответа", "созвон", "нужно КП", "follow-up", "не сейчас", "партнёр",
+                   "горячий", "холодный", "нет ЛПР", "отказ"]

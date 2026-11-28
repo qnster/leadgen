@@ -14,6 +14,27 @@
   </form>
 </div>
 
+{% from "_macros.html" import task_card with context %}
+<div class="grid two" style="margin-bottom:0">
+  <div>{% if task %}{{ task_card(task, '/leads/' ~ c.id) }}{% endif %}</div>
+  <div class="card">
+    <h2>Теги</h2>
+    <form method="post" action="/leads/{{ c.id }}/tags" class="row" style="gap:6px">
+      <input name="tags" value="{{ c.tags or '' }}" list="tag-suggestions" placeholder="интересно, созвон, follow-up" class="grow">
+      <button>Сохранить</button>
+    </form>
+    <div class="row small" style="gap:4px;margin-top:6px">{% for t in TAG_SUGGESTIONS if t not in c.tag_list %}
+      <form method="post" action="/leads/{{ c.id }}/tags" class="inline"><input type="hidden" name="add" value="{{ t }}"><button class="tag-btn">+ {{ t }}</button></form>{% endfor %}</div>
+    <h2 style="margin-top:16px">Заметки</h2>
+    <form method="post" action="/leads/{{ c.id }}/notes">
+      <textarea name="text" placeholder="Что ответил, о чём договорились, что сделать дальше" style="min-height:70px" required></textarea>
+      <button class="primary" style="margin-top:6px">Добавить заметку</button>
+    </form>
+    {% for n in c.notes %}<div class="note"><div class="small muted">{{ n.created_at.strftime('%d.%m.%Y %H:%M') }}
+      <form method="post" action="/notes/{{ n.id }}/delete" class="inline"><button class="link-btn" title="Удалить">×</button></form></div>{{ n.text }}</div>{% endfor %}
+  </div>
+</div>
+
 {% if c.status == 'needs_domain' %}
 <div class="card" style="border-color:var(--warn)">
   <h2>Нужен сайт компании</h2>

@@ -247,44 +247,92 @@ def manual_sent_today(db: Session) -> int:
     return db.query(Event).filter(Event.kind == "manual_sent", Event.created_at >= start).count()
 
 
-def task_list(db: Session, limit: int = 15) -> list[dict]:
-    """Ручные задачи по приоритету: кому, как связаться, что написать. Контакт без ответа 7+ дней
-    возвращается в список как повторное касание."""
-    from . import scoring
-    from .models import Social
-    rows = db.scalars(select(Company).where(Company.status.in_(TASK_STATUSES), Company.tier.in_(["A", "B"]),
-                                            Company.is_demo.is_(False))
-                      .order_by(Company.score.desc()).limit(300)).all()
-    week_ago = utcnow() - timedelta(days=7)
-    last_touch = dict(db.execute(select(Event.company_id, func.max(Event.created_at))
-                                 .where(Event.kind == "manual_sent").group_by(Event.company_id)).all())
-    out = []
-    for c in sorted(rows, key=scoring.priority_key):
-        touched = last_touch.get(c.id)
-        if c.status == "contacted" and (not touched or touched > week_ago):
-            continue  # уже написали, ждём ответа
+def channel_touches(db: Session, ids: list[int]) -> dict[int, dict[str, object]]:
+    """{компания: {канал: дата последней ручной отправки}}."""
+    out: dict[int, dict[str, object]] = defaultdict(dict)
+    if not ids:
+        return out
+    for cid, meta, at in db.execute(select(Event.company_id, Event.meta, Event.created_at).where(
+            Event.kind == "manual_sent", Event.company_id.in_(ids))).all():
+        ch = (meta or {}).get("channel") or "manual"
+        if ch not in out[cid] or at > out[cid][ch]:
+            out[cid][ch] = at
+    return out
+
+
+def _messenger_ok(c) -> bool:
+    from .messenger import messenger_allowed
+    try:
+        return bool(messenger_allowed(c)[0])
+    except Exception:
+        return False
+
+
+def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -> list[dict]:
+    """Ручные задачи: сначала лиды с WhatsApp/Telegram, потом Facebook/Instagram, LinkedIn, email.
+    Лид после отправки остаётся в списке с отметкой, что сделано; через 7 дней — «повторное касание»."""
+    from . import channels, scoring
+    stmt = select(Company).where(Company.is_demo.is_(False))
+    if only_ids is not None:
+        stmt = stmt.where(Company.id.in_(only_ids))
+    else:
+        stmt = stmt.where(Company.status.in_(TASK_STATUSES), Company.tier.in_(["A", "B"]))
+    from sqlalchemy.orm import configure_mappers, selectinload
+    configure_mappers()
+    stmt = stmt.options(selectinload(Company.socials), selectinload(Company.contacts), selectinload(Company.notes))
+    rows = db.scalars(stmt.order_by(Company.score.desc()).limit(300 if only_ids is None else 2000)).all()
+    touches = channel_touches(db, [c.id for c in rows])
+    now = utcnow()
+    items = []
+    for c in rows:
         b = c.brief or {}
-        brand = b.get("brand_name") or c.name or c.domain
-        owner = b.get("owner_name")
-        socials = list(c.socials)
-        people = [s for s in socials if s.kind == "linkedin" and "in/" in (s.handle or "")]
-        company_li = next((s for s in socials if s.kind == "linkedin" and "company/" in (s.handle or "")), None)
-        mm = b.get("manual_message") or {}
-        draft = next((m for m in c.messages if m.status in ("draft", "approved") and m.kind != "reply"), None)
-        out.append({
-            "c": c, "brand": brand, "owner": owner, "touched": touched,
-            "why": (scoring.explain(c) or [""])[:2],
-            "people": [{"url": s.url or f"https://www.linkedin.com/{s.handle}", "handle": s.handle} for s in people[:2]],
-            "company_li": (company_li.url or f"https://www.linkedin.com/{company_li.handle}") if company_li else None,
-            "search": "https://www.linkedin.com/search/results/people/?keywords="
-                      + quote(f"{owner or ''} {brand} {'' if owner else 'founder'}".strip()),
-            "emails": [ct.email for ct in c.contacts if ct.mx_ok is not False][:3],
-            "form": (c.audit or {}).get("contact_form"),
-            "messengers": [s for s in socials if s.kind in ("instagram", "facebook", "whatsapp", "telegram")][:3],
-            "note": b.get("linkedin_note"),
-            "email_text": (f"{draft.subject}\n\n{draft.body}" if draft else
-                           (f"{mm.get('subject', '')}\n\n{mm.get('body', '')}" if mm else None)),
+        chs = channels.available(c)
+        msgs = dict(b.get("msgs") or {})
+        if not msgs.get("linkedin") and b.get("linkedin_note"):
+            msgs["linkedin"] = b["linkedin_note"]
+        done = touches.get(c.id, {})
+        last = max(done.values()) if done else None
+        for ch in chs:
+            ch["text"] = msgs.get(ch["kind"]) or (msgs.get("email") if ch["kind"] == "form" else None)
+            ch["sent_at"] = done.get(ch["kind"])
+            if ch["kind"] == "email" and ch["text"]:
+                ch["url"] = channels.mailto(ch["handle"], msgs.get("email_subject"), ch["text"])
+        items.append({
+            "c": c, "brand": b.get("brand_name") or c.name or c.domain, "owner": b.get("owner_name"),
+            "why": (scoring.explain(c) or [""])[:2], "channels": chs, "kinds": {ch["kind"] for ch in chs},
+            "group": channels.priority_group(chs if _messenger_ok(c) else
+                                             [ch for ch in chs if ch["kind"] not in ("whatsapp", "telegram")]),
+            "last": last,
+            "done_today": bool(last and last.date() == now.date()),
+            "followup": bool(last and now - last > timedelta(days=7)),
+            "has_msgs": bool(b.get("msgs")),
         })
-        if len(out) >= limit:
-            break
+    items.sort(key=lambda t: (t["group"], scoring.priority_key(t["c"])))
+    return items[:limit]
+
+
+def sent_leads(db: Session, tag: str = "", status: str = "") -> list[dict]:
+    """Лиды, которым уже что-то отправили (вручную, письмом или в мессенджере)."""
+    from .models import ChatMessage, Conversation
+    ids = {cid for (cid,) in db.execute(select(Event.company_id).where(Event.kind == "manual_sent")).all() if cid}
+    ids |= {cid for (cid,) in db.execute(select(Message.company_id).where(
+        Message.status == "sent", Message.is_demo.is_(False))).all()}
+    ids |= {cid for (cid,) in db.execute(select(Conversation.company_id).join(ChatMessage).where(
+        ChatMessage.direction == "out", ChatMessage.status == "sent")).all()}
+    if not ids:
+        return []
+    items = task_list(db, limit=1000, only_ids=list(ids))
+    mail = dict(db.execute(select(Message.company_id, func.max(Message.sent_at)).where(
+        Message.company_id.in_(ids), Message.status == "sent").group_by(Message.company_id)).all())
+    out = []
+    for t in items:
+        c = t["c"]
+        if tag and tag not in c.tag_list:
+            continue
+        if status and c.status != status:
+            continue
+        t["last"] = max([d for d in (t["last"], mail.get(c.id)) if d], default=None)
+        t["sent_kinds"] = [ch for ch in t["channels"] if ch.get("sent_at")]
+        out.append(t)
+    out.sort(key=lambda t: t["last"] or utcnow(), reverse=True)
     return out

@@ -114,7 +114,7 @@ def process_company(db: Session, company: Company, log=print) -> None:
         draft_first_email(db, company, contact)
         company.status = "queued"
         # второй канал — LinkedIn; заметка нужна сразу, чтобы задача на дашборде была готова к работе
-        company.brief = {**(company.brief or {}), "linkedin_note": ai.linkedin_note(company, company.brief or {})}
+        company.brief = with_channel_messages(company, company.brief or {})
     elif channel == "email":
         company.status = "manual_review"
         company.compliance_note = note + " Уровень C — письмо не готовим автоматически."
@@ -124,8 +124,8 @@ def process_company(db: Session, company: Company, log=print) -> None:
             # Готовый текст для ручной отправки: форма на сайте или сообщение в LinkedIn
             _, cases = ai.load_profile()
             case = next((c for c in cases if c["id"] == brief.get("best_case_id")), None)
-            company.brief = {**brief, "manual_message": ai.write_email(company, None, brief, case, company.tier),
-                             "linkedin_note": ai.linkedin_note(company, brief)}
+            company.brief = with_channel_messages(
+                company, {**brief, "manual_message": ai.write_email(company, None, brief, case, company.tier)})
     else:
         company.status = "manual_review"
     db.commit()
@@ -140,6 +140,19 @@ def pre_priority(c: Company) -> float:
     sig = max((scoring.signal_weight(s) for s in c.signals), default=0)
     niche = niches.base_weight(c.niche or niches.guess(c))
     return (0.4 + sig) * niche * SOURCE_PRIOR.get(c.source or "", 1.0)
+
+
+def with_channel_messages(company: Company, brief: dict) -> dict:
+    """Короткие крючки под каждый канал лида (WhatsApp, Telegram, Facebook, Instagram, LinkedIn, email)."""
+    from . import channels
+    kinds = [ch["kind"] for ch in channels.available(company) if ch["kind"] != "form"]
+    msgs = ai.channel_messages(company, brief, kinds)
+    if "ai_error" in msgs and len(msgs) == 1:
+        return brief
+    out = {**brief, "msgs": msgs}
+    if msgs.get("linkedin"):
+        out["linkedin_note"] = msgs["linkedin"]
+    return out
 
 
 def process_new(db: Session, log=print, limit: int | None = None) -> dict:
@@ -264,8 +277,7 @@ def rewrite_texts(db: Session, log=print, limit: int = 80) -> int:
     n = 0
     for c in rows:
         try:
-            brief = dict(c.brief or {})
-            brief["linkedin_note"] = ai.linkedin_note(c, brief)
+            brief = with_channel_messages(c, dict(c.brief or {}))
             if brief.get("manual_message"):
                 case = next((x for x in cases if x["id"] == brief.get("best_case_id")), None)
                 brief["manual_message"] = ai.write_email(c, None, brief, case, c.tier,

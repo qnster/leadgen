@@ -50,8 +50,12 @@ templates = Jinja2Templates(directory=BASE_DIR / "app" / "templates")
 from . import niches as niches_mod  # noqa: E402
 from .scoring import QUALITY, explain as explain_score  # noqa: E402
 
+from . import channels as channels_mod  # noqa: E402
+from .models import TAG_SUGGESTIONS  # noqa: E402
+
 templates.env.globals.update(QUALITY=QUALITY, explain_score=explain_score, niche_label=niches_mod.label,
-                             NICHES=niches_mod.all_niches)
+                             NICHES=niches_mod.all_niches, CHANNELS=channels_mod.CHANNELS,
+                             channels_of=channels_mod.available, TAG_SUGGESTIONS=TAG_SUGGESTIONS)
 templates.env.globals.update(STATUS_LABELS=STATUS_LABELS, SIGNAL_LABELS=SIGNAL_LABELS,
                              REPLY_LABELS=REPLY_LABELS, TENDER_STATUS=TENDER_STATUS, CONV_STATUS=CONV_STATUS,
                              settings=settings)
@@ -244,6 +248,9 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
         stmt = stmt.where(Company.primary_signal == signal)
     if niche:
         stmt = stmt.where(Company.niche == niche)
+    tag = request.query_params.get("tag", "")
+    if tag:
+        stmt = stmt.where(Company.tags.ilike(f"%{tag}%"))
     if q:
         stmt = stmt.where(or_(Company.domain.ilike(f"%{q}%"), Company.name.ilike(f"%{q}%")))
     quality = case({"A": 0, "B": 1, "C": 2}, value=Company.tier, else_=3)
@@ -257,7 +264,11 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
         "status": [Company.status, quality],
     }.get(sort, [quality])
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
-    rows = db.scalars(stmt.order_by(*order, Company.id.desc()).limit(500)).all()
+    from sqlalchemy.orm import configure_mappers, selectinload
+    configure_mappers()
+    rows = db.scalars(stmt.options(selectinload(Company.socials), selectinload(Company.contacts),
+                                   selectinload(Company.signals))
+                      .order_by(*order, Company.id.desc()).limit(500)).all()
     countries = sorted({c for (c,) in db.execute(select(Company.country).distinct()).all() if c})
     counts = dict(db.execute(select(Company.status, func.count()).where(Company.is_demo.is_(False))
                              .group_by(Company.status)).all())
@@ -291,7 +302,9 @@ def lead(request: Request, cid: int, db: Session = Depends(get_db)):
     if not c:
         return back(request, "/leads", "Компания не найдена")
     events = db.scalars(select(Event).where(Event.company_id == cid).order_by(Event.created_at.desc())).all()
-    return render(request, db, "lead.html", c=c, events=events, audit_url=f"{settings.public_base_url}/a/{c.audit_token}")
+    task = (metrics_mod.task_list(db, only_ids=[cid]) or [None])[0]
+    return render(request, db, "lead.html", c=c, events=events, task=task,
+                  audit_url=f"{settings.public_base_url}/a/{c.audit_token}")
 
 
 @app.post("/leads/add", dependencies=[Depends(auth)])
@@ -343,14 +356,50 @@ def lead_sent(request: Request, cid: int, channel: str = Form("linkedin"), next:
 @app.post("/leads/{cid}/note", dependencies=[Depends(auth)])
 def lead_note(request: Request, cid: int, next: str = Form("/"), db: Session = Depends(get_db)):
     """Подготовить заметку для LinkedIn (если AI ещё не сделал её при обработке)."""
-    from . import ai
     c = db.get(Company, cid)
     if c:
-        brief = dict(c.brief or {})
-        brief["linkedin_note"] = ai.linkedin_note(c, brief)
-        c.brief = brief
+        c.brief = pipeline.with_channel_messages(c, dict(c.brief or {}))
         db.commit()
-    return back(request, next if next.startswith("/") else "/", "Заметка для LinkedIn готова")
+    return back(request, next if next.startswith("/") else "/", "Сообщения для всех каналов готовы")
+
+
+@app.post("/leads/{cid}/tags", dependencies=[Depends(auth)])
+def lead_tags(request: Request, cid: int, tags: str = Form(""), add: str = Form(""), next: str = Form(""),
+              db: Session = Depends(get_db)):
+    c = db.get(Company, cid)
+    if c:
+        items = [t.strip() for t in (tags.split(",") if not add else c.tag_list + [add]) if t.strip()]
+        c.tags = ", ".join(dict.fromkeys(items))[:500] or None
+        db.commit()
+    return back(request, next if next.startswith("/") else f"/leads/{cid}", "Теги сохранены")
+
+
+@app.post("/leads/{cid}/notes", dependencies=[Depends(auth)])
+def lead_notes(request: Request, cid: int, text: str = Form(...), next: str = Form(""),
+               db: Session = Depends(get_db)):
+    from .models import LeadNote
+    if text.strip() and db.get(Company, cid):
+        db.add(LeadNote(company_id=cid, text=text.strip()[:5000]))
+        db.commit()
+    return back(request, next if next.startswith("/") else f"/leads/{cid}", "Заметка добавлена")
+
+
+@app.post("/notes/{nid}/delete", dependencies=[Depends(auth)])
+def note_delete(request: Request, nid: int, db: Session = Depends(get_db)):
+    from .models import LeadNote
+    n = db.get(LeadNote, nid)
+    cid = n.company_id if n else None
+    if n:
+        db.delete(n)
+        db.commit()
+    return back(request, f"/leads/{cid}" if cid else "/", "Заметка удалена")
+
+
+@app.get("/sent", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def sent_page(request: Request, tag: str = "", status: str = "", db: Session = Depends(get_db)):
+    rows = metrics_mod.sent_leads(db, tag, status)
+    tags = sorted({t for r in rows for t in r["c"].tag_list})
+    return render(request, db, "sent.html", rows=rows, tags=tags, f={"tag": tag, "status": status})
 
 
 @app.post("/api/sender")

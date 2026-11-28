@@ -203,7 +203,8 @@ def _fallback_analyze(company, cases) -> dict:
 
 WRITE_SYSTEM = (
     "You write the FIRST cold email from a founder of a small software studio to another founder or owner. It must "
-    "read like a short, human note from a curious peer, not a sales email. Rules: plain text; 35-70 words; no links; "
+    "read like a short, human note from a curious peer, not a sales email. Rules: plain text; body at most 200 "
+    "characters after the greeting line; no links; "
     "NO pitch: do not describe our services, do not offer anything (no audit, review, call, proposal, case study, "
     "help); no flattery; never 'I hope this finds you well'; never 'congrats on raising'. Open with one concrete, "
     "verifiable observation taken ONLY from the provided hooks, then ask ONE genuine, easy-to-answer question about "
@@ -238,7 +239,7 @@ Start the email with: "{greeting}"
 {fix}
 Return JSON: {{"subject": "max 6 words, no clickbait", "body": "email body"}}"""
     try:
-        data = _json(_call(model, WRITE_SYSTEM, prompt, max_tokens=8000))
+        data = _json(_call(model, WRITE_SYSTEM + ' ' + HUMAN_STYLE, prompt, max_tokens=8000))
         data["model"] = model
         return data
     except Exception as exc:
@@ -328,6 +329,73 @@ def _followup_context(first_body: str | None, step: int | None) -> str:
             "no invented time, effort or cost estimates.\nOur first email:\n" + first_body[:1200])
 
 
+HUMAN_STYLE = (
+    "Write like a real person typing a quick message on their phone, not like AI or marketing: plain simple words, "
+    "contractions, short sentences, one thought. Never use em dashes or en dashes, semicolons, bullet points, "
+    "emojis, hashtags, exclamation marks, quotes around phrases, or words like 'noticed', 'came across', "
+    "'curious', 'quick question', 'I hope', 'reaching out', 'leverage', 'streamline', 'game-changer', 'seamless'. "
+    "No sales: never describe our services, never name our company, never offer anything or ask for a call. "
+    "Tone: a founder who is genuinely interested in their product and open to working together some day, asking "
+    "because they care how it works. Never pretend to be a customer, patient, client or buyer, and never invent a "
+    "personal need (no 'I want to book', 'my dog', 'I'm looking for a dentist'). "
+    "One concrete fact from the given facts plus one easy question about their product or the problem behind it."
+)
+
+
+def humanize(text: str, limit: int = 200) -> str:
+    """Убирает типичные «следы AI» и держит длину до limit символов."""
+    import re as _re
+    t = (text or "").strip().strip('"').strip()
+    t = t.replace("\u2014", ", ").replace("\u2013", "-").replace(" , ", ", ").replace(",,", ",")
+    t = t.replace("\u201c", "").replace("\u201d", "").replace("\u2019", "'").replace("\u2018", "'")
+    t = _re.sub(r"[ \t]+", " ", t).replace(" ,", ",").strip()
+    if len(t) <= limit:
+        return t
+    cut = t[:limit]
+    for mark in ("? ", "?", ". "):
+        i = cut.rfind(mark)
+        if i > limit * 0.5:
+            return cut[:i + 1].strip()
+    return cut.rsplit(" ", 1)[0].rstrip(",") + "?"
+
+
+CHANNEL_SYSTEM = (
+    "You write first-touch messages from a founder to another founder or small-business owner, one per channel, "
+    "showing honest interest in their product or a possible collaboration. "
+    "Each message is a short conversational hook, max 200 characters including spaces. Make them different per "
+    "channel: WhatsApp and Telegram are the most casual, like texting a person; Instagram and Facebook can refer to "
+    "their page or posts in a relaxed way; LinkedIn is peer to peer; email is a touch more complete but still "
+    "short, with a lowercase subject of 2-5 words. In messengers you may start with 'Hi <first name>, Roman here.' "
+    "style intro using the sender first name given, and end with a light opt-out like 'no worries if not'. "
+)
+
+
+def channel_messages(company, brief: dict, kinds: list[str]) -> dict:
+    """Короткие крючки под каждый доступный канал: {канал: текст, 'email_subject': тема}."""
+    name = brief.get("brand_name") or company.name
+    owner = (brief.get("owner_name") or "").split()
+    me = settings.sender_name.split()[0]
+    if not settings.ai_enabled:
+        hi = f"Hi {owner[0]}," if owner else "Hi,"
+        base = f"{hi} {me} here. Saw {name} online, how are you handling bookings and new clients right now?"
+        return {k: humanize(base) for k in kinds} | {"email_subject": f"{name.lower()} question"}
+    facts = {"company": name, "owner": brief.get("owner_name"), "summary": brief.get("summary"),
+             "hooks": brief.get("hooks"), "website_problems": brief.get("website_problems"),
+             "signals": [s.title for s in company.signals][:4]}
+    prompt = f"""Facts (use only these): {json.dumps(facts, ensure_ascii=False)[:2500]}
+Sender first name: {me}
+Channels: {', '.join(kinds)}
+Return JSON with one key per channel (exact channel names) holding the message text, plus "email_subject" if email is listed."""
+    try:
+        data = _json(_call(settings.model_write, CHANNEL_SYSTEM + HUMAN_STYLE, prompt, max_tokens=4000))
+    except Exception as exc:
+        return {"ai_error": str(exc)[:200]}
+    out = {k: humanize(str(data.get(k) or "")) for k in kinds if data.get(k)}
+    if data.get("email_subject"):
+        out["email_subject"] = humanize(str(data["email_subject"]), 60).rstrip("?")
+    return out
+
+
 # ---------------------------------------------------------------- tenders
 
 TENDER_SYSTEM = (
@@ -387,7 +455,7 @@ GREETING_SYSTEM = (
     "Facebook). It starts a conversation, it does not sell: say who is writing (first name only, never a company), ask ONE "
     "specific, easy question about something visible on their website or listing (use only the facts given), "
     "and end with a short opt-out line like 'If this isn't relevant, just say so and I won't message again.' "
-    "No links, no emojis, no pitch, max 45 words. Answer with a single JSON object."
+    "No links, no emojis, no pitch, max 200 characters. Answer with a single JSON object."
 )
 
 
@@ -406,7 +474,8 @@ Facts you may use: {json.dumps(facts, ensure_ascii=False)[:2000]}
 Sender: {me}
 Return JSON: {{"text": "message in English"}}"""
     try:
-        return _json(_call(settings.model_fast, GREETING_SYSTEM, prompt, max_tokens=3000, effort="low"))["text"]
+        return humanize(_json(_call(settings.model_fast, GREETING_SYSTEM + ' ' + HUMAN_STYLE, prompt, max_tokens=3000,
+                                    effort="low"))["text"])
     except Exception:
         hi = f"Hi {owner_name.split()[0]}!" if owner_name else "Hi!"
         return (f"{hi} This is {me}. Quick question about {company.name} — are you the right person to talk to "
@@ -640,7 +709,7 @@ Return JSON: {{"body": "reply text"}}"""
 
 
 LINKEDIN_SYSTEM = (
-    "You write a LinkedIn connection request note from a founder to another founder or owner. Max 220 characters. "
+    "You write a LinkedIn connection request note from a founder to another founder or owner. Max 200 characters. "
     "Sound like a curious peer in a casual chat, not a salesperson: one concrete observation about their product or "
     "business from the facts, then one genuine, easy question about it or the problem behind it (a hook). Do NOT "
     "mention our services or company, offer anything, mention case studies or ask for a call. No links, no flattery, "
@@ -659,6 +728,6 @@ def linkedin_note(company, brief: dict) -> str:
               f"Sender first name: {settings.sender_name.split()[0]} (never mention any company)\n"
               'Return JSON: {"note": "..."}')
     try:
-        return _json(_call(settings.model_write, LINKEDIN_SYSTEM, prompt, max_tokens=3000))["note"][:300]
+        return humanize(_json(_call(settings.model_write, LINKEDIN_SYSTEM + ' ' + HUMAN_STYLE, prompt, max_tokens=3000))["note"])
     except Exception:
         return fallback

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Отправленные{% endblock %}
+{% block content %}
+{% from "_macros.html" import channel_icons, tag_chips, quick_tag, quick_note, status_select with context %}
+<div class="row" style="margin-bottom:12px">
+  <h1 style="margin:0">Отправленные <span class="muted">{{ rows|length }}</span></h1><div class="spacer"></div>
+  <form method="get" class="row" style="gap:6px">
+    <select name="tag" onchange="this.form.submit()"><option value="">Все теги</option>{% for t in tags %}<option {{ 'selected' if f.tag == t }}>{{ t }}</option>{% endfor %}</select>
+    <select name="status" onchange="this.form.submit()"><option value="">Все статусы</option>{% for key, label in STATUS_LABELS.items() %}<option value="{{ key }}" {{ 'selected' if f.status == key }}>{{ label }}</option>{% endfor %}</select>
+  </form>
+</div>
+<p class="small muted">Все, кому вы уже написали. Ведите лида здесь: меняйте статус, ставьте теги, пишите заметки. Жёлтая метка — прошло больше 7 дней без ответа, пора повторить.</p>
+<div class="card" style="padding:0;overflow-x:auto">
+<table class="crm">
+  <tr><th>Лид</th><th>Каналы</th><th>Последнее касание</th><th>Статус</th><th>Теги</th><th>Заметки</th></tr>
+  {% for t in rows %}{% set c = t.c %}{% set next = '/sent' ~ ('?tag=' ~ f.tag|urlencode if f.tag else '') %}
+  <tr>
+    <td><a href="/leads/{{ c.id }}" class="lead-name">{{ t.brand }}</a>
+      <div class="small muted">{{ c.country or '' }} · {{ niche_label(c.niche) }}</div>
+      <div class="small muted">ЛПР: {{ t.owner or '—' }}</div></td>
+    <td>{{ channel_icons(t.kinds, t.sent_kinds|map(attribute='kind')|list) }}
+      <div class="small muted">{% for ch in t.sent_kinds %}{{ ch.label }} {{ ch.sent_at.strftime('%d.%m') }}{{ ', ' if not loop.last }}{% endfor %}</div></td>
+    <td class="small">{% if t.last %}{{ t.last.strftime('%d.%m.%Y') }}{% if t.followup %}<div><span class="pill warn">пора повторить</span></div>{% endif %}{% else %}—{% endif %}</td>
+    <td>{{ status_select(c, next) }}</td>
+    <td>{{ tag_chips(c) }} {{ quick_tag(c, next) }}</td>
+    <td style="min-width:260px">{% if c.notes %}<div class="small">{{ c.notes[0].text[:140] }} <span class="muted">· {{ c.notes[0].created_at.strftime('%d.%m') }}{{ ' · ещё ' ~ (c.notes|length - 1) if c.notes|length > 1 }}</span></div>{% endif %}
+      {{ quick_note(c, next) }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">Пока никому не отправляли. Начните с «Задач на сегодня» на дашборде.</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

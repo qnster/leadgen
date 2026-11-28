@@ -1,0 +1,84 @@
+{# Значки каналов: цветной — канал есть, серый — нет #}
+{% macro channel_icons(kinds, sent=None) -%}
+<span class="chs">{% for key, ch in CHANNELS.items() %}
+  {%- set on = key in kinds -%}
+  <span class="ch {{ 'on' if on else 'off' }}{{ ' done' if sent and key in sent }}" style="{{ 'background:' ~ ch.color if on }}"
+        title="{{ ch.label }}{{ ' — есть' if on else ' — нет' }}{{ ' · отправлено' if sent and key in sent }}">{{ ch.short }}</span>
+{%- endfor %}</span>
+{%- endmacro %}
+
+{% macro tag_chips(c) -%}
+{% for t in c.tag_list %}<a class="tag" href="/leads?tag={{ t|urlencode }}">{{ t }}</a>{% endfor %}
+{%- endmacro %}
+
+{# Быстрое добавление тега и заметки (для дашборда и списков) #}
+{% macro quick_tag(c, next) -%}
+<form method="post" action="/leads/{{ c.id }}/tags" class="inline">
+  <input type="hidden" name="next" value="{{ next }}">
+  <input name="add" list="tag-suggestions" placeholder="+ тег" class="mini">
+</form>
+{%- endmacro %}
+
+{% macro quick_note(c, next) -%}
+<form method="post" action="/leads/{{ c.id }}/notes" class="inline grow">
+  <input type="hidden" name="next" value="{{ next }}">
+  <input name="text" placeholder="Заметка: что ответил, что дальше…" class="mini grow" required>
+</form>
+{%- endmacro %}
+
+{% macro status_select(c, next) -%}
+<form method="post" action="/leads/{{ c.id }}/status" class="inline">
+  <input type="hidden" name="next" value="{{ next }}">
+  <select name="status" onchange="this.form.submit()" class="mini">{% for key, label in STATUS_LABELS.items() %}<option value="{{ key }}" {{ 'selected' if c.status == key }}>{{ label }}</option>{% endfor %}</select>
+</form>
+{%- endmacro %}
+
+{# Карточка лида с сообщениями по каналам #}
+{% macro task_card(t, next, index=None) -%}
+{% set c = t.c %}
+<div class="lead-card {{ 'is-done' if t.done_today }}" id="lead-{{ c.id }}">
+  <div class="lead-head">
+    <div class="avatar" style="background:{{ ['#2f6fde','#1d8a5a','#a855f7','#e67e22','#0ea5e9','#db2777'][c.id % 6] }}">{{ (t.brand or '?')[:1]|upper }}</div>
+    <div class="grow">
+      <div class="row" style="gap:8px">
+        {% if index %}<span class="muted small">#{{ index }}</span>{% endif %}
+        <a href="/leads/{{ c.id }}" class="lead-name">{{ t.brand }}</a>
+        <span class="pill {{ 'ok' if c.tier == 'A' else 'accent' if c.tier == 'B' else '' }}">{{ QUALITY.get(c.tier, '—') }} · {{ (c.score or 0)|round|int }}</span>
+        {% if t.done_today %}<span class="pill ok">✓ сделано сегодня</span>
+        {% elif t.followup %}<span class="pill warn">пора повторить · писали {{ t.last.strftime('%d.%m') }}</span>
+        {% elif t.last %}<span class="pill ok">✓ писали {{ t.last.strftime('%d.%m') }}</span>{% endif %}
+        {{ tag_chips(c) }}
+      </div>
+      <div class="small muted">{{ c.country or '' }} · {{ niche_label(c.niche) }} · <a href="https://{{ c.domain }}" target="_blank" rel="noopener">{{ c.domain }}</a> · <b>ЛПР:</b> {{ t.owner or 'не найден — ищите основателя' }}</div>
+      <div class="small muted">{{ t.why|join(' · ') }}</div>
+    </div>
+    <div class="lead-side">
+      {{ channel_icons(t.kinds, t.channels|selectattr('sent_at')|map(attribute='kind')|list) }}
+      {{ status_select(c, next) }}
+    </div>
+  </div>
+  <div class="msgs">
+    {% for ch in t.channels %}
+    <div class="msg {{ 'sent' if ch.sent_at }}">
+      <span class="ch on" style="background:{{ ch.color }}" title="{{ ch.label }}">{{ ch.short }}</span>
+      <div class="grow">
+        <div class="small muted">{{ ch.label }} · <a href="{{ ch.url }}" target="_blank" rel="noopener">{{ ch.handle }}</a>{% if ch.sent_at %} · <b class="ok-text">✓ отправлено {{ ch.sent_at.strftime('%d.%m %H:%M') }}</b>{% endif %}</div>
+        {% if ch.text %}<div class="msg-text" id="t-{{ c.id }}-{{ ch.kind }}">{{ ch.text }}</div>
+        {% else %}<div class="small muted">Текста для этого канала пока нет.</div>{% endif %}
+      </div>
+      <div class="msg-actions">
+        {% if ch.text %}<button type="button" class="primary" onclick="copyOpen('t-{{ c.id }}-{{ ch.kind }}', '{{ ch.url }}', this)">Скопировать и открыть</button>
+        {% else %}<a class="btn" href="{{ ch.url }}" target="_blank" rel="noopener">Открыть</a>{% endif %}
+        <form method="post" action="/leads/{{ c.id }}/sent" class="inline"><input type="hidden" name="channel" value="{{ ch.kind }}"><input type="hidden" name="next" value="{{ next }}"><button>{{ '✓ ещё раз' if ch.sent_at else 'Отправил' }}</button></form>
+      </div>
+    </div>
+    {% endfor %}
+    {% if not t.has_msgs %}<form method="post" action="/leads/{{ c.id }}/note" class="inline" style="margin-top:6px"><input type="hidden" name="next" value="{{ next }}"><button>Написать сообщения для всех каналов</button></form>{% endif %}
+  </div>
+  <div class="lead-foot">
+    {{ quick_tag(c, next) }}
+    {{ quick_note(c, next) }}
+    {% if c.notes %}<span class="small muted" title="{{ c.notes[0].text }}">📝 {{ c.notes|length }} · {{ c.notes[0].text[:60] }}</span>{% endif %}
+  </div>
+</div>
+{%- endmacro %}

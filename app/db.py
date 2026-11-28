@@ -14,7 +14,7 @@ class Base(DeclarativeBase):
 
 # Новые колонки в старых таблицах: create_all их не добавляет, поэтому дописываем сами (SQLite и Postgres)
 NEW_COLUMNS = {
-    "companies": {"niche": "VARCHAR(40)", "engaged_at": "TIMESTAMP"},
+    "companies": {"niche": "VARCHAR(40)", "engaged_at": "TIMESTAMP", "tags": "VARCHAR(500)"},
     "messages": {"kind": "VARCHAR(20)", "variant": "VARCHAR(30)"},
     "replies": {"header_id": "VARCHAR(300)", "subject": "VARCHAR(300)"},
 }
