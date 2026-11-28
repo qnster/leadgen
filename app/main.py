@@ -94,6 +94,7 @@ def render(request: Request, db: Session, name: str, **ctx):
         nav_messengers=db.query(ChatMessage).filter(ChatMessage.direction == "out", ChatMessage.status == "draft").count()
         + len(_manual_queue(db)),
         running=pipeline._lock.locked(),
+        now_date=utcnow().date(),
         flash=request.session.pop("flash", None),
     )
     return templates.TemplateResponse(request, name, ctx)
@@ -129,6 +130,44 @@ def logout(request: Request):
 @app.get("/healthz")
 def healthz():
     return {"ok": True}
+
+
+_INBOUND_HITS: dict[str, list[float]] = {}
+
+
+@app.get("/start", response_class=HTMLResponse)
+def start_page(request: Request, sent: int = 0):
+    return templates.TemplateResponse(request, "start.html", {"sent": sent})
+
+
+@app.post("/start")
+def start_submit(request: Request, name: str = Form(""), email: str = Form(""), website: str = Form(""),
+                 message: str = Form(""), company_url: str = Form(""), db: Session = Depends(get_db)):
+    """Заявка с публичной страницы: новый горячий лид + уведомление. company_url — ловушка для ботов."""
+    import time
+
+    from . import notify
+    from .collectors.common import upsert_company
+    from .models import LeadNote
+    from .utils import domain_from_url
+    ip = request.client.host if request.client else "?"
+    hits = [t for t in _INBOUND_HITS.get(ip, []) if time.time() - t < 3600]
+    if company_url or len(hits) >= 5 or "@" not in email:
+        return RedirectResponse("/start?sent=1", status_code=303)
+    _INBOUND_HITS[ip] = hits + [time.time()]
+    domain = domain_from_url(website) or email.split("@")[1].lower()
+    c = upsert_company(db, domain, None, None, "inbound")
+    if c is None:
+        return RedirectResponse("/start?sent=1", status_code=303)
+    if not any(ct.email == email.lower() for ct in c.contacts):
+        c.contacts.append(Contact(email=email.lower()[:320], name=name[:255] or None, source_url="заявка с сайта"))
+    c.status, c.tier = "replied", "A"
+    c.tags = ", ".join(dict.fromkeys(c.tag_list + ["заявка"]))
+    db.add(LeadNote(company_id=c.id, text=f"Заявка с формы от {name or email}: {message[:3000]}"))
+    db.add(Event(company_id=c.id, kind="inbound", meta={"name": name[:100]}))
+    db.commit()
+    notify.lead_alert(db, c, "inbound", f"Новая заявка: {name or email} ({domain})\n{message[:300]}", cooldown_hours=0)
+    return RedirectResponse("/start?sent=1", status_code=303)
 
 
 @app.get("/privacy", response_class=HTMLResponse)
@@ -215,6 +254,7 @@ def dashboard(request: Request, days: int = 30, db: Session = Depends(get_db)):
     days = days if days in (7, 30, 90) else 30
     return render(request, db, "dashboard.html", m=metrics_mod.compute(db, days), days=days,
                   top=metrics_mod.top_leads(db), hot=metrics_mod.hot_now(db), tasks=metrics_mod.task_list(db),
+                  plan=metrics_mod.plan_today(db),
                   sent_today=metrics_mod.manual_sent_today(db))
 
 
@@ -351,6 +391,103 @@ def lead_sent(request: Request, cid: int, channel: str = Form("linkedin"), next:
               "facebook": "Facebook", "whatsapp": "WhatsApp", "telegram": "Telegram"}
     return back(request, next if next.startswith("/") else "/",
                 f"{c.name if c else ''}: отмечено — отправлено ({labels.get(channel, channel)})")
+
+
+@app.post("/leads/{cid}/next", dependencies=[Depends(auth)])
+def lead_next(request: Request, cid: int, next_step: str = Form(""), next_at: str = Form(""), next: str = Form(""),
+              db: Session = Depends(get_db)):
+    from datetime import datetime
+    c = db.get(Company, cid)
+    if c:
+        c.next_step = next_step.strip()[:300] or None
+        try:
+            c.next_at = datetime.fromisoformat(next_at) if next_at else None
+        except ValueError:
+            c.next_at = None
+        db.commit()
+    return back(request, next if next.startswith("/") else f"/leads/{cid}", "Следующий шаг сохранён")
+
+
+@app.post("/leads/{cid}/deal", dependencies=[Depends(auth)])
+def lead_deal(request: Request, cid: int, value: str = Form(""), next: str = Form(""), db: Session = Depends(get_db)):
+    c = db.get(Company, cid)
+    if c:
+        try:
+            v = float(value.replace(" ", "").replace(",", ".")) if value.strip() else None
+        except ValueError:
+            v = None
+        c.audit = {**(c.audit or {}), "deal_value": v}
+        db.commit()
+    return back(request, next if next.startswith("/") else f"/leads/{cid}", "Сумма сделки сохранена")
+
+
+@app.post("/leads/{cid}/followup", dependencies=[Depends(auth)])
+def lead_followup(request: Request, cid: int, next: str = Form("/"), db: Session = Depends(get_db)):
+    """Тексты для повторного касания во всех каналах."""
+    from . import ai
+    c = db.get(Company, cid)
+    if c:
+        kinds = [ch["kind"] for ch in channels_mod.available(c) if ch["kind"] != "form"]
+        brief = dict(c.brief or {})
+        brief["msgs_fu"] = ai.channel_followups(c, brief, kinds, brief.get("msgs") or {})
+        c.brief = brief
+        db.commit()
+    return back(request, next if next.startswith("/") else "/", "Тексты для повторного касания готовы")
+
+
+@app.get("/pipeline", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def pipeline_page(request: Request, db: Session = Depends(get_db)):
+    return render(request, db, "pipeline.html", cols=metrics_mod.pipeline_board(db))
+
+
+@app.post("/api/status/{cid}", dependencies=[Depends(auth)])
+def api_status(cid: int, status: str = Form(...), db: Session = Depends(get_db)):
+    """Смена статуса перетаскиванием на доске (без перезагрузки страницы)."""
+    c = db.get(Company, cid)
+    if not c or status not in STATUS_LABELS:
+        return JSONResponse({"ok": False}, status_code=400)
+    c.status = status
+    if status in ("meeting", "won", "lost"):
+        db.add(Event(company_id=cid, kind=status))
+        for m in c.messages:
+            if m.status in ("draft", "approved"):
+                m.status = "cancelled"
+    db.commit()
+    return JSONResponse({"ok": True})
+
+
+@app.get("/leads.csv", dependencies=[Depends(auth)])
+def leads_csv(request: Request, db: Session = Depends(get_db)):
+    import csv
+    import io
+
+    from fastapi.responses import Response
+    from .people import best as best_person
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["company", "domain", "country", "niche", "quality", "score", "status", "tags", "decision_maker",
+                "title", "linkedin", "emails", "next_step", "next_at", "deal_value", "last_note"])
+    statuses = [s for s in request.query_params.getlist("status") if s]
+    stmt = select(Company).where(Company.is_demo.is_(False), Company.fit.isnot(None))
+    if statuses:
+        stmt = stmt.where(Company.status.in_(statuses))
+    for c in db.scalars(stmt.order_by(Company.score.desc()).limit(5000)).all():
+        p = best_person(c) or {}
+        w.writerow([c.name, c.domain, c.country, niches_mod.label(c.niche), QUALITY.get(c.tier, ""),
+                    round(c.score or 0), STATUS_LABELS.get(c.status, c.status), c.tags or "", p.get("name") or "",
+                    p.get("title") or "", p.get("linkedin") or "", " ".join(ct.email for ct in c.contacts[:3]),
+                    c.next_step or "", c.next_at.strftime("%Y-%m-%d") if c.next_at else "",
+                    (c.audit or {}).get("deal_value") or "", c.notes[0].text if c.notes else ""])
+    return Response(buf.getvalue().encode("utf-8-sig"), media_type="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=leads.csv"})
+
+
+@app.get("/deliverability", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def deliverability_page(request: Request, domain: str = "", db: Session = Depends(get_db)):
+    from .deliverability import check_domain
+    domains = [domain.strip().lower()] if domain.strip() else sorted({b["email"].split("@")[1]
+                                                                      for b in settings.mailboxes if "@" in b.get("email", "")})
+    return render(request, db, "deliverability.html", results=[check_domain(d) for d in domains if d], domain=domain)
 
 
 @app.post("/leads/{cid}/notfound", dependencies=[Depends(auth)])

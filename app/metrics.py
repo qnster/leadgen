@@ -281,6 +281,14 @@ def _group(c, chs: list[dict], now) -> int:
     return channels.priority_group(live)
 
 
+def _owner(c) -> str | None:
+    from .people import best
+    p = best(c)
+    if not p:
+        return None
+    return p["name"] + (f" ({p['title']})" if p.get("title") and p["title"] != "owner / founder" else "")
+
+
 def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -> list[dict]:
     """Ручные задачи: сначала лиды с WhatsApp/Telegram, потом Facebook/Instagram, LinkedIn, email.
     Лид после отправки остаётся в списке с отметкой, что сделано; через 7 дней — «повторное касание»."""
@@ -313,8 +321,14 @@ def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -
             ch["not_found_at"] = nf if nf and not (ch["sent_at"] and ch["sent_at"] > nf) else None
             if ch["kind"] == "email" and ch["text"]:
                 ch["url"] = channels.mailto(ch["handle"], msgs.get("email_subject"), ch["text"])
+        fu = b.get("msgs_fu") or {}
+        if last and now - last > timedelta(days=7):
+            for ch in chs:
+                if fu.get(ch["kind"]):
+                    ch["text"], ch["is_followup"] = fu[ch["kind"]], True
         items.append({
-            "c": c, "brand": b.get("brand_name") or c.name or c.domain, "owner": b.get("owner_name"),
+            "has_fu": bool(fu),
+            "c": c, "brand": b.get("brand_name") or c.name or c.domain, "owner": _owner(c),
             "why": (scoring.explain(c) or [""])[:2], "channels": chs, "kinds": {ch["kind"] for ch in chs},
             # каналы, где контакт не найден, не поднимают лида; все не найдены — в конец списка.
             # Но в день действия лид стоит на месте с отметкой, чтобы не пропадать из виду.
@@ -354,3 +368,26 @@ def sent_leads(db: Session, tag: str = "", status: str = "") -> list[dict]:
         out.append(t)
     out.sort(key=lambda t: t["last"] or utcnow(), reverse=True)
     return out
+
+
+def plan_today(db: Session) -> list[Company]:
+    """Следующие шаги на сегодня и просроченные."""
+    end = utcnow().replace(hour=23, minute=59, second=59)
+    return db.scalars(select(Company).where(Company.next_at.isnot(None), Company.next_at <= end,
+                                            Company.status.notin_(["won", "lost", "unsubscribed"]))
+                      .order_by(Company.next_at)).all()
+
+
+PIPELINE = [("contacted", "В контакте"), ("replied", "Ответил"), ("meeting", "Встреча"),
+            ("proposal", "КП отправлено"), ("won", "Сделка"), ("nurture", "Не сейчас"), ("lost", "Отказ")]
+
+
+def pipeline_board(db: Session) -> list[dict]:
+    cols = []
+    for key, label in PIPELINE:
+        rows = db.scalars(select(Company).where(Company.status == key, Company.is_demo.is_(False))
+                          .order_by(Company.next_at.is_(None), Company.next_at, Company.updated_at.desc())
+                          .limit(200)).all()
+        total = sum(float((c.audit or {}).get("deal_value") or 0) for c in rows)
+        cols.append({"key": key, "label": label, "rows": rows, "total": total})
+    return cols

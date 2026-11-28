@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Доставка писем{% endblock %}
+{% block content %}
+<h1>Проверка почтовых доменов</h1>
+<p class="muted">Без MX, SPF, DKIM и DMARC письма уходят в спам или отклоняются (требования Gmail, Yahoo и Outlook). Проверьте каждый домен для рассылки перед запуском.</p>
+<form method="get" class="card row" style="gap:6px">
+  <input name="domain" value="{{ domain }}" placeholder="домен, например getwhitedigital.com" class="grow">
+  <button class="primary">Проверить</button>
+</form>
+{% for r in results %}
+<div class="card">
+  <h2>{{ r.domain }} {% if r.ok %}<span class="pill ok">готов к рассылке</span>{% else %}<span class="pill bad">нужно исправить</span>{% endif %}</h2>
+  <table>
+    {% for c in r.checks %}
+    <tr><td style="width:180px"><b>{{ '✓' if c.ok else '✕' }}</b> {{ c.name }}</td>
+      <td class="small"><code>{{ c.value }}</code>{% if not c.ok %}<div class="small" style="color:var(--warn)">{{ c.fix }}</div>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% else %}
+<p class="muted">Ящики для рассылки ещё не подключены — впишите домен вручную.</p>
+{% endfor %}
+{% endblock %}

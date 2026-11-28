@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from datetime import timedelta
 
 from . import ai, compliance, enrich, experiments, learning, niches, outreach, scoring
-from .collectors import appstore, funding, hn, jobs, local_business, news, tenders, yc
+from .collectors import appstore, funding, hn, jobs, local_business, news, remote_jobs, tenders, yc
 from .collectors.common import is_suppressed
 from .config import settings
 from .db import SessionLocal
@@ -20,6 +20,7 @@ _lock = threading.Lock()
 RUN_KINDS = {
     "collect_appstore": "Сигналы: App Store",
     "collect_jobs": "Сигналы: вакансии",
+    "collect_remote": "Сигналы: удалённые вакансии (RemoteOK, Remotive, We Work Remotely)",
     "collect_funding": "Сигналы: инвестраунды (SEC)",
     "collect_news": "Сигналы: инвестраунды в Европе, UK, Канаде, Австралии (новости)",
     "collect_tenders": "Тендеры",
@@ -35,6 +36,7 @@ RUN_KINDS = {
     "poll": "Проверка входящих",
     "full": "Полный цикл",
     "rewrite": "Переписать неотправленные тексты (новый отправитель или стиль)",
+    "people": "Найти ЛПР (основатели из YC, руководители из SEC)",
 }
 
 
@@ -83,6 +85,11 @@ def process_company(db: Session, company: Company, log=print) -> None:
         company.country = str(brief["country"]).upper()[:2]
     if brief.get("niche") and niches.get(brief["niche"]):
         company.niche = brief["niche"]
+    if not brief.get("owner_name"):  # ЛПР из YC / SEC, если на сайте имени нет
+        from .people import best as best_person
+        top = best_person(company)
+        if top:
+            brief["owner_name"], brief["owner_title"] = top["name"], top.get("title")
     if brief.get("brand_name") and len(brief["brand_name"]) <= 80:
         brief["legal_name"] = company.name
         company.name = brief["brand_name"]
@@ -131,7 +138,7 @@ def process_company(db: Session, company: Company, log=print) -> None:
     db.commit()
 
 
-SOURCE_PRIOR = {"manual": 1.3, "hn": 1.15, "jobs": 1.1, "appstore": 1.1, "news": 1.1, "sec_form_d": 1.0, "yc": 0.95,
+SOURCE_PRIOR = {"manual": 1.3, "inbound": 1.5, "hn": 1.15, "jobs": 1.1, "remote_jobs": 1.05, "appstore": 1.1, "news": 1.1, "sec_form_d": 1.0, "yc": 0.95,
                 "osm": 0.9, "places": 0.9}
 
 
@@ -177,7 +184,7 @@ def process_new(db: Session, log=print, limit: int | None = None) -> dict:
     return stats
 
 
-STARTUP_SOURCES = ("yc", "hn", "sec_form_d", "appstore", "jobs", "news", "manual")
+STARTUP_SOURCES = ("yc", "hn", "sec_form_d", "appstore", "jobs", "news", "remote_jobs", "manual")
 
 
 def stack_signals(db: Session, log=print, limit: int = 15) -> int:
@@ -386,6 +393,8 @@ def run(kind: str) -> int | None:
             stats["yc"] = yc.collect(db, log)
         if kind in ("collect_jobs", "full"):
             stats["jobs"] = jobs.collect(db, log)
+        if kind in ("collect_remote", "full"):
+            stats["remote_jobs"] = remote_jobs.collect(db, log)
         if kind in ("collect_tenders", "full"):
             stats["tenders"] = tenders.collect(db, log)
             stats["tenders_assessed"] = assess_tenders(db, log)
@@ -393,6 +402,9 @@ def run(kind: str) -> int | None:
             stats["local"] = local_business.collect(db, log)
         if kind in ("rescore", "full"):
             stats["rescore"] = rescore_all(db, log)
+        if kind in ("process", "full", "people"):
+            from .people import enrich_people
+            stats["people"] = enrich_people(db, log, limit=40 if kind != "people" else 300)
         if kind in ("process", "full"):
             learning.load(db)
             stats["process"] = process_new(db, log)

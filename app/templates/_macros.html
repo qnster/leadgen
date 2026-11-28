@@ -66,7 +66,7 @@
       <span class="ch on" style="background:{{ ch.color }}" title="{{ ch.label }}">{{ ch.short }}</span>
       <div class="grow">
         <div class="small muted">{{ ch.label }} · <a href="{{ ch.url }}" target="_blank" rel="noopener">{{ ch.handle }}</a>{% if ch.sent_at %} · <b class="ok-text">✓ отправлено {{ ch.sent_at.strftime('%d.%m %H:%M') }}</b>{% endif %}{% if ch.not_found_at %} · <b class="bad-text">✕ контакт не найден {{ ch.not_found_at.strftime('%d.%m') }}</b>{% endif %}</div>
-        {% if ch.text %}<div class="msg-text" id="t-{{ c.id }}-{{ ch.kind }}">{{ ch.text }}</div>
+        {% if ch.text %}{% if ch.is_followup %}<div class="small" style="color:var(--warn)">Повторное касание</div>{% endif %}<div class="msg-text" id="t-{{ c.id }}-{{ ch.kind }}">{{ ch.text }}</div>
         {% else %}<div class="small muted">Текста для этого канала пока нет.</div>{% endif %}
       </div>
       <div class="msg-actions">
@@ -82,8 +82,10 @@
     </div>
     {% endfor %}
     {% if not t.has_msgs %}<form method="post" action="/leads/{{ c.id }}/note" class="inline" style="margin-top:6px"><input type="hidden" name="next" value="{{ next }}"><button>Написать сообщения для всех каналов</button></form>{% endif %}
+    {% if t.followup and not t.has_fu %}<form method="post" action="/leads/{{ c.id }}/followup" class="inline" style="margin-top:6px"><input type="hidden" name="next" value="{{ next }}"><button class="primary">Написать повторное касание</button></form>{% endif %}
   </div>
   <div class="lead-foot">
+    {% if c.next_step or c.next_at %}<span class="pill {{ 'bad' if c.next_at and c.next_at.date() < now_date else 'accent' }}">→ {{ c.next_step or 'шаг' }}{{ ' · ' ~ c.next_at.strftime('%d.%m') if c.next_at }}</span>{% endif %}
     {{ quick_tag(c, next) }}
     {{ quick_note(c, next) }}
     {% if c.notes %}<span class="small muted" title="{{ c.notes[0].text }}">📝 {{ c.notes|length }} · {{ c.notes[0].text[:60] }}</span>{% endif %}

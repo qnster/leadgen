@@ -29,6 +29,12 @@
     {% for b in mailboxes %}<div>{{ b.email }} <span class="muted small">лимит {{ b.daily_limit or 30 }}/день</span></div>{% else %}<p class="muted">Не настроены</p>{% endfor %}
   </div>
 </div>
+<div class="card row">
+  <div class="grow"><h2 style="margin:0">Почта для рассылки</h2>
+  <div class="small muted">Перед запуском писем проверьте MX, SPF, DKIM и DMARC каждого домена.</div></div>
+  <a class="btn primary" href="/deliverability">Проверить домены</a>
+  <a class="btn" href="/start" target="_blank">Форма заявки для клиентов</a>
+</div>
 <div class="card">
   <h2>От чьего имени пишем</h2>
   <form method="post" action="/settings/sender" class="row" style="gap:6px">

@@ -368,10 +368,31 @@ CHANNEL_SYSTEM = (
     "question when there are two or more channels. "
     "Each message is a short conversational hook, max 200 characters including spaces. Make them different per "
     "channel: WhatsApp and Telegram are the most casual, like texting a person; Instagram and Facebook can refer to "
-    "their page or posts in a relaxed way; LinkedIn is peer to peer; email is a touch more complete but still "
+    "their page or posts in a relaxed way; LinkedIn and X are peer to peer; email is a touch more complete but still "
     "short, with a lowercase subject of 2-5 words. In messengers you may start with 'Hi <first name>, Roman here.' "
     "style intro using the sender first name given, and end with a light opt-out like 'no worries if not'. "
 )
+
+
+def channel_followups(company, brief: dict, kinds: list[str], previous: dict) -> dict:
+    """Второе касание в тех же каналах: другой вопрос, короче, без повтора первого сообщения."""
+    me = settings.sender_name.split()[0]
+    facts = {"company": brief.get("brand_name") or company.name, "owner": brief.get("owner_name"),
+             "hooks": brief.get("hooks"), "website_problems": brief.get("website_problems"),
+             "signals": [s.title for s in company.signals][:4]}
+    prompt = f"""Facts (use only these): {json.dumps(facts, ensure_ascii=False)[:2000]}
+Our first messages (no reply in a week, do not repeat them): {json.dumps(previous, ensure_ascii=False)[:1500]}
+Sender first name: {me}
+Channels: {', '.join(kinds)}
+Write a short second touch per channel: a light nudge plus a DIFFERENT easy question (product or partner frame).
+Max 160 characters each. Return JSON with one key per channel."""
+    if not settings.ai_enabled:
+        return {k: humanize(f"Hi again, {me} here. Did my last note make sense, or is someone else better to ask?") for k in kinds}
+    try:
+        data = _json(_call(settings.model_write, CHANNEL_SYSTEM + HUMAN_STYLE, prompt, max_tokens=3000))
+    except Exception as exc:
+        return {"ai_error": str(exc)[:200]}
+    return {k: humanize(str(data.get(k) or ""), 160) for k in kinds if data.get(k)}
 
 
 def channel_messages(company, brief: dict, kinds: list[str]) -> dict:

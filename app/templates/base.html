@@ -13,6 +13,7 @@
     <a href="/analytics" class="{{ 'active' if path == '/analytics' }}">Аналитика</a>
     <a href="/leads" class="{{ 'active' if path.startswith('/leads') }}">Лиды</a>
     <a href="/sent" class="{{ 'active' if path == '/sent' }}">Отправленные</a>
+    <a href="/pipeline" class="{{ 'active' if path == '/pipeline' }}">Воронка</a>
     <a href="/review" class="{{ 'active' if path == '/review' }}">Проверка писем {% if nav_review %}<span class="badge">{{ nav_review }}</span>{% endif %}</a>
     <a href="/messengers" class="{{ 'active' if path.startswith('/messengers') }}">Мессенджеры {% if nav_messengers %}<span class="badge">{{ nav_messengers }}</span>{% endif %}</a>
     <a href="/leads?status=linkedin_task">Ручные задачи {% if nav_linkedin %}<span class="badge">{{ nav_linkedin }}</span>{% endif %}</a>
@@ -36,6 +37,16 @@
 </div>
 <datalist id="tag-suggestions">{% for t in TAG_SUGGESTIONS %}<option value="{{ t }}">{% endfor %}</datalist>
 <script>
+function toggleColl(key) {
+  const el = document.getElementById(key);
+  el.classList.toggle('collapsed');
+  try { localStorage.setItem('coll:' + key, el.classList.contains('collapsed') ? '1' : '0'); } catch (e) {}
+}
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('[data-coll]').forEach(el => {
+    try { if (localStorage.getItem('coll:' + el.id) === '1') el.classList.add('collapsed'); } catch (e) {}
+  });
+});
 function copyOpen(id, url, btn) {
   const text = document.getElementById(id).innerText;
   navigator.clipboard.writeText(text).then(() => { btn.textContent = 'Скопировано ✓'; });

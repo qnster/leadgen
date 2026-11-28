@@ -21,6 +21,7 @@ STATUS_LABELS = {
     "replied": "Ответил",
     "nurture": "Не сейчас",
     "meeting": "Встреча",
+    "proposal": "КП отправлено",
     "won": "Сделка",
     "lost": "Отказ",
     "unsubscribed": "Отписался",
@@ -43,6 +44,8 @@ SIGNAL_LABELS = {
     "multi_location": "Несколько филиалов",
     "engaged": "Смотрел наш аудит / прототип",
     "agency_partner": "Агентство без своих разработчиков",
+    "outdated_tech": "Устаревшая платформа сайта",
+    "ssl_expiring": "SSL-сертификат истекает",
 }
 
 TENDER_STATUS = {"new": "Новый", "review": "Смотрим", "bid": "Подаём заявку", "skip": "Пропуск",
@@ -85,6 +88,8 @@ class Company(Base):
     niche = Column(String(40), index=True)         # см. profile/niches.json
     engaged_at = Column(DateTime)                  # последний просмотр аудита / прототипа / клик
     tags = Column(String(500))                     # метки менеджера через запятую
+    next_step = Column(String(300))                # следующий шаг по лиду
+    next_at = Column(DateTime)                     # когда его сделать
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 

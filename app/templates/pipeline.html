@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Воронка{% endblock %}
+{% block content %}
+{% from "_macros.html" import tag_chips with context %}
+<div class="row" style="margin-bottom:8px">
+  <h1 style="margin:0">Воронка сделок</h1><div class="spacer"></div>
+  <span class="pill">В работе: ${{ '{:,.0f}'.format(cols[:4]|sum(attribute='total')).replace(',', ' ') }}</span>
+  <a class="btn" href="/leads.csv?status=contacted&status=replied&status=meeting&status=proposal&status=won">Экспорт CSV</a>
+</div>
+<p class="small muted">Перетащите карточку в другую колонку — статус сменится сразу. Сумму сделки и следующий шаг ставьте в карточке лида.</p>
+<div class="board">
+  {% for col in cols %}
+  <div class="col" data-status="{{ col.key }}" ondragover="event.preventDefault(); this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="dropCard(event, this)">
+    <div class="col-head"><b>{{ col.label }}</b> <span class="muted small">{{ col.rows|length }}{% if col.total %} · ${{ '{:,.0f}'.format(col.total).replace(',', ' ') }}{% endif %}</span></div>
+    {% for c in col.rows %}
+    <div class="kcard" draggable="true" data-id="{{ c.id }}" ondragstart="event.dataTransfer.setData('text', '{{ c.id }}')">
+      <a href="/leads/{{ c.id }}" class="lead-name">{{ c.name }}</a>
+      <div class="small muted">{{ c.country or '' }} · {{ niche_label(c.niche) }}</div>
+      {% if (c.audit or {}).get('deal_value') %}<div class="small"><b>${{ '{:,.0f}'.format(c.audit.deal_value).replace(',', ' ') }}</b></div>{% endif %}
+      {% if c.next_step or c.next_at %}<div class="small {{ 'bad-text' if c.next_at and c.next_at.date() < now_date else '' }}">→ {{ c.next_step or 'следующий шаг' }}{% if c.next_at %} · {{ c.next_at.strftime('%d.%m') }}{% endif %}</div>{% endif %}
+      <div>{{ tag_chips(c) }}</div>
+    </div>
+    {% else %}<div class="small muted" style="padding:8px">Пусто</div>{% endfor %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function dropCard(ev, col) {
+  ev.preventDefault(); col.classList.remove('over');
+  const id = ev.dataTransfer.getData('text');
+  const card = document.querySelector('.kcard[data-id="' + id + '"]');
+  if (!card) return;
+  col.appendChild(card);
+  const body = new URLSearchParams({status: col.dataset.status});
+  fetch('/api/status/' + id, {method: 'POST', body, credentials: 'same-origin'})
+    .then(r => { if (!r.ok) location.reload(); });
+}
+</script>
+{% endblock %}

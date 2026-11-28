@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Free product review — {{ settings.company_name }}</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<main style="max-width:560px;margin:6vh auto;padding:0 16px">
+  {% if sent %}
+  <div class="card"><h1>Thanks, got it</h1><p>{{ settings.sender_name.split()[0] }} will reply within one business day.</p></div>
+  {% else %}
+  <h1>Get a free 15-minute product review</h1>
+  <p class="muted">Tell us about your app or website. You get a short list of what we'd fix first and a rough estimate. No strings attached.</p>
+  <form method="post" class="card">
+    <p><input class="wide" name="name" placeholder="Your name" required></p>
+    <p><input class="wide" name="email" type="email" placeholder="Work email" required></p>
+    <p><input class="wide" name="website" placeholder="Website or app link"></p>
+    <p><textarea name="message" placeholder="What do you want to build or fix?" style="min-height:110px"></textarea></p>
+    <input name="company_url" tabindex="-1" autocomplete="off" style="position:absolute;left:-5000px" aria-hidden="true">
+    <button class="primary">Send</button>
+    <p class="small muted">We use your details only to reply to this request. <a href="/privacy" target="_blank">Privacy</a>.</p>
+  </form>
+  {% endif %}
+  <p class="small muted">{{ settings.company_name }} · {{ settings.company_site }}</p>
+</main>
+</body></html>

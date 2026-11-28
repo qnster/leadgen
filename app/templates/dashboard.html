@@ -3,13 +3,6 @@
 {% block content %}
 {% from "_macros.html" import task_card with context %}
 {% set k = m.kpi %}
-<div class="row" style="margin-bottom:16px">
-  <h1 style="margin:0">Показатели</h1>
-  <div class="spacer"></div>
-  <div class="seg row" style="gap:6px">
-    {% for d in [7, 30, 90] %}<a href="/?days={{ d }}" class="{{ 'active' if d == days }}">{{ d }} дней</a>{% endfor %}
-  </div>
-</div>
 
 {% if hot %}
 <div class="card" style="border-color:var(--warn)">
@@ -24,17 +17,45 @@
 </div>
 {% endif %}
 
-<div class="card" id="tasks">
+{% if plan %}
+<div class="card" id="plan" data-coll style="border-color:var(--accent)">
+  <button type="button" class="coll-toggle" onclick="toggleColl('plan')"><span class="arrow">▾</span>
+    <h2 style="margin:0;display:inline">По плану на сегодня</h2> <span class="muted small">{{ plan|length }}</span></button>
+  <div class="coll-body" style="margin-top:8px">
+  <table>
+    {% for c in plan %}<tr><td><a href="/leads/{{ c.id }}" class="lead-name">{{ c.name }}</a></td>
+      <td>{{ c.next_step or 'следующий шаг' }}</td>
+      <td class="small {{ 'bad-text' if c.next_at.date() < now_date }}">{{ c.next_at.strftime('%d.%m') }}{{ ' · просрочено' if c.next_at.date() < now_date }}</td>
+      <td class="small muted">{{ STATUS_LABELS.get(c.status, c.status) }}</td></tr>{% endfor %}
+  </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="card" id="tasks" data-coll>
   <div class="row" style="margin-bottom:4px">
-    <h2 style="margin:0">Задачи на сегодня</h2><div class="spacer"></div>
+    <button type="button" class="coll-toggle" onclick="toggleColl('tasks')"><span class="arrow">▾</span>
+      <h2 style="margin:0;display:inline">Задачи на сегодня</h2> <span class="muted small">{{ tasks|length }}</span></button>
+    <div class="spacer"></div>
     <span class="pill {{ 'warn' if sent_today >= 15 }}">Отправлено сегодня: {{ sent_today }}</span>
     <a class="btn" href="/sent">Все отправленные →</a>
   </div>
+  <div class="coll-body">
   <p class="small muted">Сначала лиды с WhatsApp и Telegram, потом Facebook и Instagram, LinkedIn, в конце email. «Скопировать и открыть» копирует текст и открывает чат — вставьте и отправьте, затем нажмите «Отправил». LinkedIn — не больше 5 запросов в день.</p>
   {% for t in tasks %}{{ task_card(t, '/#lead-' ~ t.c.id, loop.index) }}
   {% else %}<p class="muted">Задач нет: тёплые лиды появятся после обработки (каждые 2 часа).</p>{% endfor %}
+  </div>
 </div>
 
+<div id="stats" data-coll>
+<div class="row" style="margin-bottom:16px">
+  <button type="button" class="coll-toggle" onclick="toggleColl('stats')"><span class="arrow">▾</span> <h1 style="margin:0;display:inline">Показатели</h1></button>
+  <div class="spacer"></div>
+  <div class="seg row" style="gap:6px">
+    {% for d in [7, 30, 90] %}<a href="/?days={{ d }}" class="{{ 'active' if d == days }}">{{ d }} дней</a>{% endfor %}
+  </div>
+</div>
+<div class="coll-body">
 <div class="grid kpis">
   <div class="card kpi"><div class="label">Компаний в базе</div><div class="value">{{ k.companies_total }}</div><div class="sub">+{{ k.companies_new }} за период</div></div>
   <div class="card kpi"><div class="label">Прошли квалификацию</div><div class="value">{{ k.qualified }}</div><div class="sub">LinkedIn-задач: {{ k.linkedin_tasks }}</div></div>
@@ -100,6 +121,8 @@
       {% for cat, n in m.reply_mix.items() %}<span class="pill">{{ REPLY_LABELS.get(cat, cat) }}: {{ n }}</span>{% else %}<span class="muted">Ответов пока нет</span>{% endfor %}
     </div>
   </div>
+</div>
+</div>
 </div>
 {% endblock %}
 

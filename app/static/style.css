@@ -102,3 +102,14 @@ input.mini.grow{width:100%}
   width:12px;height:12px;font-size:8px;display:flex;align-items:center;justify-content:center;border:1px solid var(--card)}
 button.ghost{background:transparent;color:var(--muted);border-style:dashed;font-size:11px}
 button.ghost:hover{color:var(--bad);border-color:var(--bad)}
+.coll-toggle{border:0;background:none;padding:0;cursor:pointer;color:var(--text);display:inline-flex;align-items:center;gap:6px}
+.coll-toggle:hover{color:var(--accent)}
+.arrow{display:inline-block;transition:transform .15s;font-size:14px;color:var(--muted)}
+.collapsed .arrow{transform:rotate(-90deg)}
+.collapsed .coll-body{display:none}
+.board{display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;align-items:flex-start}
+.board .col{min-width:230px;width:230px;background:var(--bg);border-radius:12px;padding:8px;border:1px dashed transparent}
+.board .col.over{border-color:var(--accent)}
+.col-head{padding:4px 6px 8px}
+.kcard{background:var(--card);border-radius:10px;padding:10px;margin-bottom:8px;box-shadow:var(--shadow);cursor:grab}
+.kcard:active{cursor:grabbing}

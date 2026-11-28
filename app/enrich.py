@@ -123,6 +123,43 @@ def detect_tools(pages: dict[str, str]) -> dict:
     return out
 
 
+WP_RE = re.compile(r'<meta[^>]+name=["\']generator["\'][^>]+content=["\']WordPress ([0-9.]+)', re.I)
+JQ_RE = re.compile(r"jquery[-.]?(?:min[-.])?([123])\.[0-9]+(?:\.[0-9]+)?(?:\.min)?\.js|jquery(?:\.min)?\.js\?ver=([123])\.[0-9.]+",
+                   re.I)
+
+
+def outdated_tech(html: str) -> list[str]:
+    """Старый WordPress (уязвимости) и jQuery 1–2 (сайт не обновлялся годами)."""
+    found = []
+    m = WP_RE.search(html)
+    if m:
+        try:
+            major, minor = (int(x) for x in m.group(1).split(".")[:2])
+            if (major, minor) < (6, 3):
+                found.append(f"WordPress {m.group(1)}")
+        except ValueError:
+            pass
+    j = JQ_RE.search(html)
+    if j and (j.group(1) or j.group(2)) in ("1", "2"):
+        found.append(f"jQuery {j.group(1) or j.group(2)}.x")
+    return found
+
+
+def ssl_days_left(domain: str) -> int | None:
+    """Сколько дней до окончания SSL-сертификата (None — не удалось проверить)."""
+    import socket
+    import ssl
+    from datetime import datetime
+    try:
+        ctx = ssl.create_default_context()
+        with socket.create_connection((domain, 443), timeout=6) as sock:
+            with ctx.wrap_socket(sock, server_hostname=domain) as ss:
+                exp = datetime.strptime(ss.getpeercert()["notAfter"], "%b %d %H:%M:%S %Y %Z")
+        return (exp - datetime.utcnow()).days
+    except Exception:
+        return None
+
+
 GENERIC_2LETTER = {".io", ".co", ".ai", ".me", ".tv", ".gg", ".ly", ".so", ".to", ".fm", ".app", ".dev"}
 
 
@@ -321,6 +358,19 @@ def enrich(db: Session, company: Company, log=print) -> None:
     if platform in NOCODE:
         add_signal(db, company, "nocode_platform", f"Продукт/сайт сделан на {platform}",
                    {"platform": platform}, home_url, 0.55)
+    old_tech = outdated_tech(home_html)
+    if old_tech:
+        audit["outdated_tech"] = old_tech
+        add_signal(db, company, "outdated_tech", "Устаревшая платформа сайта: " + ", ".join(old_tech),
+                   {"tech": old_tech}, home_url, 0.5)
+    if home_url.startswith("https://"):
+        days = ssl_days_left(home_url.split("/")[2])
+        if days is not None:
+            audit["ssl_days_left"] = days
+            if days <= 21:
+                add_signal(db, company, "ssl_expiring",
+                           f"SSL-сертификат сайта истекает через {days} дн." if days >= 0 else "SSL-сертификат истёк",
+                           {"days_left": days}, home_url, 0.6)
     years = [int(y) for y in COPYRIGHT_RE.findall(home_html) if 1995 < int(y) <= utcnow().year]
     if years and max(years) <= utcnow().year - 3:
         audit["copyright_year"] = max(years)

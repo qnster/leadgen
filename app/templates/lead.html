@@ -25,6 +25,18 @@
     </form>
     <div class="row small" style="gap:4px;margin-top:6px">{% for t in TAG_SUGGESTIONS if t not in c.tag_list %}
       <form method="post" action="/leads/{{ c.id }}/tags" class="inline"><input type="hidden" name="add" value="{{ t }}"><button class="tag-btn">+ {{ t }}</button></form>{% endfor %}</div>
+    <h2 style="margin-top:16px">Следующий шаг</h2>
+    <form method="post" action="/leads/{{ c.id }}/next" class="row" style="gap:6px">
+      <input name="next_step" value="{{ c.next_step or '' }}" placeholder="Например: написать в LinkedIn, созвон, отправить КП" class="grow">
+      <input type="date" name="next_at" value="{{ c.next_at.strftime('%Y-%m-%d') if c.next_at else '' }}">
+      <button>Сохранить</button>
+    </form>
+    <h2 style="margin-top:16px">Сумма сделки</h2>
+    <form method="post" action="/leads/{{ c.id }}/deal" class="row" style="gap:6px">
+      <input name="value" value="{{ (c.audit or {}).get('deal_value') or '' }}" placeholder="$, например 25000" size="14">
+      <button>Сохранить</button>
+      <span class="small muted">учитывается на доске «Воронка»</span>
+    </form>
     <h2 style="margin-top:16px">Заметки</h2>
     <form method="post" action="/leads/{{ c.id }}/notes">
       <textarea name="text" placeholder="Что ответил, о чём договорились, что сделать дальше" style="min-height:70px" required></textarea>
