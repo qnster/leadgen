@@ -202,14 +202,13 @@ def _fallback_analyze(company, cases) -> dict:
 # ---------------------------------------------------------------- write
 
 WRITE_SYSTEM = (
-    "You write short, specific cold emails for a software development agency. Rules: plain text; body at most "
-    "75 words (shorter is better); no links; no flattery or generic compliments; never 'I hope this finds you well'; "
-    "never 'congrats on raising'; no pitch paragraph about us; open with one or two concrete, verifiable "
-    "observations taken ONLY from the provided hooks "
-    "(not creepy, nothing personal about individuals); mention at most one case study and only the one provided; "
-    "end with a low-friction yes/no question (e.g. 'want the 5-point fix list?'), not a meeting request; "
-    "no signature. "
-    "Answer with a single JSON object and nothing else."
+    "You write the FIRST cold email from a founder of a small software studio to another founder or owner. It must "
+    "read like a short, human note from a curious peer, not a sales email. Rules: plain text; 35-70 words; no links; "
+    "NO pitch: do not describe our services, do not offer anything (no audit, review, call, proposal, case study, "
+    "help); no flattery; never 'I hope this finds you well'; never 'congrats on raising'. Open with one concrete, "
+    "verifiable observation taken ONLY from the provided hooks, then ask ONE genuine, easy-to-answer question about "
+    "their product or the problem behind it - a hook they want to answer. Casual, conversational tone, contractions "
+    "are fine. End with that question. No signature. Answer with a single JSON object and nothing else."
 )
 
 
@@ -232,8 +231,7 @@ Summary: {brief.get('summary')}
 Hooks (facts you may use): {json.dumps(brief.get('hooks', []), ensure_ascii=False)}
 App review complaints: {json.dumps(brief.get('top_complaints', []), ensure_ascii=False)}
 Likely pains: {json.dumps(brief.get('pains', []), ensure_ascii=False)}
-Case study: {json.dumps(case, ensure_ascii=False) if case else 'none'}
-Our offer: {brief.get('recommended_offer')}
+Sender: {settings.sender_name.split()[0]} (founder at {settings.company_name}) - do not describe the company
 Start the email with: "{greeting}"
 {_angle_text(angle)}
 {_reengage_text(company)}
@@ -281,7 +279,9 @@ JUDGE_SYSTEM = (
     "any claim not supported by the facts; generic compliments or flattery; 'congrats on raising/funding'; "
     "surveillance-level personal detail; spammy words; any link or attachment; body over 80 words; a paragraph "
     "that pitches our services instead of talking about them; pushy meeting "
-    "asks; a greeting that uses a legal entity name (LLC, Inc, Ltd) instead of a person or brand. "
+    "asks; a greeting that uses a legal entity name (LLC, Inc, Ltd) instead of a person or brand. For a FIRST email "
+    "(no follow-up context given) any description of the sender's services or any offer (audit, review, call, "
+    "proposal, case study, help) is a serious issue: it must be only an observation and a curious question. "
     "Answer with a single JSON object and nothing else."
 )
 
@@ -639,20 +639,21 @@ Return JSON: {{"body": "reply text"}}"""
 
 
 LINKEDIN_SYSTEM = (
-    "You write a LinkedIn connection request note from a software agency founder. Max 280 characters. "
-    "One concrete observation from the facts, one line on what we do, a soft question. No links, no flattery, "
-    "no 'congrats on raising'. Answer with JSON only."
+    "You write a LinkedIn connection request note from a founder to another founder or owner. Max 220 characters. "
+    "Sound like a curious peer in a casual chat, not a salesperson: one concrete observation about their product or "
+    "business from the facts, then one genuine, easy question about it or the problem behind it (a hook). Do NOT "
+    "mention our services or company, offer anything, mention case studies or ask for a call. No links, no flattery, "
+    "no 'congrats'. Start with 'Hi <first name>,' if the owner's name is known, else 'Hi,'. Answer with JSON only."
 )
 
 
 def linkedin_note(company, brief: dict) -> str:
     name = brief.get("brand_name") or company.name
-    fallback = f"Hi! I run {settings.company_name}, we build web and mobile products. Noticed {name} — open to connect?"
+    fallback = f"Hi, I'm {settings.sender_name.split()[0]}. Came across {name} — curious how you're handling product development right now?"
     if not settings.ai_enabled:
         return fallback
     facts = {"company": name, "summary": brief.get("summary"), "hooks": brief.get("hooks"),
-             "signals": [s.title for s in company.signals][:4], "offer": brief.get("recommended_offer"),
-             "owner": brief.get("owner_name")}
+             "signals": [s.title for s in company.signals][:4], "owner": brief.get("owner_name")}
     prompt = (f"Facts: {json.dumps(facts, ensure_ascii=False)[:2500]}\n"
               f"Sender: {settings.sender_name}, {settings.company_name}\n"
               'Return JSON: {"note": "..."}')

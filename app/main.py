@@ -20,6 +20,7 @@ from .utils import utcnow
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    _load_sender()
     sched = None
     if settings.enable_scheduler:
         from .scheduler import start
@@ -27,6 +28,18 @@ async def lifespan(app: FastAPI):
     yield
     if sched:
         sched.shutdown(wait=False)
+
+
+def _load_sender() -> None:
+    from .models import KV
+    db = SessionLocal()
+    try:
+        row = db.get(KV, "sender")
+        if row and row.value:
+            settings.sender_name = row.value.get("name") or settings.sender_name
+            settings.sender_title = row.value.get("title") or settings.sender_title
+    finally:
+        db.close()
 
 
 app = FastAPI(title="Leadgen", lifespan=lifespan, docs_url=None, redoc_url=None)
@@ -490,6 +503,23 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
     from .messenger import telegram_ready
     return render(request, db, "settings.html", rules=compliance.RULES_TABLE, mailboxes=outreach.mailboxes(),
                   notify_bot=notify.bot_ready(db), notify_chat=notify.chat_id(db), tg_account=telegram_ready())
+
+
+@app.post("/settings/sender", dependencies=[Depends(auth)])
+def settings_sender(request: Request, name: str = Form(...), title: str = Form(""), db: Session = Depends(get_db)):
+    from .models import KV
+    value = {"name": name.strip(), "title": title.strip()}
+    row = db.get(KV, "sender")
+    if row is None:
+        db.add(KV(key="sender", value=value))
+    else:
+        row.value = value
+    db.commit()
+    _load_sender()
+    started = pipeline.run_async("rewrite")
+    return back(request, "/settings", f"Отправитель: {value['name']}. " + (
+        "Готовые тексты переписываются — 5–10 минут, следите в «Запусках»." if started else
+        "Сейчас идёт другая задача — запустите «Переписать тексты» в «Запусках» чуть позже."))
 
 
 @app.post("/settings/notify-connect", dependencies=[Depends(auth)])

@@ -34,6 +34,7 @@ RUN_KINDS = {
     "send": "Отправка писем",
     "poll": "Проверка входящих",
     "full": "Полный цикл",
+    "rewrite": "Переписать неотправленные тексты (новый отправитель или стиль)",
 }
 
 
@@ -251,6 +252,43 @@ def escalate(db: Session, log=print, limit: int = 20) -> int:
     return n
 
 
+def rewrite_texts(db: Session, log=print, limit: int = 80) -> int:
+    """Пишет заново неотправленные тексты: заметки LinkedIn, тексты для форм, черновики первых писем
+    и приветствия в мессенджерах — от текущего отправителя и в текущем стиле."""
+    from .metrics import TASK_STATUSES
+    from .models import ChatMessage, Conversation
+    rows = db.scalars(select(Company).where(Company.status.in_(TASK_STATUSES), Company.tier.in_(["A", "B"]),
+                                            Company.is_demo.is_(False)).order_by(Company.score.desc())
+                      .limit(limit)).all()
+    _, cases = ai.load_profile()
+    n = 0
+    for c in rows:
+        try:
+            brief = dict(c.brief or {})
+            brief["linkedin_note"] = ai.linkedin_note(c, brief)
+            if brief.get("manual_message"):
+                case = next((x for x in cases if x["id"] == brief.get("best_case_id")), None)
+                brief["manual_message"] = ai.write_email(c, None, brief, case, c.tier,
+                                                         angle=experiments.choose(db, c))
+            c.brief = brief
+            for m in list(c.messages):
+                if m.status == "draft" and m.kind in (None, "first") and m.contact:
+                    m.status = "cancelled"
+                    draft_first_email(db, c, m.contact)
+            db.commit()
+            n += 1
+        except Exception as exc:
+            db.rollback()
+            log(f"{c.domain}: {exc}")
+    greetings = db.scalars(select(ChatMessage).join(Conversation).where(
+        ChatMessage.kind == "greeting", ChatMessage.status.in_(["draft", "approved"]))).all()
+    for g in greetings:
+        g.text = ai.write_greeting(g.conversation.company, g.conversation.owner_name)
+    db.commit()
+    log(f"Переписано: лидов {n}, приветствий {len(greetings)}")
+    return n
+
+
 def daily_digest(db: Session, log=print) -> None:
     from . import notify
     since = utcnow() - timedelta(days=1)
@@ -354,6 +392,8 @@ def run(kind: str) -> int | None:
             stats["send"] = outreach.send_due(db, log)
         if kind in ("poll", "full", "tick"):
             stats["poll"] = outreach.poll_replies(db, log)
+        if kind == "rewrite":
+            stats["rewrite"] = rewrite_texts(db, log)
         if kind == "full":
             daily_digest(db, log)
         entry.status = "ok"

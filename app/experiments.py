@@ -15,25 +15,21 @@ from .models import POSITIVE_REPLIES, Message, Reply
 ANGLES = {
     "observation": {
         "label": "Наблюдение + вопрос",
-        "prompt": "Open with one concrete observation from the hooks, name its likely business consequence in a "
-                  "few words, and end with a yes/no question offering a short list of fixes.",
+        "prompt": "Open with one concrete observation from the hooks and ask how it affects them in practice.",
     },
-    "case_proof": {
-        "label": "Наблюдение + похожий кейс",
-        "prompt": "Open with one concrete observation from the hooks, then one sentence on what we did for a similar "
-                  "client (use only the provided case study and only its stated result), and end with a yes/no "
-                  "question about whether that would be useful for them.",
+    "pain_question": {
+        "label": "Вопрос о боли",
+        "prompt": "Name the likely problem behind the observation in plain words and ask how they handle it today.",
     },
-    "free_review": {
-        "label": "Бесплатный мини-аудит",
-        "prompt": "Open with one concrete observation from the hooks, then offer a free one-page review: what we "
-                  "would fix first, the rough effort and cost. End with 'want me to send it?'.",
+    "product_curiosity": {
+        "label": "Интерес к продукту",
+        "prompt": "Ask a curious question about a product decision or plan behind the observation (why they built it "
+                  "that way, what is next).",
     },
-    "question_first": {
-        "label": "Вопрос о процессе",
-        "prompt": "Start with a short, specific question about how they currently handle something visible in the "
-                  "facts (e.g. bookings, hiring developers, app updates), then one sentence on how we solved it for "
-                  "others, and end with an interest-based question (not a meeting request).",
+    "peer_note": {
+        "label": "Как у других",
+        "prompt": "Mention in one sentence that teams like theirs often hit a specific issue related to the "
+                  "observation, then ask if that is true for them too.",
     },
 }
 

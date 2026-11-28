@@ -29,6 +29,15 @@
     {% for b in mailboxes %}<div>{{ b.email }} <span class="muted small">лимит {{ b.daily_limit or 30 }}/день</span></div>{% else %}<p class="muted">Не настроены</p>{% endfor %}
   </div>
 </div>
+<div class="card">
+  <h2>От чьего имени пишем</h2>
+  <form method="post" action="/settings/sender" class="row" style="gap:6px">
+    <input name="name" value="{{ settings.sender_name }}" placeholder="Имя (например, Roman)" required>
+    <input name="title" value="{{ settings.sender_title }}" placeholder="Должность">
+    <button class="primary">Сохранить и переписать тексты</button>
+  </form>
+  <p class="small muted">Имя стоит в письмах, заметках LinkedIn и сообщениях в мессенджерах. После сохранения все неотправленные тексты пишутся заново.</p>
+</div>
 <div class="grid half">
   <div class="card">
     <h2>Уведомления о горячих лидах</h2>
