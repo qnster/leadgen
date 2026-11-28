@@ -231,7 +231,7 @@ Summary: {brief.get('summary')}
 Hooks (facts you may use): {json.dumps(brief.get('hooks', []), ensure_ascii=False)}
 App review complaints: {json.dumps(brief.get('top_complaints', []), ensure_ascii=False)}
 Likely pains: {json.dumps(brief.get('pains', []), ensure_ascii=False)}
-Sender: {settings.sender_name.split()[0]} (founder at {settings.company_name}) - do not describe the company
+Sender first name: {settings.sender_name.split()[0]}. Never mention any company, agency or studio of the sender.
 Start the email with: "{greeting}"
 {_angle_text(angle)}
 {_reengage_text(company)}
@@ -282,6 +282,7 @@ JUDGE_SYSTEM = (
     "asks; a greeting that uses a legal entity name (LLC, Inc, Ltd) instead of a person or brand. For a FIRST email "
     "(no follow-up context given) any description of the sender's services or any offer (audit, review, call, "
     "proposal, case study, help) is a serious issue: it must be only an observation and a curious question. "
+    "Mentioning the sender's company name or services in a first email or follow-up is also a serious issue. "
     "Answer with a single JSON object and nothing else."
 )
 
@@ -383,7 +384,7 @@ def _fallback_tender(tender) -> dict:
 
 GREETING_SYSTEM = (
     "You write the very first message to a small-business owner in a messenger (Telegram, WhatsApp, Instagram or "
-    "Facebook). It starts a conversation, it does not sell: say who is writing (first name and company), ask ONE "
+    "Facebook). It starts a conversation, it does not sell: say who is writing (first name only, never a company), ask ONE "
     "specific, easy question about something visible on their website or listing (use only the facts given), "
     "and end with a short opt-out line like 'If this isn't relevant, just say so and I won't message again.' "
     "No links, no emojis, no pitch, max 45 words. Answer with a single JSON object."
@@ -391,7 +392,7 @@ GREETING_SYSTEM = (
 
 
 def write_greeting(company, owner_name: str | None) -> str:
-    me = f"{settings.sender_name.split()[0]} from {settings.company_name}"
+    me = settings.sender_name.split()[0]
     if not settings.ai_enabled:
         hi = f"Hi {owner_name.split()[0]}!" if owner_name else "Hi!"
         return (f"{hi} This is {me}. Quick question about {company.name} — are you the right person to talk to "
@@ -555,11 +556,11 @@ def _fallback_classify(text: str) -> dict:
 # ---------------------------------------------------------------- follow-ups, replies, LinkedIn
 
 FOLLOWUP_SYSTEM = (
-    "You write a follow-up to a cold email from a small software agency that got no reply. It is sent as a reply "
-    "in the same thread and must add NEW value, never just 'bumping this'. Kinds: 'idea' = one new concrete "
-    "observation or a short tip they can use even without us (may include the review link if given); 'proof' = one "
-    "sentence on a similar client from the case study (only its stated result) plus a yes/no question; 'close' = "
-    "a short, polite last note that makes it easy to say 'not now' or point to the right person. Plain text, max "
+    "You write a follow-up to a cold email from a founder that got no reply. It is sent as a reply in the same "
+    "thread. It must NOT sell: no services, no company name, no offer, no case study, no call request, no links. "
+    "Kinds: 'idea' = one new concrete observation from the facts plus a curious question about it; 'proof' = a "
+    "different angle: a short question about the problem behind the facts or how they handle it today; 'close' = "
+    "a short, friendly last note that makes it easy to say 'not now' or point to the right person. Plain text, max "
     "60 words, no flattery, no guilt-tripping, no meeting push, no time, effort or price estimates, no signature. "
     "Answer with a single JSON object."
 )
@@ -655,7 +656,7 @@ def linkedin_note(company, brief: dict) -> str:
     facts = {"company": name, "summary": brief.get("summary"), "hooks": brief.get("hooks"),
              "signals": [s.title for s in company.signals][:4], "owner": brief.get("owner_name")}
     prompt = (f"Facts: {json.dumps(facts, ensure_ascii=False)[:2500]}\n"
-              f"Sender: {settings.sender_name}, {settings.company_name}\n"
+              f"Sender first name: {settings.sender_name.split()[0]} (never mention any company)\n"
               'Return JSON: {"note": "..."}')
     try:
         return _json(_call(settings.model_write, LINKEDIN_SYSTEM, prompt, max_tokens=3000))["note"][:300]

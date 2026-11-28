@@ -176,7 +176,7 @@ def _render_followup(m: Message) -> None:
     _, cases = ai.load_profile()
     case = next((c for c in cases if c["id"] == brief.get("best_case_id")), None)
     last = m.step >= len(settings.followup_days) + 1
-    data = ai.write_followup(company, brief, case, m.step, first.body if first else "", review_url(company), last)
+    data = ai.write_followup(company, brief, None, m.step, first.body if first else "", None, last)
     body = (data.get("body") or "").strip()
     if body and data.get("model") != "template":
         url = review_url(company)

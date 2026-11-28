@@ -353,6 +353,22 @@ def lead_note(request: Request, cid: int, next: str = Form("/"), db: Session = D
     return back(request, next if next.startswith("/") else "/", "Заметка для LinkedIn готова")
 
 
+@app.post("/api/sender")
+def api_sender(name: str, title: str = "", token: str = "", db: Session = Depends(get_db)):
+    if not settings.cron_token or not secrets.compare_digest(token, settings.cron_token):
+        return JSONResponse({"ok": False}, status_code=403)
+    from .models import KV
+    value = {"name": name.strip(), "title": title.strip() or settings.sender_title}
+    row = db.get(KV, "sender")
+    if row is None:
+        db.add(KV(key="sender", value=value))
+    else:
+        row.value = value
+    db.commit()
+    _load_sender()
+    return JSONResponse({"ok": True, "sender": value, "rewrite_started": pipeline.run_async("rewrite")})
+
+
 @app.post("/api/import-leads")
 async def cron_import(request: Request, token: str = "", db: Session = Depends(get_db)):
     """Перенос уже проанализированных лидов (с компьютера на сервер). Защищён CRON_TOKEN."""
