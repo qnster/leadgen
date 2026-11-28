@@ -7,7 +7,7 @@
 import random
 from collections import defaultdict
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .models import POSITIVE_REPLIES, Message, Reply
@@ -47,7 +47,9 @@ def segment_of(company) -> str:
 def _counts(db: Session) -> dict[tuple[str, str], list[int]]:
     """(группа ниш, угол) -> [отправлено, позитивных]."""
     rows = db.execute(select(Message).where(Message.kind == "first", Message.variant.isnot(None),
-                                            Message.status.in_(["sent", "bounced"]))).scalars().all()
+                                            Message.status.in_(["sent", "bounced"]),
+                                            or_(Message.smtp_message_id.is_(None),
+                                                Message.smtp_message_id.notlike("<dry-%")))).scalars().all()
     positive = {cid for (cid,) in db.execute(select(Reply.company_id).where(
         Reply.category.in_(list(POSITIVE_REPLIES)))).all()}
     out: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])

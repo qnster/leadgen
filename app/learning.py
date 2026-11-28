@@ -7,7 +7,7 @@
 """
 from collections import defaultdict
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .models import KV, POSITIVE_REPLIES, ChatMessage, Company, Conversation, Event, Message, Reply
@@ -25,8 +25,10 @@ _cache: dict = {}
 
 def _outcomes(db: Session) -> tuple[dict[int, Company], set[int], set[int], dict[int, str]]:
     contacted, success, channel = set(), set(), {}
+    # Письма в режиме DRY RUN помечены отправленными, но не ушли — ответов на них быть не может
+    real = or_(Message.smtp_message_id.is_(None), Message.smtp_message_id.notlike("<dry-%"))
     for (cid,) in db.execute(select(Message.company_id).where(Message.status.in_(["sent", "bounced"]),
-                                                             Message.is_demo.is_(False))).all():
+                                                             Message.is_demo.is_(False), real)).all():
         contacted.add(cid)
         channel[cid] = "email"
     rows = db.execute(select(Conversation.company_id, Conversation.channel).join(ChatMessage).where(
