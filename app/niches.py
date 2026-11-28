@@ -110,10 +110,6 @@ def guess(company, fresh: bool = False) -> str | None:
     if not smb and any(s.type == "nocode_platform" for s in company.signals):
         return "nocode_rescue"
     for s in company.signals:
-        if s.type == "yc_startup":
-            n = from_yc(s.detail)
-            if n:
-                return n
         if s.type == "funding_round" and (s.detail or {}).get("sector"):
             n = from_text(s.detail["sector"], ("startup", "partner", "excluded"))
             if n:

@@ -84,6 +84,9 @@ def explain(company: Company) -> list[str]:
     return out
 
 
+IGNORED_SIGNALS = {"yc_startup"}  # источник YC отключён — его сигнал в балл не идёт
+
+
 def apply(company: Company) -> None:
     ai_niche = (company.brief or {}).get("niche")
     if ai_niche and niches.get(ai_niche):
@@ -92,6 +95,8 @@ def apply(company: Company) -> None:
         company.niche = niches.guess(company, fresh=True)
     by_type: dict[str, float] = {}
     for s in company.signals:
+        if s.type in IGNORED_SIGNALS:
+            continue
         by_type[s.type] = max(by_type.get(s.type, 0), signal_weight(s))
     miss = 1.0
     for w in by_type.values():

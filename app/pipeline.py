@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from datetime import timedelta
 
 from . import ai, compliance, enrich, experiments, learning, niches, outreach, scoring
-from .collectors import appstore, funding, hn, jobs, local_business, news, remote_jobs, tenders, yc
+from .collectors import appstore, funding, hn, jobs, local_business, news, remote_jobs, tenders
 from .collectors.common import is_suppressed
 from .config import settings
 from .db import SessionLocal
@@ -26,7 +26,6 @@ RUN_KINDS = {
     "collect_tenders": "Тендеры",
     "collect_hn": "Сигналы: Hacker News (вакансии, запросы на подрядчика)",
     "rescore": "Пересчитать качество лидов",
-    "collect_yc": "Сигналы: стартапы YC, которые нанимают",
     "collect_local": "Малый бизнес (карты)",
     "messenger": "Мессенджеры: диалоги, отправка, ответы",
     "tick": "Текущая работа: мессенджеры, отправка, ответы",
@@ -323,8 +322,33 @@ def daily_digest(db: Session, log=print) -> None:
     log(f"Сводка отправлена: {channel}")
 
 
+YC_RETIRED_NOTE = "Источник YC отключён: правила YC запрещают коммерческое использование данных каталога."
+OPEN_STATUSES = ("new", "enriched", "needs_domain", "queued", "linkedin_task", "manual_review")
+
+
+def retire_yc(db: Session, log=print) -> int:
+    """Лиды, пришедшие только из каталога YC и без контакта с нами, выводим из работы (статус «Не подходит»).
+    Лиды с другими сигналами (вакансии, раунды, приложение) остаются — их нашли в других источниках."""
+    rows = db.scalars(select(Company).where(Company.source == "yc", Company.status.in_(OPEN_STATUSES),
+                                            Company.is_demo.is_(False))).all()
+    n = 0
+    for c in rows:
+        if any(s.type != "yc_startup" for s in c.signals):
+            continue
+        c.status, c.compliance_note = "disqualified", YC_RETIRED_NOTE
+        for m in c.messages:
+            if m.status in ("draft", "approved"):
+                m.status = "cancelled"
+        n += 1
+    db.commit()
+    if n:
+        log(f"Источник YC отключён: из работы выведено {n} лидов, у которых нет других сигналов")
+    return n
+
+
 def rescore_all(db: Session, log=print) -> int:
     """Сигналы стареют каждый день — пересчитываем качество всех обработанных лидов."""
+    retire_yc(db, log)
     learning.refresh(db, log)
     reengage(db, log)
     escalate(db, log)
@@ -389,8 +413,6 @@ def run(kind: str) -> int | None:
             stats["news"] = news.collect(db, log)
         if kind in ("collect_hn", "full"):
             stats["hn"] = hn.collect(db, log)
-        if kind in ("collect_yc", "full"):
-            stats["yc"] = yc.collect(db, log)
         if kind in ("collect_jobs", "full"):
             stats["jobs"] = jobs.collect(db, log)
         if kind in ("collect_remote", "full"):
