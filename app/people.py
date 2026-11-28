@@ -1,11 +1,9 @@
 """ЛПР: кто в компании принимает решение и как с ним связаться.
 
-Источники (все бесплатные): страница компании в каталоге YC (основатели с LinkedIn и X), заявка SEC Form D
-(руководители и директора), имя владельца с сайта (AI-бриф), личные LinkedIn-профили со страниц сайта,
-автор поста на Hacker News.
+Источники — только открытые данные: заявка SEC Form D (руководители и директора), имя владельца с сайта
+компании (AI-бриф), личные LinkedIn-профили со страниц её сайта, автор поста на Hacker News.
+Каталог YC не парсим: его правила запрещают парсинг, коммерческое использование и сбор контактов.
 """
-import html as htmllib
-import json
 import re
 
 from sqlalchemy import select
@@ -55,53 +53,39 @@ def best(c: Company) -> dict | None:
     return ppl[0] if ppl else None
 
 
-def yc_founders(client, url: str) -> list[dict]:
-    """Основатели со страницы компании в каталоге YC: имя, должность, LinkedIn, X."""
-    r = client.get(url)
-    if r.status_code != 200:
-        return []
-    text = htmllib.unescape(r.text)
-    i = text.find('"founders":[')
-    if i < 0:
-        return []
-    try:
-        arr, _ = json.JSONDecoder().raw_decode(text[i + len('"founders":'):])
-    except ValueError:
-        return []
-    return [{"name": f.get("full_name"), "title": f.get("title") or "Founder",
-             "linkedin": (f.get("linkedin_url") or None), "twitter": (f.get("twitter_url") or None), "source": "YC"}
-            for f in arr if f.get("full_name")]
+def purge_yc(c: Company) -> bool:
+    """Удаляет людей, собранных со страниц каталога YC: правила сайта YC запрещают парсинг и сбор контактов."""
+    audit = dict(c.audit or {})
+    ppl = audit.get("people") or []
+    yc_names = {p.get("name") for p in ppl if p.get("source") == "YC"}
+    if not yc_names:
+        return False
+    audit["people"] = [p for p in ppl if p.get("source") != "YC"]
+    c.audit = audit
+    brief = dict(c.brief or {})
+    if brief.get("owner_name") in yc_names:
+        brief.pop("owner_name", None)
+        brief.pop("owner_title", None)
+        c.brief = brief
+    return True
 
 
 def enrich_people(db: Session, log=print, limit: int = 60) -> int:
-    """Находит основателей у стартапов YC (по странице каталога) и записывает лучшего ЛПР в бриф."""
-    from .collectors.common import http_client
-    rows = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.source.in_(["yc", "hn", "news", "sec_form_d",
-                                                                                           "jobs", "remote_jobs"]),
+    """ЛПР из открытых данных без парсинга чужих сайтов: руководители из заявок SEC Form D, имена с сайта
+    компании, автор поста на HN. Лучший ЛПР записывается в бриф. Заодно чистит данные, собранные со
+    страниц YC раньше (их правила это запрещают)."""
+    rows = db.scalars(select(Company).where(Company.is_demo.is_(False),
                                             Company.status.notin_(["disqualified", "unsubscribed", "lost"]))
-                      .order_by(Company.score.desc().nullslast()).limit(1500)).all()
-    # сначала те, у кого есть страница YC (там основатели), затем остальные — по баллу
-    todo = [c for c in rows if "people_checked" not in (c.audit or {})]
-    todo.sort(key=lambda c: (not any(s.type == "yc_startup" for s in c.signals), -(c.score or 0)))
-    todo = todo[:limit]
-    found = 0
-    with http_client(timeout=15) as client:
-        for c in todo:
-            audit = dict(c.audit or {})
-            people = list(audit.get("people") or [])
-            yc = next((s.evidence_url for s in c.signals if s.type == "yc_startup" and s.evidence_url), None)
-            if yc:
-                try:
-                    people += yc_founders(client, yc)
-                except Exception:
-                    pass
-            audit["people"] = people
-            audit["people_checked"] = utcnow().isoformat(timespec="seconds")
-            c.audit = audit
-            top = best(c)
-            if top and not (c.brief or {}).get("owner_name"):
-                c.brief = {**(c.brief or {}), "owner_name": top["name"], "owner_title": top.get("title")}
-                found += 1
-            db.commit()
-    log(f"ЛПР: проверено компаний {len(todo)}, найдено имён {found}")
+                      .order_by(Company.score.desc().nullslast()).limit(3000)).all()
+    purged = found = 0
+    for c in rows:
+        if purge_yc(c):
+            purged += 1
+        top = best(c)
+        if top and found < limit and not (c.brief or {}).get("owner_name"):
+            c.brief = {**(c.brief or {}), "owner_name": top["name"], "owner_title": top.get("title")}
+            found += 1
+        c.audit = {**(c.audit or {}), "people_checked": utcnow().isoformat(timespec="seconds")}
+    db.commit()
+    log(f"ЛПР: найдено имён {found}" + (f", удалены данные со страниц YC у {purged} компаний" if purged else ""))
     return found
