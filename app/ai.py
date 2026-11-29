@@ -338,6 +338,8 @@ HUMAN_STYLE = (
     "'curious', 'quick question', 'I hope', 'reaching out', 'leverage', 'streamline', 'game-changer', 'seamless'. "
     "No sales: never describe our services, never name our company, never offer anything or ask for a call. "
     "Never introduce yourself and never write the sender's name: no 'Roman here', 'I'm Roman', 'this is Roman', 'my name is', no signature, no sign-off. "
+    "Never add opt-out or softener phrases: no 'no worries if not', 'no worries', 'no pressure', 'if this isn't "
+    "relevant', 'feel free to ignore', 'totally fine if not'. End with the question. "
     "Frame every message as ONE of two honest questions, preferring (a): (a) a PRODUCT question, like a fellow founder or product "
     "person asking about a specific feature, design decision, roadmap or how something in their app or site works "
     "and why; or (b) a PARTNER question, like someone exploring a possible partnership: do they build it in-house "
@@ -358,6 +360,8 @@ def humanize(text: str, limit: int = 200) -> str:
     t = t.replace("\u2014", ", ").replace("\u2013", "-").replace(" , ", ", ").replace(",,", ",")
     t = t.replace("\u201c", "").replace("\u201d", "").replace("\u2019", "'").replace("\u2018", "'")
     t = _re.sub(r"[ \t]+", " ", t).replace(" ,", ",").strip()
+    t = _re.sub(r"[,.]?\s*(and\s+)?(it'?s\s+)?(totally\s+fine|no\s+worries|no\s+pressure)(\s+(at\s+all|if\s+not|either\s+way))?[.!]*\s*$",
+                "", t, flags=_re.I).strip()
     if len(t) <= limit:
         return t
     cut = t[:limit]
@@ -376,7 +380,7 @@ CHANNEL_SYSTEM = (
     "channel: WhatsApp and Telegram are the most casual, like texting a person; Instagram and Facebook can refer to "
     "their page or posts in a relaxed way; LinkedIn and X are peer to peer; email is a touch more complete but still "
     "short. Start with 'Hi <first name>,' when the owner's name is known, else just 'Hi,'. Do not introduce "
-    "yourself. In messengers you may end with a light opt-out like 'no worries if not'. "
+    "yourself. End with the question itself, nothing after it. "
     "For email also write 3 different subject lines: lowercase, 2-5 words, about their product or the question "
     "(e.g. 'offline mode in <app>', '<feature> question'), no clickbait, no 'quick question', no company of ours. "
 )
@@ -488,7 +492,7 @@ GREETING_SYSTEM = (
     "You write the very first message to a small-business owner in a messenger (Telegram, WhatsApp, Instagram or "
     "Facebook). It starts a conversation, it does not sell: do not introduce yourself or write any name or company, ask ONE "
     "specific, easy question about something visible on their website or listing (use only the facts given), "
-    "and end with a short opt-out line like 'If this isn't relevant, just say so and I won't message again.' "
+    "and end with that question, nothing after it. "
     "No links, no emojis, no pitch, max 200 characters. Answer with a single JSON object."
 )
 
@@ -497,8 +501,7 @@ def write_greeting(company, owner_name: str | None) -> str:
     me = settings.sender_name.split()[0]
     if not settings.ai_enabled:
         hi = f"Hi {owner_name.split()[0]}!" if owner_name else "Hi!"
-        return (f"{hi} Are you the right person to ask about the {company.name} website? "
-                f"If this isn't relevant, just say so and I won't message again.")
+        return (f"{hi} Are you the right person to ask about the {company.name} website?")
     b = company.brief or {}
     facts = {"summary": b.get("summary"), "website_problems": b.get("website_problems"),
              "hooks": b.get("hooks"), "signals": [s.title for s in company.signals][:4]}
@@ -511,8 +514,7 @@ Return JSON: {{"text": "message in English"}}"""
                                     effort="low"))["text"])
     except Exception:
         hi = f"Hi {owner_name.split()[0]}!" if owner_name else "Hi!"
-        return (f"{hi} Are you the right person to ask about the {company.name} website? "
-                f"If this isn't relevant, just say so and I won't message again.")
+        return (f"{hi} Are you the right person to ask about the {company.name} website?")
 
 
 PITCH_SYSTEM = (
@@ -699,7 +701,7 @@ Return JSON: {{"body": "follow-up text"}}"""
 
 def template_followup(step: int, last: bool = False) -> str:
     if last:
-        return "Last note from me — if this isn't a priority right now, no worries. Should I check back next quarter?"
+        return "Last note from me. Is this something for later in the year, or should I ask someone else?"
     if step == 2:
         return "Bumping this in case it got buried. Is there someone else I should ask?"
     return "One more thought on this. Is it something you're working on now, or later in the year?"
