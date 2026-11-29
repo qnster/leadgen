@@ -86,6 +86,8 @@
     {% if t.followup and not t.has_fu %}<form method="post" action="/leads/{{ c.id }}/followup" class="inline" style="margin-top:6px"><input type="hidden" name="next" value="{{ next }}"><button class="primary">Написать повторное касание</button></form>{% endif %}
   </div>
   <div class="lead-foot">
+    {% if c.status == 'awaiting' %}<span class="pill ok">⏳ Жду ответа{{ ' · написал ' ~ t.last.strftime('%d.%m') if t.last }}</span>
+    {% elif c.status in ('linkedin_task', 'queued', 'manual_review', 'contacted') %}<form method="post" action="/leads/{{ c.id }}/awaiting" class="inline"><input type="hidden" name="next" value="{{ next }}"><button class="primary" title="Лид уйдёт из задач; через 7 дней без ответа вернётся с повторным касанием">✓ Отправил сообщения → жду ответа</button></form>{% endif %}
     {% if c.next_step or c.next_at %}<span class="pill {{ 'bad' if c.next_at and c.next_at.date() < now_date else 'accent' }}">→ {{ c.next_step or 'шаг' }}{{ ' · ' ~ c.next_at.strftime('%d.%m') if c.next_at }}</span>{% endif %}
     {{ quick_tag(c, next) }}
     {{ quick_note(c, next) }}

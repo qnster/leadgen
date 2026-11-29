@@ -12,6 +12,7 @@
     <a href="/" class="{{ 'active' if path == '/' }}">Дашборд</a>
     <a href="/analytics" class="{{ 'active' if path == '/analytics' }}">Аналитика</a>
     <a href="/leads" class="{{ 'active' if path.startswith('/leads') }}">Лиды</a>
+    <a href="/awaiting" class="{{ 'active' if path == '/awaiting' }}">Жду ответа</a>
     <a href="/sent" class="{{ 'active' if path == '/sent' }}">Отправленные</a>
     <a href="/pipeline" class="{{ 'active' if path == '/pipeline' }}">Воронка</a>
     <a href="/review" class="{{ 'active' if path == '/review' }}">Проверка писем {% if nav_review %}<span class="badge">{{ nav_review }}</span>{% endif %}</a>

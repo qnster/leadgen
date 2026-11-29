@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Жду ответа{% endblock %}
+{% block content %}
+{% from "_macros.html" import task_card with context %}
+{% set due = tasks|selectattr('followup')|list %}
+<h1>Жду ответа <span class="muted">{{ tasks|length }}</span></h1>
+<p class="small muted">Лиды, которым вы написали и нажали «Отправил сообщения → жду ответа». Их нет на дашборде.
+Когда ответят — смените статус на «Ответил». Сверху те, кто молчит больше 7 дней: им пора написать повторное касание{{ ' (' ~ due|length ~ ')' if due }}.</p>
+{% for t in tasks %}{{ task_card(t, '/awaiting#lead-' ~ t.c.id, loop.index) }}
+{% else %}<div class="card muted">Пока пусто. На дашборде после отправки нажмите «✓ Отправил сообщения → жду ответа».</div>{% endfor %}
+{% endblock %}

@@ -393,6 +393,23 @@ def lead_sent(request: Request, cid: int, channel: str = Form("linkedin"), next:
                 f"{c.name if c else ''}: отмечено — отправлено ({labels.get(channel, channel)})")
 
 
+@app.post("/leads/{cid}/awaiting", dependencies=[Depends(auth)])
+def lead_awaiting(request: Request, cid: int, next: str = Form("/"), db: Session = Depends(get_db)):
+    """«Отправил сообщения»: лид уходит из задач в статус «Жду ответа». Через 7 дней без ответа
+    он вернётся в задачи с повторным касанием."""
+    c = db.get(Company, cid)
+    if c:
+        touched = db.scalar(select(func.count()).select_from(Event).where(
+            Event.company_id == cid, Event.kind == "manual_sent"))
+        if not touched:  # ни один канал не отмечен — считаем, что написали, чтобы пошёл отсчёт до повтора
+            db.add(Event(company_id=cid, kind="manual_sent", meta={"channel": "all"}))
+        c.status = "awaiting"
+        db.add(Event(company_id=cid, kind="awaiting"))
+        db.commit()
+    return back(request, next if next.startswith("/") else f"/leads/{cid}",
+                f"{c.name if c else ''}: жду ответа. Если ответа не будет 7 дней, лид вернётся с повторным касанием")
+
+
 @app.post("/leads/{cid}/next", dependencies=[Depends(auth)])
 def lead_next(request: Request, cid: int, next_step: str = Form(""), next_at: str = Form(""), next: str = Form(""),
               db: Session = Depends(get_db)):
@@ -555,6 +572,11 @@ def note_delete(request: Request, nid: int, db: Session = Depends(get_db)):
         db.delete(n)
         db.commit()
     return back(request, f"/leads/{cid}" if cid else "/", "Заметка удалена")
+
+
+@app.get("/awaiting", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def awaiting_page(request: Request, db: Session = Depends(get_db)):
+    return render(request, db, "awaiting.html", tasks=metrics_mod.awaiting(db))
 
 
 @app.get("/sent", response_class=HTMLResponse, dependencies=[Depends(auth)])

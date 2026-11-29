@@ -237,7 +237,7 @@ def speed_to_lead(db: Session, days: int = 90) -> dict:
     return {"replies": len(reps), "answered": len(hours), "median_hours": median, "waiting_over_4h": waiting}
 
 
-TASK_STATUSES = ["linkedin_task", "queued", "manual_review", "contacted"]
+TASK_STATUSES = ["linkedin_task", "queued", "manual_review", "contacted", "awaiting"]
 
 
 def manual_sent_today(db: Session) -> int:
@@ -321,6 +321,9 @@ def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -
                 ch["subjects"] = msgs.get("email_subjects") or ([msgs["email_subject"]] if msgs.get("email_subject") else [])
                 ch["url"] = channels.mailto(ch["handle"], (ch["subjects"] or [None])[0], ch["text"])
         fu = b.get("msgs_fu") or {}
+        # «Жду ответа»: лида нет на дашборде, он на вкладке /awaiting
+        if c.status == "awaiting" and only_ids is None:
+            continue
         if last and now - last > timedelta(days=7):
             for ch in chs:
                 if fu.get(ch["kind"]):
@@ -340,6 +343,14 @@ def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -
         })
     items.sort(key=lambda t: (t["group"], scoring.priority_key(t["c"])))
     return items[:limit]
+
+
+def awaiting(db: Session) -> list[dict]:
+    """Вкладка «Жду ответа»: сначала те, кому пора повторить (7+ дней без ответа), потом свежие."""
+    ids = list(db.scalars(select(Company.id).where(Company.status == "awaiting", Company.is_demo.is_(False))))
+    items = task_list(db, limit=1000, only_ids=ids) if ids else []
+    items.sort(key=lambda t: (not t["followup"], t["last"] or utcnow()))
+    return items
 
 
 def sent_leads(db: Session, tag: str = "", status: str = "") -> list[dict]:
@@ -377,7 +388,7 @@ def plan_today(db: Session) -> list[Company]:
                       .order_by(Company.next_at)).all()
 
 
-PIPELINE = [("contacted", "В контакте"), ("replied", "Ответил"), ("meeting", "Встреча"),
+PIPELINE = [("contacted", "В контакте"), ("awaiting", "Жду ответа"), ("replied", "Ответил"), ("meeting", "Встреча"),
             ("proposal", "КП отправлено"), ("won", "Сделка"), ("nurture", "Не сейчас"), ("lost", "Отказ")]
 
 

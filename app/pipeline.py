@@ -228,7 +228,7 @@ def _last_sent(c: Company):
 def reengage(db: Session, log=print) -> int:
     """Повторный заход: лид молчал или просил «не сейчас», а теперь появился новый сигнал."""
     cutoff = utcnow() - timedelta(days=settings.reengage_days)
-    rows = db.scalars(select(Company).where(Company.status.in_(["contacted", "nurture"]),
+    rows = db.scalars(select(Company).where(Company.status.in_(["contacted", "awaiting", "nurture"]),
                                             Company.is_demo.is_(False))).all()
     n = 0
     for c in rows:
@@ -255,7 +255,7 @@ def escalate(db: Session, log=print, limit: int = 20) -> int:
     """Второе касание в LinkedIn параллельно письмам: через ESCALATE_DAYS после первого письма без ответа
     (A и B). Письма-продолжения при этом идут своим чередом. LinkedIn — не больше ~20–25 запросов в неделю."""
     cutoff = utcnow() - timedelta(days=settings.escalate_days)
-    rows = db.scalars(select(Company).where(Company.status == "contacted", Company.tier.in_(["A", "B"]),
+    rows = db.scalars(select(Company).where(Company.status.in_(["contacted", "awaiting"]), Company.tier.in_(["A", "B"]),
                                             Company.is_demo.is_(False))).all()
     n = 0
     for c in rows:

@@ -18,6 +18,7 @@ STATUS_LABELS = {
     "linkedin_task": "Ручная задача (LinkedIn / форма)",
     "queued": "Письмо готовится",
     "contacted": "В контакте",
+    "awaiting": "Жду ответа",
     "replied": "Ответил",
     "nurture": "Не сейчас",
     "meeting": "Встреча",
