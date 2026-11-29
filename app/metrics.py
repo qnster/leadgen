@@ -237,7 +237,19 @@ def speed_to_lead(db: Session, days: int = 90) -> dict:
     return {"replies": len(reps), "answered": len(hours), "median_hours": median, "waiting_over_4h": waiting}
 
 
-TASK_STATUSES = ["linkedin_task", "queued", "manual_review", "contacted", "awaiting"]
+TASK_STATUSES = ["linkedin_task", "queued", "manual_review", "contacted", "awaiting", "replied"]
+
+
+def threads(db: Session, ids: list[int]) -> dict[int, dict[str, list]]:
+    """{компания: {канал: [сообщения переписки по порядку]}}"""
+    from .models import ThreadMessage
+    out: dict[int, dict[str, list]] = defaultdict(lambda: defaultdict(list))
+    if not ids:
+        return out
+    for m in db.scalars(select(ThreadMessage).where(ThreadMessage.company_id.in_(ids))
+                        .order_by(ThreadMessage.created_at, ThreadMessage.id)):
+        out[m.company_id][m.channel].append(m)
+    return out
 
 
 def manual_sent_today(db: Session) -> int:
@@ -302,6 +314,7 @@ def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -
     rows = db.scalars(stmt.order_by(Company.score.desc()).limit(300 if only_ids is None else 2000)).all()
     touches = channel_touches(db, [c.id for c in rows])
     missing = channel_touches(db, [c.id for c in rows], "contact_not_found")
+    thr = threads(db, [c.id for c in rows])
     now = utcnow()
     items = []
     for c in rows:
@@ -317,12 +330,23 @@ def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -
             ch["sent_at"] = done.get(ch["kind"])
             nf = missing.get(c.id, {}).get(ch["kind"])
             ch["not_found_at"] = nf if nf and not (ch["sent_at"] and ch["sent_at"] > nf) else None
+            th = thr.get(c.id, {}).get(ch["kind"], [])
+            ch["thread"] = [m for m in th if m.status != "draft"]
+            ch["draft"] = next((m for m in reversed(th) if m.status == "draft"), None)
+            if ch["draft"]:
+                subj = (msgs.get("email_subjects") or [msgs.get("email_subject") or "your product"])[0]
+                ch["draft_url"] = (channels.mailto(ch["handle"], "Re: " + subj, ch["draft"].text)
+                                   if ch["kind"] == "email" else ch["url"])
             if ch["kind"] == "email" and ch["text"]:
                 ch["subjects"] = msgs.get("email_subjects") or ([msgs["email_subject"]] if msgs.get("email_subject") else [])
                 ch["url"] = channels.mailto(ch["handle"], (ch["subjects"] or [None])[0], ch["text"])
         fu = b.get("msgs_fu") or {}
+        has_draft = any(ch.get("draft") for ch in chs)
         # «Жду ответа»: лида нет на дашборде, он на вкладке /awaiting
         if c.status == "awaiting" and only_ids is None:
+            continue
+        # «Ответил» — на дашборде, только пока ждёт нашего ответа (есть черновик)
+        if c.status == "replied" and only_ids is None and not has_draft:
             continue
         if last and now - last > timedelta(days=7):
             for ch in chs:
@@ -334,7 +358,8 @@ def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -
             "why": (scoring.explain(c) or [""])[:2], "channels": chs, "kinds": {ch["kind"] for ch in chs},
             # каналы, где контакт не найден, не поднимают лида; все не найдены — в конец списка.
             # Но в день действия лид стоит на месте с отметкой, чтобы не пропадать из виду.
-            "group": _group(c, chs, now),
+            "group": -1 if has_draft else _group(c, chs, now),
+            "has_draft": has_draft,
             "all_not_found": bool(chs) and all(ch["not_found_at"] for ch in chs),
             "last": last,
             "done_today": bool(last and last.date() == now.date()),

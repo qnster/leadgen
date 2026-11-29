@@ -513,6 +513,65 @@ Return JSON: {{"text": "message in English"}}"""
         return (f"{hi} Are you the right person to ask about the {company.name} website?")
 
 
+CONVO_SYSTEM = (
+    "You continue a manual conversation that started with our short product question to a founder or business "
+    "owner. They replied. Write OUR next message so the conversation moves one step closer to a paid project, "
+    "without being pushy. Stages by how many replies they have sent: "
+    "1st reply: react to what they actually said (one specific, thoughtful remark that shows product sense), then "
+    "say in one short sentence who we are (a small product studio that builds web and mobile apps; name it only as "
+    "'White Digital' if it fits), and ask one question that reveals a need, like what is next on their roadmap, "
+    "what is hard to ship right now, or whether they ever bring in outside help. "
+    "2nd reply: if there is any need or interest, offer ONE concrete, low-effort next step tied to what they said: "
+    "a 15-minute call, a short written teardown of that part of their product, or a quick clickable prototype. "
+    "3rd reply and later: move to scheduling or scope (what they want, timeline, who decides), still short. "
+    "If they are negative or say they have no need, thank them, leave the door open for later in one line and stop "
+    "selling. If they ask to stop, only close politely. "
+    "Write in the language they used (English by default). Never address them by name. No em dashes, no emojis, "
+    "no exclamation marks, no buzzwords, no flattery, no invented facts, case results or prices. "
+    "Messengers and LinkedIn: max 300 characters. Email: max 600 characters, no subject, no signature. "
+    "Answer with a single JSON object and nothing else."
+)
+
+
+def next_message(company, channel: str, history: list[dict]) -> dict:
+    """Следующее сообщение в ручной переписке: ближе к продаже, по стадии разговора."""
+    replies = sum(1 for m in history if m["direction"] == "in")
+    last_in = next((m["text"] for m in reversed(history) if m["direction"] == "in"), "")
+    if not settings.ai_enabled:
+        stop = any(k in last_in.lower() for k in ("stop", "not interested", "no thanks", "unsubscribe"))
+        msg = ("Understood, thanks for the reply. All the best with the product." if stop else
+               "Thanks, that's helpful. We're a small product studio building web and mobile apps. "
+               "What's the hardest thing to ship on your side right now?")
+        return {"intent": "stop" if stop else "neutral", "message": msg, "stage": "шаблон",
+                "note_ru": "AI выключен, ответ по шаблону."}
+    brief = company.brief or {}
+    _, cases = load_profile()
+    case = next((c for c in cases if c["id"] == brief.get("best_case_id")), None)
+    convo = "\n".join(f"{'US' if m['direction'] == 'out' else 'THEM'}: {m['text']}" for m in history)
+    prompt = f"""Company: {brief.get('brand_name') or company.name} ({company.domain}), country {company.country}
+Summary: {brief.get('summary')}
+Likely pains: {json.dumps(brief.get('pains', []), ensure_ascii=False)[:800]}
+Facts: {json.dumps(brief.get('hooks', []), ensure_ascii=False)[:1200]}
+Our relevant case (mention only if they ask what we have done, never invent numbers): {json.dumps(case, ensure_ascii=False)[:800] if case else 'none'}
+Channel: {channel}
+Their replies so far: {replies}
+Conversation:
+{convo}
+
+Return JSON:
+"intent": one of "positive", "neutral", "negative", "stop",
+"stage": short Russian label of where the deal is now (e.g. "интерес", "есть потребность", "готов к созвону", "отказ"),
+"note_ru": 1-2 Russian sentences for our manager: what they said and what we are aiming for with this message,
+"message": our next message"""
+    try:
+        data = _json(_call(settings.model_write, CONVO_SYSTEM, prompt, max_tokens=4000))
+        limit = 600 if channel == "email" else 300
+        data["message"] = humanize(str(data.get("message") or ""), limit)
+        return data
+    except Exception as exc:
+        return {"intent": "neutral", "message": "", "stage": "", "note_ru": f"Ошибка AI: {str(exc)[:200]}"}
+
+
 PITCH_SYSTEM = (
     "You help a small software agency continue a messenger conversation with a small-business owner who has just "
     "replied. Analyse the business's problems using ONLY the facts provided (website audit, signals, website text, "

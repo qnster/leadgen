@@ -393,6 +393,97 @@ def lead_sent(request: Request, cid: int, channel: str = Form("linkedin"), next:
                 f"{c.name if c else ''}: отмечено — отправлено ({labels.get(channel, channel)})")
 
 
+def _thread_history(db: Session, cid: int, channel: str) -> list[dict]:
+    from .models import ThreadMessage
+    rows = db.scalars(select(ThreadMessage).where(ThreadMessage.company_id == cid, ThreadMessage.channel == channel,
+                                                  ThreadMessage.status != "draft")
+                      .order_by(ThreadMessage.created_at, ThreadMessage.id)).all()
+    return [{"direction": m.direction, "text": m.text} for m in rows]
+
+
+def _draft_next(db: Session, c: Company, channel: str) -> dict:
+    from . import ai
+    from .models import ThreadMessage
+    for d in db.scalars(select(ThreadMessage).where(ThreadMessage.company_id == c.id, ThreadMessage.channel == channel,
+                                                    ThreadMessage.status == "draft")).all():
+        db.delete(d)
+    data = ai.next_message(c, channel, _thread_history(db, c.id, channel))
+    if data.get("message"):
+        db.add(ThreadMessage(company_id=c.id, channel=channel, direction="out", text=data["message"], status="draft",
+                             meta={k: data.get(k) for k in ("intent", "stage", "note_ru")}))
+    return data
+
+
+@app.post("/leads/{cid}/reply", dependencies=[Depends(auth)])
+def lead_reply(request: Request, cid: int, channel: str = Form(...), text: str = Form(...), next: str = Form(""),
+               db: Session = Depends(get_db)):
+    """Ответ клиента, вставленный вручную: сохраняем в переписку и пишем наш следующий ответ (ближе к продаже)."""
+    from .models import ThreadMessage
+    c = db.get(Company, cid)
+    text = text.strip()
+    if not c or not text:
+        return back(request, next or f"/leads/{cid}", "Пустой ответ")
+    has_out = db.scalar(select(func.count()).select_from(ThreadMessage).where(
+        ThreadMessage.company_id == cid, ThreadMessage.channel == channel, ThreadMessage.direction == "out",
+        ThreadMessage.status == "sent"))
+    if not has_out:  # первое наше сообщение — крючок, который ушёл вручную
+        b = c.brief or {}
+        hook = (b.get("msgs") or {}).get(channel) or (b.get("linkedin_note") if channel == "linkedin" else None)
+        sent_at = metrics_mod.channel_touches(db, [cid]).get(cid, {}).get(channel) or utcnow()
+        if hook:
+            db.add(ThreadMessage(company_id=cid, channel=channel, direction="out", text=hook, status="sent",
+                                 created_at=sent_at, sent_at=sent_at))
+    db.add(ThreadMessage(company_id=cid, channel=channel, direction="in", text=text[:5000], status="received"))
+    db.add(Event(company_id=cid, kind="manual_reply", meta={"channel": channel}))
+    db.flush()
+    data = _draft_next(db, c, channel)
+    intent = data.get("intent")
+    if intent == "stop":
+        c.status = "lost"
+    elif c.status in ("new", "enriched", "queued", "linkedin_task", "manual_review", "contacted", "awaiting"):
+        c.status = "replied"
+    c.engaged_at = utcnow()
+    db.commit()
+    tail = {"positive": "интерес", "neutral": "нейтрально", "negative": "отказ", "stop": "просит не писать"}
+    return back(request, next or f"/leads/{cid}",
+                f"{c.name}: ответ сохранён ({tail.get(intent, intent or '—')}). Следующее сообщение готово — проверьте и отправьте")
+
+
+@app.post("/leads/{cid}/thread/{mid}/sent", dependencies=[Depends(auth)])
+def thread_sent(request: Request, cid: int, mid: int, text: str = Form(""), next: str = Form(""),
+                db: Session = Depends(get_db)):
+    from .models import ThreadMessage
+    m = db.get(ThreadMessage, mid)
+    if m and m.company_id == cid:
+        if text.strip():
+            m.text = text.strip()[:5000]
+        m.status, m.sent_at, m.created_at = "sent", utcnow(), utcnow()
+        db.add(Event(company_id=cid, kind="manual_sent", meta={"channel": m.channel, "thread": True}))
+        db.commit()
+    return back(request, next or f"/leads/{cid}", "Отмечено: ответ отправлен. Когда клиент ответит — вставьте его ответ")
+
+
+@app.post("/leads/{cid}/thread/{mid}/regen", dependencies=[Depends(auth)])
+def thread_regen(request: Request, cid: int, mid: int, next: str = Form(""), db: Session = Depends(get_db)):
+    from .models import ThreadMessage
+    m = db.get(ThreadMessage, mid)
+    c = db.get(Company, cid)
+    if m and c and m.company_id == cid:
+        _draft_next(db, c, m.channel)
+        db.commit()
+    return back(request, next or f"/leads/{cid}", "Сообщение написано заново")
+
+
+@app.post("/leads/{cid}/thread/{mid}/delete", dependencies=[Depends(auth)])
+def thread_delete(request: Request, cid: int, mid: int, next: str = Form(""), db: Session = Depends(get_db)):
+    from .models import ThreadMessage
+    m = db.get(ThreadMessage, mid)
+    if m and m.company_id == cid:
+        db.delete(m)
+        db.commit()
+    return back(request, next or f"/leads/{cid}", "Сообщение удалено из переписки")
+
+
 @app.post("/leads/{cid}/awaiting", dependencies=[Depends(auth)])
 def lead_awaiting(request: Request, cid: int, next: str = Form("/"), db: Session = Depends(get_db)):
     """«Отправил сообщения»: лид уходит из задач в статус «Жду ответа». Через 7 дней без ответа

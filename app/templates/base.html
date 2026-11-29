@@ -51,6 +51,10 @@ document.addEventListener('DOMContentLoaded', () => {
 function copyText(text, btn) {
   navigator.clipboard.writeText(text).then(() => { const t = btn.textContent; btn.textContent = 'скопировано ✓'; setTimeout(() => { btn.textContent = t; }, 1200); });
 }
+function copyOpenVal(id, url, btn) {
+  navigator.clipboard.writeText(document.getElementById(id).value).then(() => { btn.textContent = 'Скопировано ✓'; });
+  if (url) window.open(url, '_blank', 'noopener');
+}
 function copyOpen(id, url, btn) {
   const text = document.getElementById(id).innerText;
   navigator.clipboard.writeText(text).then(() => { btn.textContent = 'Скопировано ✓'; });

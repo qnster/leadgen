@@ -69,6 +69,35 @@
         {% if ch.subjects and not ch.is_followup %}<div class="subjects small"><span class="muted">Тема:</span>{% for s in ch.subjects %} <button type="button" class="subj" title="Скопировать тему" onclick="copyText(this.dataset.s, this)" data-s="{{ s }}">⧉ {{ s }}</button>{% endfor %}</div>{% endif %}
         {% if ch.text %}{% if ch.is_followup %}<div class="small" style="color:var(--warn)">Повторное касание</div>{% endif %}<div class="msg-text" id="t-{{ c.id }}-{{ ch.kind }}">{{ ch.text }}</div>
         {% else %}<div class="small muted">Текста для этого канала пока нет.</div>{% endif %}
+        {% if ch.thread %}<div class="thread">
+          {% for m in ch.thread %}{% if not (loop.first and m.direction == 'out' and m.text == ch.text) %}
+          <div class="bubble {{ m.direction }}"><div class="small muted">{{ 'Вы' if m.direction == 'out' else 'Клиент' }} · {{ (m.sent_at or m.created_at).strftime('%d.%m %H:%M') }}
+            <form method="post" action="/leads/{{ c.id }}/thread/{{ m.id }}/delete" class="inline" onsubmit="return confirm('Удалить из переписки?')"><input type="hidden" name="next" value="{{ next }}"><button class="x" title="Удалить">×</button></form></div>{{ m.text }}</div>
+          {% endif %}{% endfor %}
+        </div>{% endif %}
+        {% if ch.draft %}{% set d = ch.draft %}
+        <form method="post" action="/leads/{{ c.id }}/thread/{{ d.id }}/sent" class="draft">
+          <div class="small"><b>Следующее сообщение</b>{% if d.meta and d.meta.stage %} · <span class="pill accent">{{ d.meta.stage }}</span>{% endif %}</div>
+          {% if d.meta and d.meta.note_ru %}<div class="small muted">{{ d.meta.note_ru }}</div>{% endif %}
+          <textarea name="text" id="d-{{ d.id }}" rows="4">{{ d.text }}</textarea>
+          <input type="hidden" name="next" value="{{ next }}">
+          <div class="row" style="gap:4px">
+            <button type="button" class="primary" onclick="copyOpenVal('d-{{ d.id }}', '{{ ch.draft_url }}', this)">Скопировать и открыть</button>
+            <button type="submit">Отправил</button>
+            <button type="submit" class="ghost" formaction="/leads/{{ c.id }}/thread/{{ d.id }}/regen">↻ Написать заново</button>
+          </div>
+        </form>
+        {% endif %}
+        {% if ch.sent_at or ch.thread %}
+        <details class="reply-box">
+          <summary>↩ Клиент ответил{{ ' ещё раз' if ch.thread }}</summary>
+          <form method="post" action="/leads/{{ c.id }}/reply">
+            <input type="hidden" name="channel" value="{{ ch.kind }}"><input type="hidden" name="next" value="{{ next }}">
+            <textarea name="text" rows="3" placeholder="Вставьте ответ клиента" required></textarea>
+            <button class="primary">Сохранить и написать ответ</button>
+          </form>
+        </details>
+        {% endif %}
       </div>
       <div class="msg-actions">
         {% if ch.not_found_at %}

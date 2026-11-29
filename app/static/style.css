@@ -117,3 +117,13 @@ button.ghost:hover{color:var(--bad);border-color:var(--bad)}
 button.subj{padding:1px 8px;font-size:12px;border-radius:999px;background:var(--bg);border:1px solid var(--line, #ddd);cursor:copy}
 .copy-row{display:flex;gap:4px}
 button.mini-btn{padding:3px 8px;font-size:12px;flex:1}
+.thread{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.bubble{max-width:85%;padding:6px 10px;border-radius:10px;white-space:pre-wrap;font-size:14px}
+.bubble.out{align-self:flex-end;background:#e7f0ff}
+.bubble.in{align-self:flex-start;background:#fff;border:1px solid #e3e6ea}
+.bubble button.x{border:0;background:none;padding:0 4px;color:#999;cursor:pointer;font-size:13px}
+.draft{margin-top:8px;padding:8px;border:1px dashed var(--accent);border-radius:10px;background:#fff}
+.draft textarea,.reply-box textarea{width:100%;box-sizing:border-box;margin:4px 0;font:inherit;font-size:14px}
+.reply-box{margin-top:6px}
+.reply-box summary{cursor:pointer;color:var(--accent);font-size:13px}
+@media (prefers-color-scheme: dark){.bubble.out{background:#1e2a3d}.bubble.in{background:#1b1d21;border-color:#333}.draft{background:transparent}}

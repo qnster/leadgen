@@ -313,5 +313,19 @@ class LeadNote(Base):
     company = relationship("Company", back_populates="notes")
 
 
+class ThreadMessage(Base):
+    """Ручная переписка с лидом по каналу: наш крючок, ответ клиента, наш следующий ответ (черновик → отправлено)."""
+    __tablename__ = "lead_thread"
+    id = Column(Integer, primary_key=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), index=True)
+    channel = Column(String(20))
+    direction = Column(String(3))            # out / in
+    text = Column(Text)
+    status = Column(String(12), default="sent", index=True)  # draft / sent / received
+    meta = Column(JSON)                      # intent, stage, совет менеджеру
+    created_at = Column(DateTime, default=utcnow, index=True)
+    sent_at = Column(DateTime)
+
+
 TAG_SUGGESTIONS = ["интересно", "ждём ответа", "созвон", "нужно КП", "follow-up", "не сейчас", "партнёр",
                    "горячий", "холодный", "нет ЛПР", "нет контакта", "отказ"]
