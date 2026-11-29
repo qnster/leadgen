@@ -1,13 +1,20 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2f6fde"><meta name="apple-mobile-web-app-capable" content="yes">
 <title>{% block title %}Лидогенератор{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+<header class="topbar">
+  <button type="button" class="menu-btn" onclick="toggleMenu()" aria-label="Меню">☰</button>
+  <a href="/" class="tb-brand">Лидогенератор</a>
+  {% if running %}<span class="pill accent">идёт запуск</span>{% endif %}
+</header>
+<div class="nav-backdrop" onclick="toggleMenu()"></div>
 <div class="layout">
-  <nav class="side">
+  <nav class="side" id="side">
     <div class="brand">Лидогенератор</div>
     <a href="/" class="{{ 'active' if path == '/' }}">Дашборд</a>
     <a href="/analytics" class="{{ 'active' if path == '/analytics' }}">Аналитика</a>
@@ -36,8 +43,16 @@
     {% block content %}{% endblock %}
   </main>
 </div>
+<nav class="tabbar">
+  <a href="/" class="{{ 'active' if path == '/' }}"><span>▦</span>Дашборд</a>
+  <a href="/awaiting" class="{{ 'active' if path == '/awaiting' }}"><span>⏳</span>Жду ответа</a>
+  <a href="/leads" class="{{ 'active' if path.startswith('/leads') }}"><span>☰</span>Лиды</a>
+  <a href="/pipeline" class="{{ 'active' if path == '/pipeline' }}"><span>▥</span>Воронка</a>
+  <button type="button" onclick="toggleMenu()"><span>⋯</span>Ещё</button>
+</nav>
 <datalist id="tag-suggestions">{% for t in TAG_SUGGESTIONS %}<option value="{{ t }}">{% endfor %}</datalist>
 <script>
+function toggleMenu() { document.body.classList.toggle('menu-open'); }
 function toggleColl(key) {
   const el = document.getElementById(key);
   el.classList.toggle('collapsed');

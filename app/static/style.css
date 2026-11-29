@@ -127,3 +127,76 @@ button.mini-btn{padding:3px 8px;font-size:12px;flex:1}
 .reply-box{margin-top:6px}
 .reply-box summary{cursor:pointer;color:var(--accent);font-size:13px}
 @media (prefers-color-scheme: dark){.bubble.out{background:#1e2a3d}.bubble.in{background:#1b1d21;border-color:#333}.draft{background:transparent}}
+
+/* ---- mobile ---- */
+.topbar,.tabbar,.nav-backdrop{display:none}
+@media (max-width:900px){
+  body{font-size:15px;-webkit-text-size-adjust:100%}
+  .topbar{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:30;background:var(--card);
+    border-bottom:1px solid var(--border);padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top))}
+  .menu-btn{font-size:20px;padding:4px 10px;border:0;background:none}
+  .tb-brand{font-weight:600;color:var(--text);flex:1}
+  nav.side{display:block;position:fixed;left:0;top:0;bottom:0;z-index:50;height:100dvh;overflow-y:auto;width:260px;
+    transform:translateX(-100%);transition:transform .2s;padding-bottom:24px}
+  nav.side .bottom{position:static;margin-top:12px}
+  nav.side a{padding:11px 12px}
+  body.menu-open nav.side{transform:none;box-shadow:0 0 30px rgba(0,0,0,.25)}
+  body.menu-open .nav-backdrop{display:block;position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.35)}
+  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--card);border-top:1px solid var(--border);
+    padding-bottom:env(safe-area-inset-bottom)}
+  .tabbar a,.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 2px 6px;font-size:11px;
+    color:var(--muted);border:0;background:none;border-radius:0}
+  .tabbar span{font-size:17px;line-height:1}
+  .tabbar a.active{color:var(--accent)}
+  .tabbar a:hover{text-decoration:none}
+  main{padding:12px 10px calc(76px + env(safe-area-inset-bottom))}
+  h1{font-size:19px;margin-bottom:10px}
+  .banner,.flash{font-size:12px;padding:7px 10px}
+  .card{padding:12px;margin-bottom:12px}
+  .row{gap:8px}
+  input,select,textarea{font-size:16px}
+  button,.btn{min-height:38px}
+  dl.kv{grid-template-columns:1fr}dl.kv dt{margin-top:6px}
+  .card table,table.crm{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  th,td{padding:7px 8px}
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .kpi .value{font-size:22px}
+  /* карточка лида */
+  .lead-card{padding:12px 10px;margin:8px 0;border-radius:14px}
+  .lead-head{flex-wrap:wrap;gap:10px}
+  .lead-head>.grow{flex:1 1 calc(100% - 52px)}
+  .avatar{width:34px;height:34px;font-size:15px}
+  .lead-side{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;width:100%}
+  .lead-side select{max-width:55%}
+  .msg{flex-direction:column;gap:6px;padding:10px}
+  .msg>.ch{position:absolute;opacity:0;pointer-events:none}
+  .msg-text{font-size:15px}
+  .msg-actions{flex-direction:row;flex-wrap:wrap;width:100%;min-width:0}
+  .msg-actions>button,.msg-actions>.btn{flex:1 1 45%;min-height:42px;font-size:14px}
+  .msg-actions form.inline{flex:1 1 45%}
+  .msg-actions form.inline button{width:100%;min-height:42px;font-size:14px}
+  .copy-row{width:100%}
+  button.mini-btn{min-height:38px;font-size:13px}
+  button.subj{font-size:13px;padding:4px 10px}
+  .lead-foot{flex-wrap:wrap}
+  .lead-foot form.inline button{min-height:42px}
+  .bubble{max-width:95%;font-size:15px}
+  .draft .row button{flex:1 1 45%;min-height:42px}
+  .reply-box summary{font-size:15px;padding:8px 0}
+  .board .col{min-width:78vw;width:78vw}
+}
+@media (max-width:900px){
+  .tabbar a,.tabbar button{min-width:0;min-height:0;padding:7px 2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  main>.banner:not(:first-child){display:none}
+  main>.banner:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media (max-width:900px){
+  .grid>*,.layout,main{min-width:0;max-width:100%}
+  .card{overflow-x:auto}
+  html,body{overflow-x:hidden}
+}
+@media (max-width:900px){
+  .topbar{position:fixed;left:0;right:0;top:0}
+  body{padding-top:calc(52px + env(safe-area-inset-top))}
+  html{scroll-padding-top:64px}
+}
