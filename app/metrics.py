@@ -161,9 +161,7 @@ def compute(db: Session, days: int = 30) -> dict:
     ]
     tiers = Counter(c.tier or "—" for c in companies if c.status in QUALIFIED)
     signal_counts = Counter(t for (t,) in db.execute(select(Signal.type)).all())
-    usage = outreach.mailbox_usage(db)
-    boxes = [{"email": b["email"], "used": usage.get(b["email"], 0), "limit": int(b.get("daily_limit", 30))}
-             for b in outreach.mailboxes()]
+    boxes = outreach.mailbox_status(db)
     reply_mix = Counter(r.category for r in replies)
 
     return {

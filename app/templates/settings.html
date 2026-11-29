@@ -9,7 +9,8 @@
     <dl class="kv">
       <dt>Отправка</dt><dd>{{ 'DRY RUN (ничего не уходит)' if settings.dry_run else 'боевая' }}</dd>
       <dt>AI</dt><dd>{{ ('включён: ' ~ settings.model_fast ~ ' / ' ~ settings.model_smart) if settings.ai_enabled else 'выключен (шаблоны)' }}</dd>
-      <dt>Автоодобрение</dt><dd>{{ 'да, если проверка ≥ ' ~ settings.judge_threshold if settings.auto_approve else 'нет, каждое письмо смотрит человек' }}</dd>
+      <dt>Автоодобрение</dt><dd>{{ ('да: проверка ≥ ' ~ settings.auto_approve_min ~ ' и категория ' ~ settings.auto_approve_tiers|join('/') ~ ', остальные письма смотрит человек') if settings.auto_approve else 'нет, каждое письмо смотрит человек' }}</dd>
+      <dt>Прогрев ящиков</dt><dd>{{ ('включён: по неделям ' ~ settings.warmup_steps|join(' → ') ~ ' → полный лимит') if settings.warmup else 'выключен' }}</dd>
       <dt>Follow-up</dt><dd>через {{ settings.followup_days|join(', ') }} дн.</dd>
       <dt>Компаний за запуск</dt><dd>{{ settings.max_companies_per_run }}</dd>
       <dt>PageSpeed</dt><dd>{{ 'включён' if settings.pagespeed_enabled else 'выключен' }}{{ ' (с ключом)' if settings.pagespeed_key }}</dd>
@@ -26,7 +27,7 @@
       <dt>Privacy notice</dt><dd>{{ settings.privacy_url or '— (нужен для ЕС/UK)' }}</dd>
     </dl>
     <h2 style="margin-top:16px">Ящики</h2>
-    {% for b in mailboxes %}<div>{{ b.email }} <span class="muted small">лимит {{ b.daily_limit or 30 }}/день</span></div>{% else %}<p class="muted">Не настроены</p>{% endfor %}
+    {% for b in mailboxes %}<div>{{ b.email }} <span class="muted small">сегодня {{ b.used }}/{{ b.limit }}{% if b.warming %} · прогрев, день {{ (b.day or 0) + 1 }}, полный лимит {{ b.daily_limit }}{% endif %}{% if b.paused %} · пауза: недоставка {{ b.paused }}%{% endif %}</span></div>{% else %}<p class="muted">Не настроены</p>{% endfor %}
   </div>
 </div>
 <div class="card row">

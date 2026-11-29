@@ -60,6 +60,12 @@ class Settings:
         self.dry_run = _bool("DRY_RUN", True)
         self.auto_approve = _bool("AUTO_APPROVE", False)
         self.judge_threshold = int(os.getenv("JUDGE_THRESHOLD", "75"))
+        # Автоодобрение строже ручного порога: только лучшие письма и только лиды категорий A/B
+        self.auto_approve_min = int(os.getenv("AUTO_APPROVE_MIN", "85"))
+        self.auto_approve_tiers = [t.strip().upper() for t in os.getenv("AUTO_APPROVE_TIERS", "A,B").split(",") if t.strip()]
+        # Прогрев нового ящика: лимит растёт по неделям 5 → 10 → 20 → дневной лимит ящика
+        self.warmup = _bool("WARMUP", True)
+        self.warmup_steps = [int(x) for x in os.getenv("WARMUP_STEPS", "5,10,20").split(",") if x.strip()]
         self.max_companies_per_run = int(os.getenv("MAX_COMPANIES_PER_RUN", "40"))
         # 4 письма за 2 недели: на follow-up приходится 42–59% всех ответов (Instantly, Belkins 2025)
         self.followup_days = [int(x) for x in os.getenv("FOLLOWUP_DAYS", "3,7,14").split(",") if x.strip()]

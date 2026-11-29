@@ -728,7 +728,7 @@ def run_start(request: Request, kind: str):
 def settings_page(request: Request, db: Session = Depends(get_db)):
     from . import notify
     from .messenger import telegram_ready
-    return render(request, db, "settings.html", rules=compliance.RULES_TABLE, mailboxes=outreach.mailboxes(),
+    return render(request, db, "settings.html", rules=compliance.RULES_TABLE, mailboxes=outreach.mailbox_status(db),
                   notify_bot=notify.bot_ready(db), notify_chat=notify.chat_id(db), tg_account=telegram_ready())
 
 

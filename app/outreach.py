@@ -96,6 +96,52 @@ def mailbox_usage(db: Session) -> dict[str, int]:
     return {m or "": n for m, n in rows}
 
 
+def _first_real_send(db: Session) -> dict[str, object]:
+    rows = db.execute(select(Message.mailbox, func.min(Message.sent_at)).where(
+        Message.status.in_(["sent", "bounced"]), Message.mailbox.is_not(None),
+        func.coalesce(Message.smtp_message_id, "").notlike("<dry-%")).group_by(Message.mailbox)).all()
+    return {m: d for m, d in rows if d}
+
+
+def warmup_day(db: Session, box: dict, first: dict | None = None) -> int | None:
+    """Какой по счёту день ящик работает: от даты warmup_start в MAILBOXES_JSON или от первого реального письма.
+    None — ящик ещё ничего не отправлял (сегодня будет день 0)."""
+    from datetime import date
+    start = box.get("warmup_start")
+    if start:
+        try:
+            return max(0, (utcnow().date() - date.fromisoformat(str(start)[:10])).days)
+        except ValueError:
+            pass
+    first = _first_real_send(db) if first is None else first
+    d = first.get(box["email"])
+    return (utcnow().date() - d.date()).days if d else None
+
+
+def effective_limit(db: Session, box: dict, first: dict | None = None) -> int:
+    """Дневной лимит с учётом прогрева: 1-я неделя 5 писем, 2-я 10, 3-я 20, дальше — daily_limit ящика."""
+    limit = int(box.get("daily_limit", 30))
+    if not settings.warmup or box["email"] == DRY_MAILBOX["email"] or box.get("warmed"):
+        return limit
+    day = warmup_day(db, box, first) or 0
+    week = day // 7
+    if week < len(settings.warmup_steps):
+        return min(limit, settings.warmup_steps[week])
+    return limit
+
+
+def mailbox_status(db: Session) -> list[dict]:
+    usage, paused, first = mailbox_usage(db), paused_mailboxes(db), _first_real_send(db)
+    out = []
+    for b in mailboxes():
+        day = warmup_day(db, b, first)
+        lim = effective_limit(db, b, first)
+        full = int(b.get("daily_limit", 30))
+        out.append({"email": b["email"], "daily_limit": full, "limit": lim, "used": usage.get(b["email"], 0),
+                    "warming": lim < full, "day": day, "paused": paused.get(b["email"])})
+    return out
+
+
 def paused_mailboxes(db: Session) -> dict[str, float]:
     """Ящики с недоставкой больше 2% за 7 дней (от 50 писем) — пауза, иначе страдает репутация домена."""
     since = utcnow() - timedelta(days=7)
@@ -115,12 +161,13 @@ def _pick_mailbox(db: Session, company: Company) -> dict | None:
     # Один ящик на всю цепочку — follow-up уходит из того же ящика
     previous = next((m.mailbox for m in company.messages if m.mailbox and m.status == "sent"), None)
     boxes = mailboxes()
+    first = _first_real_send(db)
     if previous:
         boxes = [b for b in boxes if b["email"] == previous] or boxes
     for b in boxes:
         if b["email"] in paused:
             continue
-        if usage.get(b["email"], 0) < int(b.get("daily_limit", 30)):
+        if usage.get(b["email"], 0) < effective_limit(db, b, first):
             return b
     return None
 

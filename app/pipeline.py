@@ -45,6 +45,13 @@ def pick_contact(db: Session, company: Company) -> Contact | None:
     return usable[0] if usable else None
 
 
+def auto_ok(company: Company, ok: bool, verdict: dict) -> bool:
+    """Письмо уходит без человека, только если включено AUTO_APPROVE, проверка ≥ AUTO_APPROVE_MIN
+    (по умолчанию 85) и лид категории A или B. Остальные ждут в «Проверке»."""
+    return (settings.auto_approve and ok and int(verdict.get("score", 0)) >= settings.auto_approve_min
+            and (company.tier or "C") in settings.auto_approve_tiers)
+
+
 def draft_first_email(db: Session, company: Company, contact: Contact) -> Message:
     brief = company.brief or {}
     _, cases = ai.load_profile()
@@ -64,7 +71,7 @@ def draft_first_email(db: Session, company: Company, contact: Contact) -> Messag
                   subject=(email.get("subject") or "")[:300], body=email.get("body", ""),
                   model=email.get("model"), judge_score=int(verdict.get("score", 0)),
                   judge_notes="; ".join(verdict.get("issues", [])),
-                  status="approved" if (settings.auto_approve and ok) else "draft",
+                  status="approved" if auto_ok(company, ok, verdict) else "draft",
                   signal_type=company.primary_signal, due_at=utcnow())
     db.add(msg)
     return msg
