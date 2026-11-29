@@ -115,3 +115,5 @@ button.ghost:hover{color:var(--bad);border-color:var(--bad)}
 .kcard:active{cursor:grabbing}
 .subjects{margin:2px 0 4px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 button.subj{padding:1px 8px;font-size:12px;border-radius:999px;background:var(--bg);border:1px solid var(--line, #ddd);cursor:copy}
+.copy-row{display:flex;gap:4px}
+button.mini-btn{padding:3px 8px;font-size:12px;flex:1}
