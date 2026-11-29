@@ -220,12 +220,7 @@ def write_email(company, contact, brief: dict, case: dict | None, tier: str,
         return _fallback_email(company, brief, case)
     model = settings.model_smart if tier == "A" else settings.model_write
     owner = (brief.get("owner_name") or "").split()
-    if contact and contact.name:
-        greeting = f"Hi {contact.name.split()[0]},"
-    elif owner and contact and not contact.is_generic and owner[0].lower() in contact.email.lower():
-        greeting = f"Hi {owner[0]},"
-    else:
-        greeting = f"Hi {brief.get('brand_name') or company.name} team,"
+    greeting = "Hi,"  # к человеку по имени не обращаемся
     fix = ("A reviewer rejected the previous draft for these reasons, fix all of them: " + "; ".join(feedback)) \
         if feedback else ""
     prompt = f"""Company: {company.name} ({company.domain}), country {company.country}
@@ -268,7 +263,7 @@ def _fallback_email(company, brief: dict, case: dict | None) -> dict:
     if case:
         case_line = f"\n\nWe recently built something similar: {case['title']}" + (
             f" — {case['result']}." if case.get("result") else ".")
-    body = (f"Hi {company.name} team,\n\n"
+    body = ("Hi,\n\n"
             f"Noticed this while researching {company.domain}: {hook}.{case_line}\n\n"
             "We put together a short breakdown of what we'd fix first. Want me to send it over?")
     return {"subject": f"quick note on {company.domain}", "body": body, "model": "template"}
@@ -338,6 +333,7 @@ HUMAN_STYLE = (
     "'curious', 'quick question', 'I hope', 'reaching out', 'leverage', 'streamline', 'game-changer', 'seamless'. "
     "No sales: never describe our services, never name our company, never offer anything or ask for a call. "
     "Never introduce yourself and never write the sender's name: no 'Roman here', 'I'm Roman', 'this is Roman', 'my name is', no signature, no sign-off. "
+    "Never address the recipient by name: start with just 'Hi,' (no 'Hi Marc,', no 'Hi <brand> team,'). "
     "Never add opt-out or softener phrases: no 'no worries if not', 'no worries', 'no pressure', 'if this isn't "
     "relevant', 'feel free to ignore', 'totally fine if not'. End with the question. "
     "Frame every message as ONE of two honest questions, preferring (a): (a) a PRODUCT question, like a fellow founder or product "
@@ -360,6 +356,7 @@ def humanize(text: str, limit: int = 200) -> str:
     t = t.replace("\u2014", ", ").replace("\u2013", "-").replace(" , ", ", ").replace(",,", ",")
     t = t.replace("\u201c", "").replace("\u201d", "").replace("\u2019", "'").replace("\u2018", "'")
     t = _re.sub(r"[ \t]+", " ", t).replace(" ,", ",").strip()
+    t = _re.sub(r"^([Hh]i|[Hh]ey|[Hh]ello)\s+[A-Z][\w'.-]*(\s+[A-Z][\w'.-]*)?(\s+team)?\s*([,!])", lambda m: m.group(1) + m.group(4), t)
     t = _re.sub(r"[,.]?\s*(and\s+)?(it'?s\s+)?(totally\s+fine|no\s+worries|no\s+pressure)(\s+(at\s+all|if\s+not|either\s+way))?[.!]*\s*$",
                 "", t, flags=_re.I).strip()
     if len(t) <= limit:
@@ -379,7 +376,7 @@ CHANNEL_SYSTEM = (
     "Each message is a short conversational hook, max 200 characters including spaces. Make them different per "
     "channel: WhatsApp and Telegram are the most casual, like texting a person; Instagram and Facebook can refer to "
     "their page or posts in a relaxed way; LinkedIn and X are peer to peer; email is a touch more complete but still "
-    "short. Start with 'Hi <first name>,' when the owner's name is known, else just 'Hi,'. Do not introduce "
+    "short. Start with just 'Hi,' and never address the person by name. Do not introduce "
     "yourself. End with the question itself, nothing after it. "
     "For email also write 3 different subject lines: lowercase, 2-5 words, about their product or the question "
     "(e.g. 'offline mode in <app>', '<feature> question'), no clickbait, no 'quick question', no company of ours. "
@@ -412,7 +409,7 @@ def channel_messages(company, brief: dict, kinds: list[str]) -> dict:
     owner = (brief.get("owner_name") or "").split()
     me = settings.sender_name.split()[0]
     if not settings.ai_enabled:
-        hi = f"Hi {owner[0]}," if owner else "Hi,"
+        hi = "Hi,"
         base = f"{hi} saw {name} online. How do new clients usually book with you, online or by phone?"
         subs = [f"{name.lower()} bookings", f"question about {name.lower()}", "online booking"]
         return {k: humanize(base) for k in kinds} | {"email_subject": subs[0], "email_subjects": subs}
@@ -500,20 +497,19 @@ GREETING_SYSTEM = (
 def write_greeting(company, owner_name: str | None) -> str:
     me = settings.sender_name.split()[0]
     if not settings.ai_enabled:
-        hi = f"Hi {owner_name.split()[0]}!" if owner_name else "Hi!"
+        hi = "Hi!"
         return (f"{hi} Are you the right person to ask about the {company.name} website?")
     b = company.brief or {}
     facts = {"summary": b.get("summary"), "website_problems": b.get("website_problems"),
              "hooks": b.get("hooks"), "signals": [s.title for s in company.signals][:4]}
     prompt = f"""Business: {b.get('brand_name') or company.name} ({company.domain}), country {company.country}
-Owner name (may be null): {owner_name}
 Facts you may use: {json.dumps(facts, ensure_ascii=False)[:2000]}
 Return JSON: {{"text": "message in English"}}"""
     try:
         return humanize(_json(_call(settings.model_fast, GREETING_SYSTEM + ' ' + HUMAN_STYLE, prompt, max_tokens=3000,
                                     effort="low"))["text"])
     except Exception:
-        hi = f"Hi {owner_name.split()[0]}!" if owner_name else "Hi!"
+        hi = "Hi!"
         return (f"{hi} Are you the right person to ask about the {company.name} website?")
 
 
@@ -748,7 +744,7 @@ LINKEDIN_SYSTEM = (
     "Sound like a curious peer in a casual chat, not a salesperson: one concrete observation about their product or "
     "business from the facts, then one genuine, easy question about a specific part of their product or the problem behind it (a hook). Do NOT "
     "mention our services or company, offer anything, mention case studies or ask for a call. No links, no flattery, "
-    "no 'congrats'. Start with 'Hi <first name>,' if the owner's name is known, else 'Hi,'. Answer with JSON only."
+    "no 'congrats'. Start with just 'Hi,' and never address the person by name. Answer with JSON only."
 )
 
 
