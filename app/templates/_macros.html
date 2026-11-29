@@ -66,6 +66,7 @@
       <span class="ch on" style="background:{{ ch.color }}" title="{{ ch.label }}">{{ ch.short }}</span>
       <div class="grow">
         <div class="small muted">{{ ch.label }} · <a href="{{ ch.url }}" target="_blank" rel="noopener">{{ ch.handle }}</a>{% if ch.sent_at %} · <b class="ok-text">✓ отправлено {{ ch.sent_at.strftime('%d.%m %H:%M') }}</b>{% endif %}{% if ch.not_found_at %} · <b class="bad-text">✕ контакт не найден {{ ch.not_found_at.strftime('%d.%m') }}</b>{% endif %}</div>
+        {% if ch.subjects and not ch.is_followup %}<div class="subjects small"><span class="muted">Тема:</span>{% for s in ch.subjects %} <button type="button" class="subj" title="Скопировать тему" onclick="copyText(this.dataset.s, this)" data-s="{{ s }}">{{ s }}</button>{% endfor %}</div>{% endif %}
         {% if ch.text %}{% if ch.is_followup %}<div class="small" style="color:var(--warn)">Повторное касание</div>{% endif %}<div class="msg-text" id="t-{{ c.id }}-{{ ch.kind }}">{{ ch.text }}</div>
         {% else %}<div class="small muted">Текста для этого канала пока нет.</div>{% endif %}
       </div>

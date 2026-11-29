@@ -47,6 +47,9 @@ document.addEventListener('DOMContentLoaded', () => {
     try { if (localStorage.getItem('coll:' + el.id) === '1') el.classList.add('collapsed'); } catch (e) {}
   });
 });
+function copyText(text, btn) {
+  navigator.clipboard.writeText(text).then(() => { const t = btn.textContent; btn.textContent = 'скопировано ✓'; setTimeout(() => { btn.textContent = t; }, 1200); });
+}
 function copyOpen(id, url, btn) {
   const text = document.getElementById(id).innerText;
   navigator.clipboard.writeText(text).then(() => { btn.textContent = 'Скопировано ✓'; });

@@ -318,7 +318,8 @@ def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -
             nf = missing.get(c.id, {}).get(ch["kind"])
             ch["not_found_at"] = nf if nf and not (ch["sent_at"] and ch["sent_at"] > nf) else None
             if ch["kind"] == "email" and ch["text"]:
-                ch["url"] = channels.mailto(ch["handle"], msgs.get("email_subject"), ch["text"])
+                ch["subjects"] = msgs.get("email_subjects") or ([msgs["email_subject"]] if msgs.get("email_subject") else [])
+                ch["url"] = channels.mailto(ch["handle"], (ch["subjects"] or [None])[0], ch["text"])
         fu = b.get("msgs_fu") or {}
         if last and now - last > timedelta(days=7):
             for ch in chs:
