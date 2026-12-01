@@ -315,11 +315,18 @@ def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -
     touches = channel_touches(db, [c.id for c in rows])
     missing = channel_touches(db, [c.id for c in rows], "contact_not_found")
     thr = threads(db, [c.id for c in rows])
+    from .models import Shot
+    shot_meta = {s.company_id: {"kind": s.kind, "label": s.label, "url": s.url or f"/leads/{s.company_id}/shot.jpg"}
+                 for s in db.execute(select(Shot.company_id, Shot.kind, Shot.label, Shot.url).where(
+                     Shot.company_id.in_([c.id for c in rows]), (Shot.url.is_not(None)) | (Shot.data.is_not(None))))}
     now = utcnow()
     items = []
     for c in rows:
         b = c.brief or {}
         chs = channels.available(c)
+        # В ручных задачах — только лиды, где найден контакт ЛПРа (лучше соцсеть или мессенджер)
+        if only_ids is None and not channels.has_dm(chs):
+            continue
         msgs = dict(b.get("msgs") or {})
         if not msgs.get("linkedin") and b.get("linkedin_note"):
             msgs["linkedin"] = b["linkedin_note"]
@@ -353,6 +360,8 @@ def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -
                 if fu.get(ch["kind"]):
                     ch["text"], ch["is_followup"] = fu[ch["kind"]], True
         items.append({
+            "shot": shot_meta.get(c.id),
+            "shot_used": bool((b.get("msgs") or {}).get("shot_used")),
             "has_fu": bool(fu),
             "c": c, "brand": b.get("brand_name") or c.name or c.domain, "owner": _owner(c),
             "why": (scoring.explain(c) or [""])[:2], "channels": chs, "kinds": {ch["kind"] for ch in chs},

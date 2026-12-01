@@ -68,7 +68,25 @@ def available(c) -> list[dict]:
                         "all": [ct.email for ct in emails[:3]]}
     if (c.audit or {}).get("contact_form"):
         out["form"] = {"handle": "форма", "url": c.audit["contact_form"]}
+    # Контакт именно ЛПРа: личный LinkedIn/X, личный email, Telegram; WhatsApp — у небольшого бизнеса
+    # (номер обычно у владельца). Страницы компании в Facebook/Instagram и общие адреса — не ЛПР.
+    small = (c.niche or "").startswith("smb_") or ((c.brief or {}).get("size_guess") or "") in ("1-10", "11-50")
+    for k, ch in out.items():
+        if k in ("linkedin", "x"):
+            ch["dm"] = bool(ch.get("person")) and "search/results" not in (ch.get("url") or "")
+        elif k == "email":
+            ch["dm"] = any(not ct.is_generic for ct in emails)
+        elif k == "telegram":
+            ch["dm"] = True
+        elif k == "whatsapp":
+            ch["dm"] = small
+        else:
+            ch["dm"] = False
     return [{"kind": k, **CHANNELS[k], **out[k]} for k in ORDER if k in out]
+
+
+def has_dm(chs: list[dict]) -> bool:
+    return any(ch.get("dm") for ch in chs)
 
 
 def priority_group(chs: list[dict]) -> int:

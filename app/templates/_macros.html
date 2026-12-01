@@ -54,6 +54,9 @@
       <div class="small muted">{{ c.country or '' }} · {{ niche_label(c.niche) }} · <a href="https://{{ c.domain }}" target="_blank" rel="noopener">{{ c.domain }}</a> · <b>ЛПР:</b> {{ t.owner or 'не найден — ищите основателя' }}</div>
       <div class="small muted">{{ t.why|join(' · ') }}</div>
     </div>
+  {% if t.shot %}<a class="shot" href="{{ t.shot.url }}" target="_blank" rel="noopener" title="{{ t.shot.label }}">
+    <img src="{{ t.shot.url }}" alt="Скриншот {{ t.brand }}" loading="lazy">
+    <span class="small muted">{{ '📱 приложение' if t.shot.kind == 'app' else '🌐 сайт' }}{{ ' · вопрос по скриншоту' if t.shot_used }}</span></a>{% endif %}
     <div class="lead-side">
       {{ channel_icons(t.kinds, t.channels|selectattr('sent_at')|map(attribute='kind')|list,
                        t.channels|selectattr('not_found_at')|map(attribute='kind')|list) }}
@@ -65,7 +68,7 @@
     <div class="msg {{ 'sent' if ch.sent_at }}{{ ' nf' if ch.not_found_at }}">
       <span class="ch on" style="background:{{ ch.color }}" title="{{ ch.label }}">{{ ch.short }}</span>
       <div class="grow">
-        <div class="small muted">{{ ch.label }} · <a href="{{ ch.url }}" target="_blank" rel="noopener">{{ ch.handle }}</a>{% if ch.sent_at %} · <b class="ok-text">✓ отправлено {{ ch.sent_at.strftime('%d.%m %H:%M') }}</b>{% endif %}{% if ch.not_found_at %} · <b class="bad-text">✕ контакт не найден {{ ch.not_found_at.strftime('%d.%m') }}</b>{% endif %}</div>
+        <div class="small muted">{{ ch.label }}{% if ch.dm %} · <b class="ok-text">ЛПР</b>{% endif %} · <a href="{{ ch.url }}" target="_blank" rel="noopener">{{ ch.handle }}</a>{% if ch.sent_at %} · <b class="ok-text">✓ отправлено {{ ch.sent_at.strftime('%d.%m %H:%M') }}</b>{% endif %}{% if ch.not_found_at %} · <b class="bad-text">✕ контакт не найден {{ ch.not_found_at.strftime('%d.%m') }}</b>{% endif %}</div>
         {% if ch.subjects and not ch.is_followup %}<div class="subjects small"><span class="muted">Тема:</span>{% for s in ch.subjects %} <button type="button" class="subj" title="Скопировать тему" onclick="copyText(this.dataset.s, this)" data-s="{{ s }}">⧉ {{ s }}</button>{% endfor %}</div>{% endif %}
         {% if ch.text %}{% if ch.is_followup %}<div class="small" style="color:var(--warn)">Повторное касание</div>{% endif %}<div class="msg-text" id="t-{{ c.id }}-{{ ch.kind }}">{{ ch.text }}</div>
         {% else %}<div class="small muted">Текста для этого канала пока нет.</div>{% endif %}
@@ -107,6 +110,7 @@
         {% if ch.text %}<button type="button" class="primary" onclick="copyOpen('t-{{ c.id }}-{{ ch.kind }}', '{{ ch.url }}', this)">Скопировать и открыть</button>
         {% else %}<a class="btn" href="{{ ch.url }}" target="_blank" rel="noopener">Открыть</a>{% endif %}
         <form method="post" action="/leads/{{ c.id }}/sent" class="inline"><input type="hidden" name="channel" value="{{ ch.kind }}"><input type="hidden" name="next" value="{{ next }}"><button>{{ '✓ ещё раз' if ch.sent_at else 'Отправил' }}</button></form>
+        {% if ch.text and not ch.is_followup %}<form method="post" action="/leads/{{ c.id }}/regen" class="inline" onsubmit="this.querySelector('button').textContent='Пишу…'"><input type="hidden" name="channel" value="{{ ch.kind }}"><input type="hidden" name="next" value="{{ next }}"><button title="Написать другое сообщение для этого канала">↻ Другой вариант</button></form>{% endif %}
         <form method="post" action="/leads/{{ c.id }}/notfound" class="inline"><input type="hidden" name="channel" value="{{ ch.kind }}"><input type="hidden" name="next" value="{{ next }}"><button class="ghost" title="Нет ЛПР в поиске, номер не в мессенджере, адрес не работает">Контакт не найден</button></form>
         {% endif %}
       </div>

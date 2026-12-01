@@ -313,6 +313,18 @@ class LeadNote(Base):
     company = relationship("Company", back_populates="notes")
 
 
+class Shot(Base):
+    """Скриншот продукта лида: ссылка на экран в App Store или JPEG мобильной версии сайта (base64)."""
+    __tablename__ = "shots"
+    company_id = Column(Integer, ForeignKey("companies.id"), primary_key=True)
+    kind = Column(String(10))                # app / site
+    url = Column(String(1000))
+    data = Column(Text)
+    label = Column(String(300))
+    error = Column(String(300))
+    checked_at = Column(DateTime)
+
+
 class ThreadMessage(Base):
     """Ручная переписка с лидом по каналу: наш крючок, ответ клиента, наш следующий ответ (черновик → отправлено)."""
     __tablename__ = "lead_thread"

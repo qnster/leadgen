@@ -200,3 +200,8 @@ button.mini-btn{padding:3px 8px;font-size:12px;flex:1}
   body{padding-top:calc(52px + env(safe-area-inset-top))}
   html{scroll-padding-top:64px}
 }
+.shot{display:flex;flex-direction:column;align-items:center;gap:2px;width:96px;flex-shrink:0;text-align:center}
+.shot img{width:96px;height:128px;object-fit:cover;object-position:top;border-radius:10px;border:1px solid var(--border)}
+.shot:hover{text-decoration:none}.shot:hover img{border-color:var(--accent)}
+.shot span{font-size:11px;line-height:1.2}
+@media (max-width:900px){.shot{width:72px}.shot img{width:72px;height:96px}}

@@ -155,11 +155,31 @@ def pre_priority(c: Company) -> float:
     return (0.4 + sig) * niche * SOURCE_PRIOR.get(c.source or "", 1.0)
 
 
-def with_channel_messages(company: Company, brief: dict) -> dict:
+def with_channel_messages(company: Company, brief: dict, only: list[str] | None = None,
+                          prefetched: dict | None = None) -> dict:
     """Короткие крючки под каждый канал лида (WhatsApp, Telegram, Facebook, Instagram, LinkedIn, email)."""
     from . import channels
+    from . import shots
+    from .db import SessionLocal
     kinds = [ch["kind"] for ch in channels.available(company) if ch["kind"] != "form"]
-    msgs = ai.channel_messages(company, brief, kinds)
+    if only:
+        kinds = [k for k in kinds if k in only]
+    image = label = None
+    try:
+        if not channels.has_dm(channels.available(company)) and prefetched is None:
+            raise LookupError  # без контакта ЛПРа лида нет в задачах — скриншот не нужен
+        sdb = SessionLocal()
+        try:
+            s = shots.ensure(sdb, company, prefetched)
+            image, label = shots.image_block(s), (s.label if s else None)
+            sdb.commit()
+        finally:
+            sdb.close()
+    except Exception:
+        pass
+    msgs = ai.channel_messages(company, brief, kinds, image=image, shot_label=label)
+    if only and "ai_error" not in msgs:
+        msgs = {**(brief.get("msgs") or {}), **msgs}
     if "ai_error" in msgs and len(msgs) == 1:
         return brief
     out = {**brief, "msgs": msgs}
@@ -287,10 +307,14 @@ def rewrite_texts(db: Session, log=print, limit: int = 80) -> int:
                                             Company.is_demo.is_(False)).order_by(Company.score.desc())
                       .limit(limit)).all()
     _, cases = ai.load_profile()
+    from . import channels, shots
+    rows = [c for c in rows if channels.has_dm(channels.available(c))]
+    pre = shots.prefetch(shots.missing(db, rows))
+    log(f"Скриншоты: снято {sum(1 for v in pre.values() if v and not v.get('error'))} из {len(pre)}")
     n = 0
     for c in rows:
         try:
-            brief = with_channel_messages(c, dict(c.brief or {}))
+            brief = with_channel_messages(c, dict(c.brief or {}), prefetched=pre.get(c.id))
             if brief.get("manual_message"):
                 case = next((x for x in cases if x["id"] == brief.get("best_case_id")), None)
                 brief["manual_message"] = ai.write_email(c, None, brief, case, c.tier,

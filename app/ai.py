@@ -49,9 +49,11 @@ def cost_report() -> tuple[float, list[str]]:
     return total, lines
 
 
-def _call(model: str, system: str, prompt: str, max_tokens: int = 8000, effort: str | None = None) -> str:
+def _call(model: str, system: str, prompt: str, max_tokens: int = 8000, effort: str | None = None,
+          images: list[dict] | None = None) -> str:
+    content = [*images, {"type": "text", "text": prompt}] if images else prompt
     kwargs = dict(model=model, max_tokens=max_tokens, system=system,
-                  messages=[{"role": "user", "content": prompt}])
+                  messages=[{"role": "user", "content": content}])
     if effort:
         kwargs["output_config"] = {"effort": effort}
     client = _get_client()
@@ -373,10 +375,12 @@ CHANNEL_SYSTEM = (
     "You write first-touch messages from a founder to another founder or small-business owner, one per channel. "
     "Ask a different product question in each channel; at most one channel may use the partner frame. "
     "The email must ask a relevant product question. "
-    "Each message is a short conversational hook, max 200 characters including spaces. Make them different per "
-    "channel: WhatsApp and Telegram are the most casual, like texting a person; Instagram and Facebook can refer to "
-    "their page or posts in a relaxed way; LinkedIn and X are peer to peer; email is a touch more complete but still "
-    "short. Start with just 'Hi,' and never address the person by name. Do not introduce "
+    "Each message is ONE short hooky question, like a text a real person sends from their phone: ideally 60-110 "
+    "characters, never over 140 including 'Hi,'. At most a few words of context before the question. No setup "
+    "sentence, no explaining why you ask, no compliments. Good: 'Hi, is the map on your home screen live, or does "
+    "it refresh when you open it?' Bad: long two-sentence messages that describe their site back to them. "
+    "Make them different per channel: WhatsApp and Telegram are the most casual; LinkedIn and X peer to peer; "
+    "email can be the same length. Start with just 'Hi,' and never address the person by name. Do not introduce "
     "yourself. End with the question itself, nothing after it. "
     "For email also write 3 different subject lines: lowercase, 2-5 words, about their product or the question "
     "(e.g. 'offline mode in <app>', '<feature> question'), no clickbait, no 'quick question', no company of ours. "
@@ -403,8 +407,16 @@ Max 160 characters each. Return JSON with one key per channel."""
     return {k: humanize(str(data.get(k) or ""), 160) for k in kinds if data.get(k)}
 
 
-def channel_messages(company, brief: dict, kinds: list[str]) -> dict:
-    """Короткие крючки под каждый доступный канал: {канал: текст, 'email_subject': тема}."""
+SHOT_HINT = ("A screenshot of their product is attached ({label}). If something specific and interesting is "
+             "visible on it (a screen, feature, button, flow, label, layout choice), ask about THAT in the most "
+             "natural way, as someone who just opened their app or site. Do not say 'in your screenshot'. "
+             "If nothing useful is visible, ignore the image.")
+
+
+def channel_messages(company, brief: dict, kinds: list[str], image: dict | None = None,
+                     shot_label: str | None = None) -> dict:
+    """Короткие крючки под каждый доступный канал: {канал: текст, 'email_subject': тема}.
+    image — скриншот приложения или сайта (блок картинки для Claude): вопрос по тому, что на нём видно."""
     name = brief.get("brand_name") or company.name
     owner = (brief.get("owner_name") or "").split()
     me = settings.sender_name.split()[0]
@@ -418,12 +430,16 @@ def channel_messages(company, brief: dict, kinds: list[str]) -> dict:
              "signals": [s.title for s in company.signals][:4]}
     prompt = f"""Facts (use only these): {json.dumps(facts, ensure_ascii=False)[:2500]}
 Channels: {', '.join(kinds)}
-Return JSON with one key per channel (exact channel names) holding the message text, plus "email_subjects" (list of 3 strings) if email is listed."""
+{SHOT_HINT.format(label=shot_label or 'app or website') if image else ''}
+Return JSON with one key per channel (exact channel names) holding the message text, plus "email_subjects" (list of 3 strings) if email is listed{', plus "shot_used": true or false (did any question use what is visible on the screenshot)' if image else ''}."""
     try:
-        data = _json(_call(settings.model_write, CHANNEL_SYSTEM + HUMAN_STYLE, prompt, max_tokens=4000))
+        data = _json(_call(settings.model_write, CHANNEL_SYSTEM + HUMAN_STYLE, prompt, max_tokens=4000,
+                           images=[image] if image else None))
     except Exception as exc:
         return {"ai_error": str(exc)[:200]}
-    out = {k: humanize(str(data.get(k) or "")) for k in kinds if data.get(k)}
+    out = {k: humanize(str(data.get(k) or ""), 150) for k in kinds if data.get(k)}
+    if image:
+        out["shot_used"] = bool(data.get("shot_used"))
     subs = data.get("email_subjects") or ([data["email_subject"]] if data.get("email_subject") else [])
     subs = [humanize(str(s), 60).rstrip("?").lower() for s in subs if str(s).strip()][:3]
     if subs:

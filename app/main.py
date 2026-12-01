@@ -15,6 +15,7 @@ from .db import SessionLocal, init_db
 from .models import (CONV_STATUS, REPLY_LABELS, SIGNAL_LABELS, STATUS_LABELS, TENDER_STATUS, ChatMessage, Company,
                      Contact, Conversation, Event, Message, RunLog, Suppression, Tender)
 from .utils import utcnow
+CSS_V = str(int((BASE_DIR / "app" / "static" / "style.css").stat().st_mtime))
 
 
 @asynccontextmanager
@@ -95,6 +96,7 @@ def render(request: Request, db: Session, name: str, **ctx):
         + len(_manual_queue(db)),
         running=pipeline._lock.locked(),
         now_date=utcnow().date(),
+        css_v=CSS_V,
         flash=request.session.pop("flash", None),
     )
     return templates.TemplateResponse(request, name, ctx)
@@ -482,6 +484,33 @@ def thread_delete(request: Request, cid: int, mid: int, next: str = Form(""), db
         db.delete(m)
         db.commit()
     return back(request, next or f"/leads/{cid}", "Сообщение удалено из переписки")
+
+
+@app.get("/leads/{cid}/shot.jpg", dependencies=[Depends(auth)])
+def lead_shot(cid: int, db: Session = Depends(get_db)):
+    import base64
+    from fastapi.responses import Response
+    from .models import Shot
+    s = db.get(Shot, cid)
+    if s and s.url:
+        return RedirectResponse(s.url)
+    if not s or not s.data:
+        return Response(status_code=404)
+    from .shots import media_type
+    return Response(base64.b64decode(s.data), media_type=media_type(s.data),
+                    headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.post("/leads/{cid}/regen", dependencies=[Depends(auth)])
+def lead_regen(request: Request, cid: int, channel: str = Form(""), next: str = Form(""),
+               db: Session = Depends(get_db)):
+    """Написать заново сообщение для одного канала (или для всех, если канал не указан)."""
+    c = db.get(Company, cid)
+    if c:
+        brief = pipeline.with_channel_messages(c, dict(c.brief or {}), only=[channel] if channel else None)
+        c.brief = brief
+        db.commit()
+    return back(request, next or f"/leads/{cid}", "Сообщение написано заново")
 
 
 @app.post("/leads/{cid}/awaiting", dependencies=[Depends(auth)])
