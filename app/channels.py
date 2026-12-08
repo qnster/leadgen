@@ -2,6 +2,7 @@
 
 Порядок для ручной отправки: WhatsApp / Telegram → Facebook / Instagram → LinkedIn → email и форма.
 """
+import re
 from urllib.parse import quote
 
 CHANNELS = {
@@ -30,6 +31,34 @@ def _social_url(kind: str, s) -> str:
     return s.url or h
 
 
+def _slug(text: str | None) -> str:
+    return re.sub(r"[^a-z]", "", (text or "").lower())
+
+
+def _name_tokens(name: str | None) -> list[str]:
+    """Части имени для сверки с адресом профиля: 'Marc Miller' → ['marc', 'miller']."""
+    import unicodedata
+    plain = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode().lower()
+    return [w for w in re.findall(r"[a-z]+", plain) if len(w) >= 3]
+
+
+# Единые номера компаний и бесплатные линии: это колл-центр, а не личный WhatsApp владельца
+CORPORATE_PREFIXES = (
+    "9669", "966800",                                        # Саудовская Аравия: 9200…, 800…
+    "1800", "1833", "1844", "1855", "1866", "1877", "1888",  # США и Канада: бесплатные
+    "44800", "44808", "44300", "44303", "44330", "44345", "44370",  # Великобритания: 0800, 03…
+    "611300", "611800", "6113",                              # Австралия: 1300, 1800, 13…
+    "971600", "971800",                                      # ОАЭ
+    "3531800", "3531850", "3531890",                         # Ирландия
+    "49800", "33800", "34900", "39800", "31800", "651800",   # Германия, Франция, Испания, Италия, Нидерланды, Сингапур
+)
+
+
+def corporate_number(phone: str | None) -> bool:
+    d = re.sub(r"\D", "", phone or "")
+    return any(d.startswith(p) for p in CORPORATE_PREFIXES)
+
+
 def available(c) -> list[dict]:
     """Все каналы лида по порядку приоритета. У LinkedIn без профиля — ссылка на поиск ЛПР."""
     from .messenger import social_matches_company
@@ -51,12 +80,17 @@ def available(c) -> list[dict]:
     owner = b.get("owner_name") or (ppl[0]["name"] if ppl else None)
     brand = b.get("brand_name") or c.name or c.domain
     if x_person:
-        out["x"] = {"handle": x_person["name"], "url": x_person["twitter"]}
+        out["x"] = {"handle": x_person["name"], "url": x_person["twitter"], "person": True, "verified": True}
     if li_person:
-        out["linkedin"] = {"handle": li_person["name"], "url": li_person["linkedin"], "person": True}
+        out["linkedin"] = {"handle": li_person["name"], "url": li_person["linkedin"], "person": True, "verified": True}
     elif people:
-        out["linkedin"] = {"handle": people[0].handle, "url": people[0].url or f"https://www.linkedin.com/{people[0].handle}",
-                           "person": True}
+        # Личный LinkedIn со страниц сайта: если основатель известен — берём профиль, совпадающий с его именем
+        toks = _name_tokens(owner)
+        match = next((s for s in people if toks and any(t in _slug(s.handle) for t in toks)), None)
+        pick = match or people[0]
+        out["linkedin"] = {"handle": (owner if match else pick.handle), "person": True,
+                           "url": pick.url or f"https://www.linkedin.com/{pick.handle}",
+                           "verified": bool(match), "employee": bool(toks) and not match}
     else:
         q = f"{owner or ''} {brand} {'' if owner else 'founder'}".strip()
         out["linkedin"] = {"handle": owner or "поиск ЛПР", "person": bool(owner),
@@ -71,15 +105,20 @@ def available(c) -> list[dict]:
     # Контакт именно ЛПРа: личный LinkedIn/X, личный email, Telegram; WhatsApp — у небольшого бизнеса
     # (номер обычно у владельца). Страницы компании в Facebook/Instagram и общие адреса — не ЛПР.
     small = (c.niche or "").startswith("smb_") or ((c.brief or {}).get("size_guess") or "") in ("1-10", "11-50")
+    toks = _name_tokens(owner)
     for k, ch in out.items():
         if k in ("linkedin", "x"):
-            ch["dm"] = bool(ch.get("person")) and "search/results" not in (ch.get("url") or "")
+            # профиль сотрудника (не совпал с известным основателем) — не ЛПР
+            ch["dm"] = (bool(ch.get("person")) and "search/results" not in (ch.get("url") or "")
+                        and not ch.get("employee"))
         elif k == "email":
             ch["dm"] = any(not ct.is_generic for ct in emails)
         elif k == "telegram":
             ch["dm"] = True
+            ch["verified"] = bool(toks) and any(t in _slug(ch["handle"]) for t in toks)
         elif k == "whatsapp":
-            ch["dm"] = small
+            # колл-центры и бесплатные номера (800, 1300, 9200…) — не владелец
+            ch["dm"] = small and not corporate_number(ch["handle"])
         else:
             ch["dm"] = False
     return [{"kind": k, **CHANNELS[k], **out[k]} for k in ORDER if k in out]

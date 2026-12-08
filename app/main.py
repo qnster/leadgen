@@ -715,7 +715,8 @@ def api_top_leads(token: str = "", limit: int = 30, db: Session = Depends(get_db
     return {"ok": True, "count": len(items), "leads": [{
         "id": t["c"].id, "name": t["brand"], "domain": t["c"].domain, "country": t["c"].country,
         "score": round(t["c"].score or 0), "tier": t["c"].tier, "status": t["c"].status, "owner": t["owner"],
-        "niche": t["c"].niche, "dm": [{"kind": ch["kind"], "handle": ch["handle"]} for ch in t["channels"] if ch.get("dm")],
+        "niche": t["c"].niche, "dm": [{"kind": ch["kind"], "handle": ch["handle"], "verified": bool(ch.get("verified"))}
+               for ch in t["channels"] if ch.get("dm")],
         "has_text": bool(t["has_msgs"]), "shot": bool(t.get("shot"))} for t in items]}
 
 
