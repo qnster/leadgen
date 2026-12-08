@@ -312,6 +312,30 @@ def escalate(db: Session, log=print, limit: int = 20) -> int:
     return n
 
 
+def fill_missing_texts(db: Session, log=print, limit: int = 10) -> int:
+    """Лид в ручных задачах (есть прямой контакт ЛПРа), но текстов нет — например, «Ручная проверка» без страны
+    или ЛПР нашёлся позже обработки. Пишем короткие сообщения, чтобы задача на дашборде была готова."""
+    from . import channels
+    from .metrics import TASK_STATUSES
+    statuses = [st for st in TASK_STATUSES if st not in ("awaiting", "replied")]
+    rows = db.scalars(select(Company).where(Company.status.in_(statuses), Company.tier.in_(["A", "B"]),
+                                            Company.is_demo.is_(False), Company.brief.isnot(None))
+                      .order_by(Company.score.desc().nullslast()).limit(300)).all()
+    todo = [c for c in rows if not (c.brief or {}).get("msgs") and channels.has_dm(channels.available(c))][:limit]
+    n = 0
+    for c in todo:
+        try:
+            c.brief = with_channel_messages(c, dict(c.brief or {}))
+            db.commit()
+            n += 1 if (c.brief or {}).get("msgs") else 0
+        except Exception as exc:
+            db.rollback()
+            log(f"{c.domain}: тексты не написаны ({str(exc)[:120]})")
+    if todo:
+        log(f"Тексты для задач: написано {n} из {len(todo)}")
+    return n
+
+
 def rewrite_texts(db: Session, log=print, limit: int = 80) -> int:
     """Пишет заново неотправленные тексты: заметки LinkedIn, тексты для форм, черновики первых писем
     и приветствия в мессенджерах — от текущего отправителя и в текущем стиле."""
@@ -506,6 +530,7 @@ def run(kind: str) -> int | None:
         if kind in ("full", "people", "find_dm", "cycle"):
             from . import dm_finder
             stats["find_dm"] = dm_finder.find(db, log, limit=80 if kind == "find_dm" else 40)
+            stats["texts"] = fill_missing_texts(db, log)
         if kind in ("messenger", "full", "tick", "cycle"):
             from . import messenger
             stats["messenger"] = messenger.run_cycle(db, log)
