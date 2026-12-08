@@ -21,9 +21,13 @@ LINK_HINTS = re.compile(r"contact|about|team|people|leadership|founder|our-story
                         r"kontakt|legal|privacy|get-in-touch|book|appointment", re.I)
 MAX_PAGES = 10
 CF_EMAIL_RE = re.compile(r'data-cfemail="([0-9a-fA-F]+)"|/cdn-cgi/l/email-protection#([0-9a-fA-F]+)')
-OBFUSCATED_RE = re.compile(r"([A-Za-z0-9._%+-]+)\s*(?:\[at\]|\(at\)|\{at\}|\s+at\s+|&#64;|\[@\])\s*"
-                           r"([A-Za-z0-9-]+(?:\s*(?:\.|\[dot\]|\(dot\)|\s+dot\s+)\s*[A-Za-z0-9-]+)+)", re.I)
-EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}")
+OBFUSCATED_RE = re.compile(r"(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-]{1,64})[ \t]{0,3}"
+                           r"(?:\[at\]|\(at\)|\{at\}|[ \t]at[ \t]|&#64;|\[@\])[ \t]{0,3}"
+                           r"([A-Za-z0-9-]{1,63}(?:[ \t]{0,3}(?:\.|\[dot\]|\(dot\)|[ \t]dot[ \t])[ \t]{0,3}"
+                           r"[A-Za-z0-9-]{1,63}){1,4})", re.I)
+EMAIL_RE = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,4}"
+                      r"\.[A-Za-z]{2,24}(?![A-Za-z0-9-])")
+MAX_SCAN = 500_000  # на одну страницу: огромные страницы режем перед поиском адресов
 BAD_EMAIL_END = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".css", ".js")
 GENERIC = {"info", "hello", "contact", "office", "team", "sales", "mail", "enquiries", "inquiries", "hi",
            "partners", "partnerships", "business", "bd", "admin"}
@@ -237,6 +241,7 @@ def _cf_decode(hexstr: str) -> str:
 
 
 def extract_emails(html: str) -> set[str]:
+    html = html[:MAX_SCAN]
     out = set(EMAIL_RE.findall(htmllib.unescape(unquote(html))))
     for a, b in CF_EMAIL_RE.findall(html):
         dec = _cf_decode(a or b)
