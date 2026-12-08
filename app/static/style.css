@@ -205,3 +205,7 @@ button.mini-btn{padding:3px 8px;font-size:12px;flex:1}
 .shot:hover{text-decoration:none}.shot:hover img{border-color:var(--accent)}
 .shot span{font-size:11px;line-height:1.2}
 @media (max-width:900px){.shot{width:72px}.shot img{width:72px;height:96px}}
+.research-row{padding:10px 0;border-top:1px solid var(--border)}
+.research-row:first-of-type{border-top:0}
+.dm-form input{min-width:0}
+@media (max-width:900px){.dm-form{flex-wrap:wrap}.dm-form input[name=url]{flex:1 1 100%}.dm-form input[name=name]{flex:1 1 auto}}

@@ -36,6 +36,7 @@ RUN_KINDS = {
     "full": "Полный цикл",
     "rewrite": "Переписать неотправленные тексты (новый отправитель или стиль)",
     "people": "Найти ЛПР (руководители из SEC, имена с сайтов)",
+    "find_dm": "Найти соцсети и мессенджеры ЛПРов на сайтах компаний",
 }
 
 
@@ -458,6 +459,9 @@ def run(kind: str) -> int | None:
         if kind in ("process", "full", "people"):
             from .people import enrich_people
             stats["people"] = enrich_people(db, log, limit=40 if kind != "people" else 300)
+        if kind in ("full", "people", "find_dm"):
+            from . import dm_finder
+            stats["find_dm"] = dm_finder.find(db, log, limit=80 if kind == "find_dm" else 40)
         if kind in ("process", "full"):
             learning.load(db)
             stats["process"] = process_new(db, log)

@@ -57,6 +57,8 @@ from .models import TAG_SUGGESTIONS  # noqa: E402
 templates.env.globals.update(QUALITY=QUALITY, explain_score=explain_score, niche_label=niches_mod.label,
                              NICHES=niches_mod.all_niches, CHANNELS=channels_mod.CHANNELS,
                              channels_of=channels_mod.available, TAG_SUGGESTIONS=TAG_SUGGESTIONS)
+from .people import people_of as _people_of  # noqa: E402
+templates.env.globals.update(people_of=_people_of)
 templates.env.globals.update(STATUS_LABELS=STATUS_LABELS, SIGNAL_LABELS=SIGNAL_LABELS,
                              REPLY_LABELS=REPLY_LABELS, TENDER_STATUS=TENDER_STATUS, CONV_STATUS=CONV_STATUS,
                              settings=settings)
@@ -256,6 +258,7 @@ def dashboard(request: Request, days: int = 30, db: Session = Depends(get_db)):
     days = days if days in (7, 30, 90) else 30
     return render(request, db, "dashboard.html", m=metrics_mod.compute(db, days), days=days,
                   top=metrics_mod.top_leads(db), hot=metrics_mod.hot_now(db), tasks=metrics_mod.task_list(db),
+                  research=metrics_mod.dm_research(db),
                   plan=metrics_mod.plan_today(db),
                   sent_today=metrics_mod.manual_sent_today(db))
 
@@ -511,6 +514,94 @@ def lead_regen(request: Request, cid: int, channel: str = Form(""), next: str = 
         c.brief = brief
         db.commit()
     return back(request, next or f"/leads/{cid}", "Сообщение написано заново")
+
+
+X_SERVICE_PATHS = {"i", "search", "home", "intent", "share", "hashtag", "explore", "messages", "notifications"}
+
+
+def _name_from_slug(url: str) -> str:
+    """linkedin.com/in/john-smith-4a1b2c → «John Smith» (если имя ЛПРа не ввели)."""
+    import re as _re
+    slug = url.rstrip("/").rsplit("/", 1)[-1]
+    words = [w for w in _re.split(r"[-_.]+", slug) if w.isalpha() and len(w) >= 2]
+    return " ".join(w.capitalize() for w in words[:3])
+
+
+def _parse_dm_link(raw: str) -> tuple[str, str] | None:
+    """Ссылка на профиль ЛПРа → (канал, нормальная ссылка или номер)."""
+    import re as _re
+    from urllib.parse import urlparse
+    u = (raw or "").strip()
+    if _re.fullmatch(r"\+?[\d\s().-]{8,20}", u):
+        return "whatsapp", "+" + _re.sub(r"\D", "", u)
+    if not u.startswith("http"):
+        u = "https://" + u
+    pu = urlparse(u)
+    host, parts = (pu.hostname or "").lower(), [x for x in pu.path.split("/") if x]
+    bare = host.removeprefix("www.").removeprefix("mobile.")
+    if (bare == "linkedin.com" or bare.endswith(".linkedin.com")) and len(parts) >= 2 and parts[0] == "in":
+        return "linkedin", f"https://www.linkedin.com/in/{parts[1]}"
+    if bare in ("x.com", "twitter.com") and parts and parts[0].lower() not in X_SERVICE_PATHS:
+        return "x", f"https://x.com/{parts[0].lstrip('@')}"
+    if host in ("t.me", "telegram.me") and parts:
+        return "telegram", "@" + parts[0]
+    if host == "wa.me" and parts:
+        return "whatsapp", "+" + _re.sub(r"\D", "", parts[0])
+    if "whatsapp.com" in host:
+        m = _re.search(r"phone=\+?(\d{8,15})", pu.query)
+        if m:
+            return "whatsapp", "+" + m.group(1)
+    return None
+
+
+@app.post("/leads/{cid}/dm-link", dependencies=[Depends(auth)])
+def lead_dm_link(request: Request, cid: int, url: str = Form(...), name: str = Form(""), title: str = Form(""),
+                 next: str = Form(""), db: Session = Depends(get_db)):
+    """Вы нашли ЛПРа сами (LinkedIn, X, Telegram, WhatsApp): сохраняем контакт, пишем сообщения — лид в задачах."""
+    from .collectors.local_business import add_social
+    from .people import best
+    c = db.get(Company, cid)
+    parsed = _parse_dm_link(url)
+    if not c or not parsed:
+        return back(request, next or f"/leads/{cid}", "Не понял ссылку: нужна ссылка на профиль LinkedIn (linkedin.com/in/…), X, Telegram или номер WhatsApp")
+    kind, value = parsed
+    p = best(c)
+    person = (name.strip() or (p["name"] if p else "")
+              or (_name_from_slug(value) if kind == "linkedin" else "") or "Основатель")
+    audit = dict(c.audit or {})
+    if kind in ("linkedin", "x"):
+        ppl = [x for x in (audit.get("people") or []) if x.get("name", "").lower() != person.lower()]
+        prev = {}
+        for x in audit.get("people") or []:
+            if x.get("name", "").lower() == person.lower():
+                prev = x
+                break
+        ppl.insert(0, {**prev, "name": person, "title": title.strip() or prev.get("title") or (p or {}).get("title"),
+                       "source": "вручную", ("linkedin" if kind == "linkedin" else "twitter"): value})
+        audit["people"] = ppl
+    else:
+        add_social(db, c, kind, value, None, "вручную")
+        audit["dm_manual"] = sorted(set(audit.get("dm_manual") or []) | {kind})
+    c.audit = audit
+    if not (c.brief or {}).get("owner_name") and person != "Основатель":
+        c.brief = {**(c.brief or {}), "owner_name": person, "owner_title": title.strip() or None}
+    db.commit()
+    db.refresh(c)
+    try:
+        c.brief = pipeline.with_channel_messages(c, dict(c.brief or {}))
+        db.commit()
+    except Exception:
+        db.rollback()
+    return back(request, next or f"/leads/{cid}", f"{c.name}: контакт ЛПРа сохранён, лид в задачах на дашборде")
+
+
+@app.post("/leads/{cid}/no-dm", dependencies=[Depends(auth)])
+def lead_no_dm(request: Request, cid: int, next: str = Form(""), db: Session = Depends(get_db)):
+    c = db.get(Company, cid)
+    if c and "нет ЛПР" not in c.tag_list:
+        c.tags = ", ".join(c.tag_list + ["нет ЛПР"])
+        db.commit()
+    return back(request, next or "/", f"{c.name if c else ''}: помечено «нет ЛПР», из списка поиска убрано")
 
 
 @app.post("/leads/{cid}/awaiting", dependencies=[Depends(auth)])

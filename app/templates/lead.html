@@ -118,9 +118,12 @@
       {% set owner = b.owner_name %}
       {% if owner %}<p><b>{{ owner }}</b> <span class="small muted">— указан на сайте как владелец / основатель</span></p>
       {% else %}<p class="small muted">Имя ЛПР на сайте не найдено{{ ' (компания ещё не обработана — нажмите «Обработать заново»)' if c.status in ['new', 'needs_domain'] }}. Ищите основателя, CEO или CTO по ссылкам ниже.</p>{% endif %}
+      {% set known = people_of(c) %}
+      {% for p in known if p.linkedin or p.twitter or p.name != owner %}<div class="small">{{ p.name }}{{ ' · ' ~ p.title if p.title }}{{ ' · ' ~ p.source if p.source }}
+        {% if p.linkedin %} · <a href="{{ p.linkedin }}" target="_blank" rel="noopener">LinkedIn</a>{% endif %}{% if p.twitter %} · <a href="{{ p.twitter }}" target="_blank" rel="noopener">X</a>{% endif %}</div>{% endfor %}
       {% set people = c.socials|selectattr('kind', 'equalto', 'linkedin')|list %}
       {% for s in people %}<div class="small">LinkedIn {{ 'человек' if '/in/' in (s.url or s.handle) else 'компания' }}: <a href="{{ s.url or ('https://www.linkedin.com/' ~ s.handle) }}" target="_blank" rel="noopener">{{ s.handle }}</a></div>{% endfor %}
-      {% for s in c.signals if s.detail and s.detail.author %}{% if loop.first %}<div class="small">Автор поста на HN (часто основатель): <a href="https://news.ycombinator.com/user?id={{ s.detail.author }}" target="_blank" rel="noopener">{{ s.detail.author }}</a> — в профиле бывают email и ссылки</div>{% endif %}{% endfor %}
+      {% for s in c.signals if s.detail and s.detail.author %}{% if loop.first %}<div class="small">Автор поста на HN: {{ s.detail.author }} — отвечайте способом, который указан в самом посте</div>{% endif %}{% endfor %}
       <div class="row small" style="gap:6px;margin-top:10px;flex-wrap:wrap">
         <a class="btn" target="_blank" rel="noopener" href="https://www.linkedin.com/search/results/people/?keywords={{ ((owner or '') ~ ' ' ~ brand ~ ('' if owner else ' founder'))|trim|urlencode }}">LinkedIn: {{ owner or 'основатель' }}</a>
         {% if not owner %}<a class="btn" target="_blank" rel="noopener" href="https://www.linkedin.com/search/results/people/?keywords={{ (brand ~ ' CTO')|urlencode }}">LinkedIn: CTO</a>{% endif %}
@@ -130,6 +133,14 @@
         <a class="btn" target="_blank" rel="noopener" href="https://www.crunchbase.com/textsearch?q={{ brand|urlencode }}">Crunchbase</a>
         <a class="btn" target="_blank" rel="noopener" href="https://{{ c.domain }}/about">Сайт: о компании</a>
       </div>
+      {% set nxt = '/leads/' ~ c.id %}{% set pname = known[0].name if known else (owner or '') %}
+      <div class="small" style="margin-top:10px"><b>Нашли ЛПРа сами?</b> Вставьте ссылку — лид попадёт в задачи с готовыми сообщениями.</div>
+      <form method="post" action="/leads/{{ c.id }}/dm-link" class="row dm-form" style="gap:6px;margin-top:6px">
+      <input type="hidden" name="next" value="{{ nxt }}">
+      <input name="url" required placeholder="linkedin.com/in/…, x.com/…, t.me/… или +номер WhatsApp" class="grow">
+      <input name="name" value="{{ pname or '' }}" placeholder="Имя ЛПРа" size="16">
+      <button class="primary">Сохранить</button>
+    </form>
       {% if c.contacts %}<p class="small" style="margin-top:10px"><b>Email:</b> {% for ct in c.contacts %}{{ ct.email }}{{ ' (общий)' if ct.is_generic }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
       {% set ms = c.socials|rejectattr('kind', 'equalto', 'linkedin')|list %}
       {% if ms %}<p class="small"><b>Соцсети компании:</b> {% for s in ms %}<a href="{{ s.url or '#' }}" target="_blank" rel="noopener">{{ s.kind }} {{ s.handle }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}

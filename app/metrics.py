@@ -379,6 +379,40 @@ def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -
     return items[:limit]
 
 
+def dm_research(db: Session, limit: int = 15) -> list[dict]:
+    """Лучшие лиды без прямого контакта ЛПРа: найдите профиль вручную (поиск LinkedIn/Google) и вставьте
+    ссылку — лид сразу попадёт в задачи. Помеченные «нет ЛПР» не показываем."""
+    from urllib.parse import quote_plus
+    from . import channels
+    from sqlalchemy.orm import selectinload
+    from .people import best
+    rows = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.tier.in_(["A", "B"]),
+                                            Company.status.in_(TASK_STATUSES))
+                      .options(selectinload(Company.socials), selectinload(Company.contacts),
+                               selectinload(Company.signals))
+                      .order_by(Company.score.desc()).limit(300)).all()
+    out = []
+    for c in rows:
+        if "нет ЛПР" in c.tag_list or channels.has_dm(channels.available(c)):
+            continue
+        b = c.brief or {}
+        brand = b.get("brand_name") or c.name or c.domain
+        p = best(c)
+        name = p["name"] if p else None
+        li_q = f"{name} {brand}" if name else f"{brand} founder"
+        g_q = (f'site:linkedin.com/in "{name}" "{brand}"' if name
+               else f'site:linkedin.com/in "{brand}" (founder OR CEO OR owner OR CTO)')
+        out.append({"c": c, "brand": brand, "person": p,
+                    "li": "https://www.linkedin.com/search/results/people/?keywords=" + quote_plus(li_q),
+                    "google": "https://www.google.com/search?q=" + quote_plus(g_q),
+                    "x": "https://x.com/search?f=user&q=" + quote_plus(name or f"{brand} founder")})
+        if len(out) >= limit:
+            break
+    # сначала те, где имя ЛПРа уже известно: найти профиль быстрее
+    out.sort(key=lambda r: (r["person"] is None, -(r["c"].score or 0)))
+    return out
+
+
 def awaiting(db: Session) -> list[dict]:
     """Вкладка «Жду ответа»: сначала те, кому пора повторить (7+ дней без ответа), потом свежие."""
     ids = list(db.scalars(select(Company.id).where(Company.status == "awaiting", Company.is_demo.is_(False))))

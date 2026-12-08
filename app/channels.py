@@ -64,7 +64,8 @@ def available(c) -> list[dict]:
     from .messenger import social_matches_company
     b = c.brief or {}
     out: dict[str, dict] = {}
-    for s in getattr(c, "socials", []):
+    socials = sorted(getattr(c, "socials", []), key=lambda s: getattr(s, "source_url", None) != "вручную")
+    for s in socials:
         if s.kind in ("whatsapp", "telegram", "facebook", "instagram") and s.kind not in out:
             try:
                 if not social_matches_company(s, c):
@@ -79,18 +80,35 @@ def available(c) -> list[dict]:
     people = [s for s in getattr(c, "socials", []) if s.kind == "linkedin" and "in/" in (s.handle or "")]
     owner = b.get("owner_name") or (ppl[0]["name"] if ppl else None)
     brand = b.get("brand_name") or c.name or c.domain
+    # Известные руководители (SEC Form D, бриф, сайт): с их именами сверяем профили, найденные на сайте
+    named = [(p["name"], _name_tokens(p["name"])) for p in ppl] or ([(owner, _name_tokens(owner))] if owner else [])
+    all_toks = [t for _, toks in named for t in toks]
+
+    def who(handle: str | None) -> str | None:
+        slug = _slug(handle)
+        for name, toks in named:
+            # совпадение по фамилии или по имени и фамилии; одного короткого имени мало
+            if toks and (toks[-1] in slug and len(toks[-1]) >= 4 or sum(t in slug for t in toks) >= 2):
+                return name
+        return None
+
     if x_person:
         out["x"] = {"handle": x_person["name"], "url": x_person["twitter"], "person": True, "verified": True}
+    else:
+        for s in getattr(c, "socials", []):
+            if s.kind == "x" and who(s.handle):
+                out["x"] = {"handle": who(s.handle), "url": s.url or f"https://x.com/{s.handle.lstrip('@')}",
+                            "person": True, "verified": True}
+                break
     if li_person:
         out["linkedin"] = {"handle": li_person["name"], "url": li_person["linkedin"], "person": True, "verified": True}
     elif people:
-        # Личный LinkedIn со страниц сайта: если основатель известен — берём профиль, совпадающий с его именем
-        toks = _name_tokens(owner)
-        match = next((s for s in people if toks and any(t in _slug(s.handle) for t in toks)), None)
+        # Личный LinkedIn со страниц сайта: если руководители известны — берём профиль, совпавший с одним из них
+        match = next((s for s in people if who(s.handle)), None)
         pick = match or people[0]
-        out["linkedin"] = {"handle": (owner if match else pick.handle), "person": True,
+        out["linkedin"] = {"handle": (who(match.handle) if match else pick.handle), "person": True,
                            "url": pick.url or f"https://www.linkedin.com/{pick.handle}",
-                           "verified": bool(match), "employee": bool(toks) and not match}
+                           "verified": bool(match), "employee": bool(all_toks) and not match}
     else:
         q = f"{owner or ''} {brand} {'' if owner else 'founder'}".strip()
         out["linkedin"] = {"handle": owner or "поиск ЛПР", "person": bool(owner),
@@ -105,7 +123,7 @@ def available(c) -> list[dict]:
     # Контакт именно ЛПРа: личный LinkedIn/X, личный email, Telegram; WhatsApp — у небольшого бизнеса
     # (номер обычно у владельца). Страницы компании в Facebook/Instagram и общие адреса — не ЛПР.
     small = (c.niche or "").startswith("smb_") or ((c.brief or {}).get("size_guess") or "") in ("1-10", "11-50")
-    toks = _name_tokens(owner)
+    manual = set((c.audit or {}).get("dm_manual") or [])  # мессенджер ЛПРа, который вы вставили вручную
     for k, ch in out.items():
         if k in ("linkedin", "x"):
             # профиль сотрудника (не совпал с известным основателем) — не ЛПР
@@ -113,9 +131,11 @@ def available(c) -> list[dict]:
                         and not ch.get("employee"))
         elif k == "email":
             ch["dm"] = any(not ct.is_generic for ct in emails)
+        elif k in manual:
+            ch["dm"], ch["verified"] = True, True
         elif k == "telegram":
             ch["dm"] = True
-            ch["verified"] = bool(toks) and any(t in _slug(ch["handle"]) for t in toks)
+            ch["verified"] = bool(who(ch["handle"]))
         elif k == "whatsapp":
             # колл-центры и бесплатные номера (800, 1300, 9200…) — не владелец
             ch["dm"] = small and not corporate_number(ch["handle"])
