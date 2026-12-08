@@ -827,6 +827,26 @@ def api_top_leads(token: str = "", limit: int = 30, db: Session = Depends(get_db
         "has_text": bool(t["has_msgs"]), "shot": bool(t.get("shot"))} for t in items]}
 
 
+@app.get("/api/lead-state")
+def api_lead_state(token: str = "", q: str = "", db: Session = Depends(get_db)):
+    """Где лид и почему его нет в задачах: статус, качество, контакт ЛПРа. q — часть названия или домена."""
+    if not settings.cron_token or not secrets.compare_digest(token, settings.cron_token):
+        return JSONResponse({"ok": False}, status_code=403)
+    if len(q.strip()) < 3:
+        return JSONResponse({"ok": False, "error": "q: минимум 3 символа"}, status_code=400)
+    like = f"%{q.strip().lower()}%"
+    rows = db.scalars(select(Company).where(or_(func.lower(Company.name).like(like), Company.domain.like(like)))
+                      .limit(10)).all()
+    from .people import people_of
+    return {"ok": True, "leads": [{
+        "id": c.id, "name": c.name, "domain": c.domain, "status": c.status, "tier": c.tier,
+        "score": round(c.score or 0), "tags": c.tag_list,
+        "people": [p["name"] for p in people_of(c)][:5],
+        "dm": [{"kind": ch["kind"], "handle": ch["handle"], "employee": bool(ch.get("employee"))}
+               for ch in channels_mod.available(c) if ch["kind"] in channels_mod.DM_SOCIAL],
+        "has_dm": channels_mod.has_dm(channels_mod.available(c))} for c in rows]}
+
+
 @app.get("/api/runs")
 def api_runs(token: str = "", kind: str = "", limit: int = 5, db: Session = Depends(get_db)):
     """Последние запуски с журналом — проверить фоновую задачу на сервере без входа в админку."""
