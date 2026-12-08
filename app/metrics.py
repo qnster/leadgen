@@ -386,11 +386,13 @@ def dm_research(db: Session, limit: int = 15) -> list[dict]:
     from . import channels
     from sqlalchemy.orm import selectinload
     from .people import best
+    # «Жду ответа» и «Ответил» уже в переписке — искать ЛПРа там незачем
+    statuses = [s for s in TASK_STATUSES if s not in ("awaiting", "replied")]
     rows = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.tier.in_(["A", "B"]),
-                                            Company.status.in_(TASK_STATUSES))
+                                            Company.status.in_(statuses))
                       .options(selectinload(Company.socials), selectinload(Company.contacts),
                                selectinload(Company.signals))
-                      .order_by(Company.score.desc()).limit(300)).all()
+                      .order_by(Company.score.desc().nullslast()).limit(300)).all()
     out = []
     for c in rows:
         if "нет ЛПР" in c.tag_list or channels.has_dm(channels.available(c)):
