@@ -120,12 +120,13 @@ def messenger_allowed(company: Company) -> tuple[bool, str]:
 
 
 def create_conversations(db: Session, log=print, limit: int = 30) -> int:
+    with_messenger = select(Social.company_id).where(Social.kind.in_(CHANNEL_PRIORITY))
     rows = db.scalars(
-        select(Company).join(Social, Social.company_id == Company.id)
-        .where(Social.kind.in_(CHANNEL_PRIORITY), Company.is_demo.is_(False),
+        select(Company)
+        .where(Company.id.in_(with_messenger), Company.is_demo.is_(False),
                Company.brief.isnot(None), Company.tier.in_(["A", "B"]),
                Company.status.notin_(["disqualified", "unsubscribed", "lost", "won"]))
-        .distinct().limit(limit * 3)).all()
+        .order_by(Company.score.desc().nullslast()).limit(limit * 3)).all()
     created = 0
     for c in rows:
         if created >= limit:

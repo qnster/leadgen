@@ -1,8 +1,9 @@
 """Конвейер: сбор сигналов -> обогащение -> AI-бриф -> скоринг -> комплаенс -> черновик письма."""
+import os
 import threading
 import traceback
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from datetime import timedelta
@@ -29,6 +30,7 @@ RUN_KINDS = {
     "collect_local": "Малый бизнес (карты)",
     "messenger": "Мессенджеры: диалоги, отправка, ответы",
     "tick": "Текущая работа: мессенджеры, отправка, ответы",
+    "cycle": "Обработка новых лидов + мессенджеры, отправка, ответы",
     "auto": "Авто (по расписанию)",
     "process": "Обработка новых компаний",
     "send": "Отправка писем",
@@ -411,13 +413,35 @@ def assess_tenders(db: Session, log=print, limit: int = 40) -> int:
 
 
 def resolve_auto() -> str:
-    """Один адрес для внешнего расписания (раз в 30 минут): само решает, что запускать."""
+    """Один адрес для внешнего расписания. GitHub запускает его нерегулярно (2–3 раза в сутки вместо каждых
+    30 минут), поэтому решаем не по часам, а по тому, что давно не выполнялось: полный сбор — раз в сутки,
+    обработка новых лидов вместе с отправкой и ответами — раз в 2 часа, в остальное время — отправка и ответы."""
     now = utcnow()
-    if now.hour == 6 and now.minute < 30:
-        return "full"
-    if now.hour % 2 == 0 and now.minute < 30:
-        return "process"
+    with SessionLocal() as db:
+        def since(*kinds):
+            t = db.scalar(select(func.max(RunLog.started_at)).where(RunLog.kind.in_(kinds)))
+            return now - t if t else None
+        full = since("full")
+        if full is None or full > timedelta(hours=20):
+            return "full"
+        proc = since("process", "cycle", "full")
+        if proc is None or proc > timedelta(hours=2):
+            return "cycle"
     return "tick"
+
+
+def _keep_awake(stop: threading.Event) -> None:
+    """Бесплатный Render усыпляет сервис через 15 минут без входящих запросов и обрывает долгую задачу.
+    Пока задача идёт, раз в 5 минут обращаемся к себе по внешнему адресу (Render задаёт RENDER_EXTERNAL_URL)."""
+    url = os.getenv("RENDER_EXTERNAL_URL")
+    if not url:
+        return
+    import httpx
+    while not stop.wait(300):
+        try:
+            httpx.get(url.rstrip("/") + "/healthz", timeout=30)
+        except Exception:
+            pass
 
 
 def run(kind: str) -> int | None:
@@ -426,6 +450,8 @@ def run(kind: str) -> int | None:
         kind = resolve_auto()
     if not _lock.acquire(blocking=False):
         return None
+    awake = threading.Event()
+    threading.Thread(target=_keep_awake, args=(awake,), daemon=True).start()
     db = SessionLocal()
     entry = RunLog(kind=kind, status="running", log="")
     db.add(entry)
@@ -456,22 +482,22 @@ def run(kind: str) -> int | None:
             stats["local"] = local_business.collect(db, log)
         if kind in ("rescore", "full"):
             stats["rescore"] = rescore_all(db, log)
-        if kind in ("process", "full", "people"):
+        if kind in ("process", "full", "people", "cycle"):
             from .people import enrich_people
             stats["people"] = enrich_people(db, log, limit=40 if kind != "people" else 300)
         if kind in ("full", "people", "find_dm"):
             from . import dm_finder
             stats["find_dm"] = dm_finder.find(db, log, limit=80 if kind == "find_dm" else 40)
-        if kind in ("process", "full"):
+        if kind in ("process", "full", "cycle"):
             learning.load(db)
             stats["process"] = process_new(db, log)
             stats["stack"] = stack_signals(db, log)
-        if kind in ("messenger", "full", "tick"):
+        if kind in ("messenger", "full", "tick", "cycle"):
             from . import messenger
             stats["messenger"] = messenger.run_cycle(db, log)
-        if kind in ("send", "full", "tick"):
+        if kind in ("send", "full", "tick", "cycle"):
             stats["send"] = outreach.send_due(db, log)
-        if kind in ("poll", "full", "tick"):
+        if kind in ("poll", "full", "tick", "cycle"):
             stats["poll"] = outreach.poll_replies(db, log)
         if kind == "rewrite":
             stats["rewrite"] = rewrite_texts(db, log)
@@ -483,6 +509,7 @@ def run(kind: str) -> int | None:
         entry.status = "error"
         log(f"Ошибка: {exc}\n{traceback.format_exc()[-1500:]}")
     finally:
+        awake.set()
         entry.stats, entry.finished_at = stats, utcnow()
         db.commit()
         run_id = entry.id
