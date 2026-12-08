@@ -85,8 +85,13 @@ def available(c) -> list[dict]:
     return [{"kind": k, **CHANNELS[k], **out[k]} for k in ORDER if k in out]
 
 
+DM_SOCIAL = ("whatsapp", "telegram", "linkedin", "x")
+
+
 def has_dm(chs: list[dict]) -> bool:
-    return any(ch.get("dm") for ch in chs)
+    """Есть прямой контакт ЛПРа в соцсети или мессенджере: личный LinkedIn или X, Telegram, WhatsApp
+    владельца небольшого бизнеса. Личный email сюда не входит — такие лиды не попадают в ручные задачи."""
+    return any(ch.get("dm") and ch["kind"] in DM_SOCIAL for ch in chs)
 
 
 def priority_group(chs: list[dict]) -> int:

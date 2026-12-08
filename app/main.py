@@ -706,6 +706,19 @@ def sent_page(request: Request, tag: str = "", status: str = "", db: Session = D
     return render(request, db, "sent.html", rows=rows, tags=tags, f={"tag": tag, "status": status})
 
 
+@app.get("/api/top-leads")
+def api_top_leads(token: str = "", limit: int = 30, db: Session = Depends(get_db)):
+    """Сводка ручных задач (только ЛПР с соцсетью или мессенджером) — для проверки без входа в админку."""
+    if not settings.cron_token or not secrets.compare_digest(token, settings.cron_token):
+        return JSONResponse({"ok": False}, status_code=403)
+    items = metrics_mod.task_list(db, limit=min(limit, 100))
+    return {"ok": True, "count": len(items), "leads": [{
+        "id": t["c"].id, "name": t["brand"], "domain": t["c"].domain, "country": t["c"].country,
+        "score": round(t["c"].score or 0), "tier": t["c"].tier, "status": t["c"].status, "owner": t["owner"],
+        "niche": t["c"].niche, "dm": [{"kind": ch["kind"], "handle": ch["handle"]} for ch in t["channels"] if ch.get("dm")],
+        "has_text": bool(t["has_msgs"]), "shot": bool(t.get("shot"))} for t in items]}
+
+
 @app.post("/api/sender")
 def api_sender(name: str, title: str = "", token: str = "", db: Session = Depends(get_db)):
     if not settings.cron_token or not secrets.compare_digest(token, settings.cron_token):
