@@ -22,6 +22,7 @@ CSS_V = str(int((BASE_DIR / "app" / "static" / "style.css").stat().st_mtime))
 async def lifespan(app: FastAPI):
     init_db()
     _load_sender()
+    _close_interrupted_runs()
     sched = None
     if settings.enable_scheduler:
         from .scheduler import start
@@ -29,6 +30,21 @@ async def lifespan(app: FastAPI):
     yield
     if sched:
         sched.shutdown(wait=False)
+
+
+def _close_interrupted_runs() -> None:
+    """После перезапуска сервиса задачи из прошлого процесса уже не идут — не держим их «в работе» вечно."""
+    from .models import RunLog
+    db = SessionLocal()
+    try:
+        for r in db.scalars(select(RunLog).where(RunLog.status == "running")):
+            r.status, r.finished_at = "error", r.finished_at or utcnow()
+            r.log = (r.log or "") + f"[{utcnow():%H:%M:%S}] Прервано: сервис перезапустился во время задачи\n"
+        db.commit()
+    except Exception:
+        db.rollback()
+    finally:
+        db.close()
 
 
 def _load_sender() -> None:
