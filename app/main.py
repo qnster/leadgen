@@ -811,6 +811,22 @@ def api_top_leads(token: str = "", limit: int = 30, db: Session = Depends(get_db
         "has_text": bool(t["has_msgs"]), "shot": bool(t.get("shot"))} for t in items]}
 
 
+@app.get("/api/runs")
+def api_runs(token: str = "", kind: str = "", limit: int = 5, db: Session = Depends(get_db)):
+    """Последние запуски с журналом — проверить фоновую задачу на сервере без входа в админку."""
+    if not settings.cron_token or not secrets.compare_digest(token, settings.cron_token):
+        return JSONResponse({"ok": False}, status_code=403)
+    from .models import RunLog
+    q = select(RunLog).order_by(RunLog.id.desc()).limit(min(limit, 20))
+    if kind:
+        q = q.where(RunLog.kind == kind)
+    return {"ok": True, "runs": [{
+        "id": r.id, "kind": r.kind, "status": r.status, "stats": r.stats,
+        "started_at": r.started_at.isoformat() if r.started_at else None,
+        "finished_at": r.finished_at.isoformat() if r.finished_at else None,
+        "log_tail": (r.log or "")[-3000:]} for r in db.scalars(q)]}
+
+
 @app.post("/api/sender")
 def api_sender(name: str, title: str = "", token: str = "", db: Session = Depends(get_db)):
     if not settings.cron_token or not secrets.compare_digest(token, settings.cron_token):
