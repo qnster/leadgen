@@ -67,3 +67,14 @@ def registrable(host: str) -> str:
 def email_domain_matches(email: str, domain: str) -> bool:
     d = email.rsplit("@", 1)[-1].lower()
     return d == domain or d.endswith("." + domain) or domain.endswith("." + d)
+
+
+def memory_mb() -> str | None:
+    """«текущая / пиковая» память процесса в МБ (только Linux, на Render); на Windows — None."""
+    try:
+        with open("/proc/self/status", encoding="ascii") as f:
+            vals = {k: int(v.split()[0]) // 1024 for k, v in (ln.split(":", 1) for ln in f if ":" in ln)
+                    if k in ("VmRSS", "VmHWM")}
+        return f"{vals.get('VmRSS')} / пик {vals.get('VmHWM')} МБ"
+    except (OSError, ValueError):
+        return None

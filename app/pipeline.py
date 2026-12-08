@@ -14,7 +14,7 @@ from .collectors.common import is_suppressed
 from .config import settings
 from .db import SessionLocal
 from .models import Company, Contact, Event, Message, Reply, RunLog, Tender
-from .utils import utcnow
+from .utils import memory_mb, utcnow
 
 _lock = threading.Lock()
 
@@ -192,13 +192,24 @@ def with_channel_messages(company: Company, brief: dict, only: list[str] | None 
 
 
 def process_new(db: Session, log=print, limit: int | None = None) -> dict:
+    import gc
+    from sqlalchemy.orm import defer, selectinload
     limit = limit or settings.max_companies_per_run
     pool = db.scalars(select(Company).where(Company.status.in_(["new", "enriched"]), Company.is_demo.is_(False))
+                      .options(defer(Company.page_text), selectinload(Company.signals))
                       .order_by(Company.created_at).limit(2000)).all()
     pool.sort(key=pre_priority, reverse=True)
-    companies = pool[:limit]
+    ids = [c.id for c in pool[:limit]]
+    del pool
+    gc.collect()
+    companies = [c for c in (db.get(Company, i) for i in ids) if c]
     stats = {"processed": 0, "errors": 0}
-    for c in companies:
+    for n, c in enumerate(companies, 1):
+        if n % 10 == 0:
+            gc.collect()
+            mem = memory_mb()
+            if mem:
+                log(f"Память: {mem}")
         try:
             log(f"Обработка {c.domain}…")
             process_company(db, c, log)
@@ -480,18 +491,21 @@ def run(kind: str) -> int | None:
             stats["tenders_assessed"] = assess_tenders(db, log)
         if kind in ("collect_local", "full"):
             stats["local"] = local_business.collect(db, log)
+        if kind == "full" and memory_mb():
+            log(f"Память после сбора: {memory_mb()}")
         if kind in ("rescore", "full"):
             stats["rescore"] = rescore_all(db, log)
         if kind in ("process", "full", "people", "cycle"):
             from .people import enrich_people
             stats["people"] = enrich_people(db, log, limit=40 if kind != "people" else 300)
-        if kind in ("full", "people", "find_dm"):
-            from . import dm_finder
-            stats["find_dm"] = dm_finder.find(db, log, limit=80 if kind == "find_dm" else 40)
         if kind in ("process", "full", "cycle"):
             learning.load(db)
             stats["process"] = process_new(db, log)
             stats["stack"] = stack_signals(db, log)
+        # после обработки: у свежих тёплых лидов сразу ищем личные соцсети ЛПРа на их сайтах
+        if kind in ("full", "people", "find_dm", "cycle"):
+            from . import dm_finder
+            stats["find_dm"] = dm_finder.find(db, log, limit=80 if kind == "find_dm" else 40)
         if kind in ("messenger", "full", "tick", "cycle"):
             from . import messenger
             stats["messenger"] = messenger.run_cycle(db, log)
@@ -504,6 +518,8 @@ def run(kind: str) -> int | None:
         if kind == "full":
             daily_digest(db, log)
         entry.status = "ok"
+        if memory_mb():
+            log(f"Память в конце: {memory_mb()}")
     except Exception as exc:
         db.rollback()
         entry.status = "error"

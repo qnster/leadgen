@@ -189,13 +189,23 @@ def has_mx(domain: str) -> bool | None:
     return None
 
 
+_PAGESPEED_PAUSE = {"until": None}
+
+
 def run_pagespeed(url: str) -> dict | None:
+    from .utils import utcnow
+    from datetime import timedelta
+    if _PAGESPEED_PAUSE["until"] and utcnow() < _PAGESPEED_PAUSE["until"]:
+        return None
     params = [("url", url), ("strategy", "mobile"), ("category", "performance"), ("category", "accessibility")]
     if settings.pagespeed_key:
         params.append(("key", settings.pagespeed_key))
     try:
         with http_client(timeout=90) as c:
             r = c.get("https://www.googleapis.com/pagespeedonline/v5/runPagespeed", params=params)
+        if r.status_code == 429:
+            _PAGESPEED_PAUSE["until"] = utcnow() + timedelta(hours=1)
+            return {"error": "HTTP 429 — лимит без ключа, PageSpeed пропускается час (добавьте PAGESPEED_API_KEY)"}
         if r.status_code != 200:
             return {"error": f"HTTP {r.status_code}"}
         lh = r.json().get("lighthouseResult", {})
