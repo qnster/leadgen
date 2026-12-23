@@ -3,7 +3,12 @@
 {% block content %}
 <h1>Запуски</h1>
 <div class="card">
-  <p class="muted">На сервере всё запускается по расписанию (ENABLE_SCHEDULER=true). Здесь можно запустить вручную.</p>
+  <form method="post" action="/runs-pause" class="row" style="gap:10px;margin-bottom:10px">
+    <input type="hidden" name="paused" value="{{ '0' if paused else '1' }}">
+    <b>{{ 'Автозапуски на паузе: токены AI не тратятся' if paused else 'Автозапуски включены' }}</b>
+    <button class="{{ 'primary' if paused }}">{{ 'Возобновить' if paused else 'Поставить на паузу' }}</button>
+  </form>
+  <p class="muted">Кнопки ниже запускают задачу вручную, даже на паузе. Сбор и обработка тратят токены AI.</p>
   <div class="row" style="gap:8px">
     {% for key, label in kinds.items() %}
       <form method="post" action="/runs/{{ key }}"><button class="{{ 'primary' if key == 'full' }}" {{ 'disabled' if running }}>{{ label }}</button></form>

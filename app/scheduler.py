@@ -1,7 +1,7 @@
 """Расписание для сервера (ENABLE_SCHEDULER=true)."""
 from apscheduler.schedulers.background import BackgroundScheduler
 
-from .pipeline import run
+from .pipeline import run_scheduled as run
 
 
 def start() -> BackgroundScheduler:

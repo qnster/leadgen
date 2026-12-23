@@ -264,6 +264,8 @@ def cron(kind: str, token: str = ""):
         return JSONResponse({"ok": False}, status_code=403)
     if kind not in pipeline.RUN_KINDS:
         return JSONResponse({"ok": False, "error": "unknown kind"}, status_code=404)
+    if pipeline.is_paused():
+        return {"ok": True, "started": False, "paused": True}
     return {"ok": True, "started": pipeline.run_async(kind)}
 
 
@@ -1012,7 +1014,13 @@ def suppression_delete(request: Request, sid: int, db: Session = Depends(get_db)
 @app.get("/runs", response_class=HTMLResponse, dependencies=[Depends(auth)])
 def runs(request: Request, db: Session = Depends(get_db)):
     rows = db.scalars(select(RunLog).order_by(RunLog.started_at.desc()).limit(30)).all()
-    return render(request, db, "runs.html", rows=rows, kinds=pipeline.RUN_KINDS)
+    return render(request, db, "runs.html", rows=rows, kinds=pipeline.RUN_KINDS, paused=pipeline.is_paused())
+
+
+@app.post("/runs-pause", dependencies=[Depends(auth)])
+def runs_pause(request: Request, paused: str = Form(...)):
+    pipeline.set_paused(paused == "1")
+    return back(request, "/runs", "Автозапуски на паузе" if paused == "1" else "Автозапуски включены")
 
 
 @app.post("/runs/{kind}", dependencies=[Depends(auth)])

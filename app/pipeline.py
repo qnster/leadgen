@@ -559,6 +559,25 @@ def run(kind: str) -> int | None:
     return run_id
 
 
+def is_paused() -> bool:
+    """Пауза автозапусков (чтобы не тратить токены AI). Пока не включили на странице «Запуски» — пауза."""
+    from .models import KV
+    with SessionLocal() as db:
+        kv = db.get(KV, "auto_paused")
+        return bool(kv.value) if kv else True
+
+
+def set_paused(value: bool) -> None:
+    from .models import KV
+    with SessionLocal() as db:
+        db.merge(KV(key="auto_paused", value=value))
+        db.commit()
+
+
+def run_scheduled(kind: str) -> int | None:
+    return None if is_paused() else run(kind)
+
+
 def run_async(kind: str) -> bool:
     if _lock.locked():
         return False
