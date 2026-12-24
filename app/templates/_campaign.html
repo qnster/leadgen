@@ -1,6 +1,6 @@
 {# Переключатель кампаний: одинаковый на дашборде и в лидах, выбор запоминается #}
 {% macro camp_switch(cur, switch, action, form='') -%}
-<label class="camp-switch" title="Кампания"><span aria-hidden="true">🗂</span>
+<label class="camp-switch" title="Кампания"><span aria-hidden="true">📁</span>
   {% if form %}<select name="campaign" form="{{ form }}" aria-label="Кампания" onchange="this.form.submit()">
   {% else %}<select aria-label="Кампания" onchange="location.href = '{{ action }}?campaign=' + this.value">{% endif %}
     <option value="">Все кампании · {{ switch|sum(attribute='n') }}</option>
