@@ -40,10 +40,10 @@
       <a href="/settings" class="{{ 'active' if path.startswith('/settings') }}">{{ _('Настройки') }}</a>
     </details>{% endif %}
     <div class="side-foot">
-      <a href="/install" class="{{ 'active' if path == '/install' }}">{{ _('Приложение на телефон') }}</a>
-      {% if real %}<div class="small muted who">{{ _(real.name) }}</div>{% endif %}
-      <a href="/logout">{{ _('Выйти') }}</a>
-      <button type="button" class="theme-toggle" id="theme-toggle" role="switch" aria-checked="false" onclick="toggleTheme()">{{ _('Тёмная тема') }}<i aria-hidden="true"></i></button>
+      {% if real and real.id %}<div class="small muted who">{{ _(real.name) }}</div>{% endif %}
+      <div class="foot-row"><button type="button" class="theme-toggle" id="theme-toggle" role="switch" aria-checked="false" aria-label="{{ _('Тёмная тема') }}" title="{{ _('Тёмная тема') }}" onclick="toggleTheme()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><i aria-hidden="true"></i></button>
+        <a href="/install" class="exit phone {{ 'active' if path == '/install' }}" aria-label="{{ _('Приложение на телефон') }}" title="{{ _('Приложение на телефон') }}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg></a>
+        <a href="/logout" class="exit" aria-label="{{ _('Выйти') }}" title="{{ _('Выйти') }}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></a></div>
     </div>
   </nav>
   <main>

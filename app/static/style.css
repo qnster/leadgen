@@ -292,7 +292,7 @@ button.ct.done::after{content:"✓";position:absolute;right:-6px;bottom:-5px;wid
 /* ---- команда ---- */
 .side-foot{margin-top:16px;border-top:1px solid var(--border);padding-top:8px}
 @media (min-width:901px){nav.side{display:flex;flex-direction:column;overflow-y:auto}.side-foot{margin-top:auto}}
-.theme-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:40px;padding:8px 10px;margin-top:4px;border:0;border-radius:8px;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.theme-toggle{display:flex;align-items:center;gap:10px;width:auto;min-height:40px;padding:8px 10px;margin-top:4px;border:0;border-radius:8px;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
 .theme-toggle:hover{background:var(--bg)}
 .theme-toggle i{position:relative;width:36px;height:20px;border-radius:10px;background:var(--muted);flex-shrink:0;transition:background .15s}
 .theme-toggle i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
@@ -377,3 +377,6 @@ button:disabled{opacity:.5;cursor:default}
 .owner-row,.owner-link{display:flex;align-items:center;gap:6px}
 .about-btn{align-self:flex-end}.about-btn[aria-expanded=true]{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
 .owner-link select{width:auto;min-width:120px;margin:0;font-size:13px}
+.foot-row{display:flex;align-items:center;justify-content:space-between;margin-top:4px}.foot-row .theme-toggle{margin:0}
+nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;width:44px;height:40px;padding:0;margin:0}
+.foot-row .phone{margin-left:auto!important}
