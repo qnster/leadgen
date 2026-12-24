@@ -360,7 +360,6 @@ td select.stage{min-height:34px;font-size:13px;padding-top:4px;padding-bottom:4p
 @media (max-width:900px){.toolbar{display:none}}
 .login .lang{float:right}
 .tabbar a{position:relative}.tabbar .badge{position:absolute;top:4px;left:calc(50% + 8px);font-style:normal}
-@media (max-width:900px){.mgr tr>:nth-child(2),.mgr tr>:nth-child(5){display:none}}
 /* назначение лидов менеджерам */
 .lead-head .sel{width:20px;height:20px;margin:0;flex-shrink:0;accent-color:var(--accent);cursor:pointer}
 .lead-head .sel{align-self:center}
@@ -425,3 +424,24 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .login-logo{display:block;width:72px;height:72px;margin:0 0 12px}
 @container (max-width:520px){.camp-card .lead-head:has(.sel)>.grow{flex-basis:calc(100% - 120px)}
   .head-side select.stage{min-width:0;width:0}.head-side .more-btn{flex-shrink:0}}
+/* название компании: не больше двух строк, дальше многоточие */
+.camp-card .lead-name,.leads .lead-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+/* «В работе»: на компьютере таблица, на телефоне карточки */
+.leads-box{padding:0;overflow-x:auto}.leads .head span,.leads .l-num span{display:none}.leads .l-num b{font-weight:inherit}
+@media (max-width:900px){
+  .leads-box{background:none;border:0;box-shadow:none;border-radius:0;overflow:visible}
+  .leads,.leads tbody{display:block}.leads th,.leads td{display:block;padding:0;border:0;min-width:0;text-align:left}
+  .leads tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"sel name num" "sig sig sig" "own own own" "stage stage stage";gap:10px;margin-bottom:10px;padding:14px;background:var(--card);border:1px solid var(--border);border-radius:12px;position:relative}
+  .leads tr:not(:has(.l-sel)){grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name num" "sig sig" "stage stage"}
+  .leads tr:hover td{background:none}
+  .leads tr.head{display:block;padding:0 14px;background:none;border:0}.leads .head th:not(:has(input)){display:none}
+  .leads .head label{display:flex;align-items:center;gap:10px;min-height:32px}.leads .head span{display:inline}.leads .head:not(:has(input)){display:none}
+  .leads tr.group{display:block;padding:4px 0;background:none;border:0}.leads td[colspan]{grid-column:1/-1}
+  .leads .l-sel{grid-area:sel;align-self:center}.leads .l-sel input,.leads .head input{width:20px;height:20px;margin:0}
+  .leads .l-name{grid-area:name;align-self:center}.leads .l-name .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .leads .l-num{grid-area:num;align-self:start;min-width:52px;padding:6px 8px;border-radius:10px;background:var(--bg);text-align:center;line-height:1.15}
+  .leads .l-num b{display:block;font-size:20px;font-weight:700}.leads .l-num span{display:block;font-size:11px;color:var(--muted)}
+  .leads .l-sig{grid-area:sig;padding-right:84px}.leads .l-date{grid-area:sig;justify-self:end;align-self:start}
+  .leads .l-own{grid-area:own}.leads .owner-link select{flex:1;min-height:40px}
+  .leads .l-stage{grid-area:stage}.leads .stage-cell{display:flex;gap:8px;align-items:center}.leads .stage-cell select.stage{flex:1;width:0;min-width:0;max-width:none;min-height:44px;font-size:16px}
+}

@@ -24,9 +24,9 @@
   {% if team %}<select name="user" aria-label="{{ _('Кому назначить') }}"><option value="-">{{ _('Кому назначить') }}</option>{% for u in team %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}<option value="">{{ _('Снять назначение') }}</option></select>
   <button type="submit" formaction="/leads/bulk-assign">{{ _('Назначить выбранных') }}</button>{% else %}<a href="/team">{{ _('Добавить сотрудников') }}</a>{% endif %}
 </div>{% endif %}
-<div class="card" style="padding:0;overflow-x:auto">
-<table{{ ' class="mgr"'|safe if not is_admin }}>
-  <tr>{% if is_admin %}<th><input type="checkbox" aria-label="{{ _('Выбрать всех') }}" onclick="document.querySelectorAll('.sel').forEach(c => c.checked = this.checked); upd()"></th>{% endif %}
+<div class="card leads-box">
+<table class="leads">
+  <tr class="head">{% if is_admin %}<th><label><input type="checkbox" aria-label="{{ _('Выбрать всех') }}" onclick="document.querySelectorAll('.sel').forEach(c => c.checked = this.checked); upd()"><span>{{ _('Выбрать всех') }}</span></label></th>{% endif %}
     <th>{{ sort_link('name', _('Компания')) }}</th>
     <th>{{ _('Главный сигнал') }}</th><th class="num">{{ sort_link('score', _('Сила')) }}</th><th>{{ sort_link('status', _('Статус')) }}</th>{% if is_admin %}<th>{{ _('Ответственный') }}</th>{% endif %}<th>{{ sort_link('new', _('Добавлена')) }}</th></tr>
   {% set grp = namespace(cur='') %}
@@ -35,15 +35,15 @@
   <tr class="group"><td colspan="10"><a href="/leads?campaign={{ grp.cur }}">{{ _(campaign_of(c.campaign).name) if campaign_of(c.campaign) else _('Без кампании') }}</a></td></tr>{% endif %}
   {% set sig = c.primary_signal or ((c.signals|sort(attribute='strength', reverse=true)|first).type if c.signals else None) %}
   <tr>
-    {% if is_admin %}<td><input type="checkbox" class="sel" name="ids" aria-label="Выбрать {{ c.name or c.domain }}" value="{{ c.id }}" onchange="upd()"></td>{% endif %}
-    <td><a href="/leads/{{ c.id }}" class="lead-name">{{ c.name or c.domain }}</a> {{ tag_chips(c) }}
+    {% if is_admin %}<td class="l-sel"><input type="checkbox" class="sel" name="ids" aria-label="Выбрать {{ c.name or c.domain }}" value="{{ c.id }}" onchange="upd()"></td>{% endif %}
+    <td class="l-name"><a href="/leads/{{ c.id }}" class="lead-name" title="{{ c.name or c.domain }}">{{ c.name or c.domain }}</a> {{ tag_chips(c) }}
       <div class="small muted">{{ c.domain }}</div></td>
-    <td class="small">{{ _(SIGNAL_LABELS.get(sig, '—')) }}<div class="muted">{{ _('сигналов:') }} {{ c.signals|length }}</div></td>
-    <td class="num"{% if is_admin %} title="{{ explain_score(c)|join(' · ') }}"{% endif %}>{{ c.score|round|int if c.score else '—' }}</td>
-    <td><div class="stage-cell">{{ note_btn(c) }}{{ stage_select(c) }}</div>{% if due and c.id in due %}<div class="pill warn" style="margin-top:4px">{{ _(due[c.id]) }}</div>{% endif %}{% if c.error %}<div class="small" style="color:var(--bad)">{{ c.error[:60] }}</div>{% endif %}</td>
-    {% if is_admin %}<td class="small"><span class="owner-link">{{ user_avatar(c.owner_id, owner_names.get(c.owner_id)) }}{% if team %}<select class="owner" data-id="{{ c.id }}" autocomplete="off" aria-label="Ответственный: {{ c.name or c.domain }}" onchange="setOwner(this)"><option value="">Не назначен</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
+    <td class="small l-sig">{{ _(SIGNAL_LABELS.get(sig, '—')) }}<div class="muted">{{ _('сигналов:') }} {{ c.signals|length }}</div></td>
+    <td class="num l-num"{% if is_admin %} title="{{ explain_score(c)|join(' · ') }}"{% endif %}><b>{{ c.score|round|int if c.score else '—' }}</b><span>{{ _('сила') }}</span></td>
+    <td class="l-stage"><div class="stage-cell">{{ note_btn(c) }}{{ stage_select(c) }}</div>{% if due and c.id in due %}<div class="pill warn" style="margin-top:4px">{{ _(due[c.id]) }}</div>{% endif %}{% if c.error %}<div class="small" style="color:var(--bad)">{{ c.error[:60] }}</div>{% endif %}</td>
+    {% if is_admin %}<td class="small l-own"><span class="owner-link">{{ user_avatar(c.owner_id, owner_names.get(c.owner_id)) }}{% if team %}<select class="owner" data-id="{{ c.id }}" autocomplete="off" aria-label="Ответственный: {{ c.name or c.domain }}" onchange="setOwner(this)"><option value="">Не назначен</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
         {% if c.owner_id is not none and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} (заблокирован)</option>{% endif %}</select>{% else %}<a href="/team">Добавить</a>{% endif %}</span></td>{% endif %}
-    <td class="small muted">{{ c.created_at.strftime('%d.%m.%Y') }}</td>
+    <td class="small muted l-date">{{ c.created_at.strftime('%d.%m.%Y') }}</td>
   </tr>
   {% else %}
   <tr><td colspan="10" class="muted">{{ _('Здесь появятся лиды, у которых вы сменили статус.') }} <a href="/">{{ _('Перейти к новым') }}</a></td></tr>
