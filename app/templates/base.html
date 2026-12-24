@@ -23,6 +23,7 @@
     {% set on_new = path == '/' or (path.startswith('/leads/') and c is defined and c.status in NOT_STARTED) %}
     <a href="/" class="{{ 'active' if on_new }}">{{ _('Новые') }}{% if new_n %} <span class="badge">{{ new_n }}</span>{% endif %}</a>
     <a href="/leads" class="{{ 'active' if path.startswith('/leads') and not on_new }}">{{ _('В работе') }}{% if due %} <span class="badge warn" title="{{ _('Требуют внимания') }}">{{ due|length }}</span>{% endif %}</a>
+    <a href="/stats" class="{{ 'active' if path == '/stats' }}">{{ _('Статистика') }}</a>
     {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}">{{ _('Команда') }}</a>{% endif %}
     <div class="side-foot">
       {% if real and real.id %}<div class="small muted who">{{ _(real.name) }}</div>{% endif %}
@@ -49,6 +50,7 @@
 <nav class="tabbar">
   <a href="/" class="{{ 'active' if on_new }}"><span>▦</span>{{ _('Новые') }}{% if new_n %} <i class="badge">{{ new_n }}</i>{% endif %}</a>
   <a href="/leads" class="{{ 'active' if path.startswith('/leads') and not on_new }}"><span>☰</span>{{ _('В работе') }}{% if due %} <i class="badge warn">{{ due|length }}</i>{% endif %}</a>
+  <a href="/stats" class="{{ 'active' if path == '/stats' }}"><span>▤</span>{{ _('Статистика') }}</a>
   {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}"><span>☺</span>{{ _('Команда') }}</a>{% endif %}
 </nav>
 <datalist id="tag-suggestions">{% for t in TAG_SUGGESTIONS %}<option value="{{ _(t) }}">{% endfor %}</datalist>

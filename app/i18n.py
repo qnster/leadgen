@@ -259,6 +259,11 @@ follow-up | follow-up | takip
 размер подходит, лид в очереди | size fits, the lead is in the queue | büyüklük uygun, aday sırada
 отсеяли по размеру | rejected by size | büyüklük nedeniyle elendi
 В работе | In progress | Devam eden
+Статистика | Statistics | İstatistik
+Отправлено сообщений | Messages sent | Gönderilen mesajlar
+Сегодня | Today | Bugün
+В этом месяце | This month | Bu ay
+Всего | Total | Toplam
 Все в работе | All in progress | Devam edenlerin tümü
 Все лиды | All leads | Tüm adaylar
 Все статусы | All statuses | Tüm durumlar

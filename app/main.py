@@ -549,6 +549,13 @@ def lead_add(request: Request, domain: str = Form(...), country: str = Form(""),
     return back(request, f"/leads/{c.id}", "Компания добавлена — нажмите «Обработать»")
 
 
+def _drop_status_sent(db: Session, cid: int) -> None:
+    """«Отправлено» только статусом, без галочки у контакта, считаем одним сообщением. Появилась галочка — считаем её."""
+    for e in db.scalars(select(Event).where(Event.company_id == cid, Event.kind == "manual_sent")):
+        if (e.meta or {}).get("via") == "status":
+            db.delete(e)
+
+
 @app.post("/leads/{cid}/status", dependencies=[Depends(auth)])
 def lead_status(request: Request, cid: int, status: str = Form(...), next: str = Form(""),
                 db: Session = Depends(get_db)):
@@ -556,6 +563,11 @@ def lead_status(request: Request, cid: int, status: str = Form(...), next: str =
     allowed = STATUS_LABELS if request.state.user.role == "superadmin" else team_mod.MANAGER_STATUSES
     if c and status in allowed:
         campaigns_mod.set_status(db, c, status)
+        if status == "awaiting" and not db.scalar(select(func.count()).select_from(Event).where(
+                Event.company_id == cid, Event.kind == "manual_sent")):
+            db.add(Event(company_id=cid, kind="manual_sent", meta={"channel": "all", "via": "status"}))
+        elif status in campaigns_mod.NOT_STARTED:
+            _drop_status_sent(db, cid)
         if status in ("meeting", "won", "lost"):
             db.add(Event(company_id=cid, kind=status))
         if status in ("won", "lost", "meeting"):
@@ -839,6 +851,7 @@ def contact_sent(request: Request, cid: int, contact: str = Form(...), on: str =
     last = db.scalar(select(Event).where(Event.company_id == cid, Event.kind == "awaiting").order_by(Event.id.desc()).limit(1))
     if on == "1":
         sent[contact] = utcnow().isoformat(timespec="seconds")
+        _drop_status_sent(db, cid)
         kind = row["kind"] if row["kind"] in channels_mod.CHANNELS else "all"
         db.add(Event(company_id=cid, kind="manual_sent", meta={"channel": kind, "contact": contact}))
         if text.strip():                          # что именно отправили — сразу в переписку лида
@@ -933,6 +946,21 @@ def lead_log(request: Request, cid: int, text: str = Form(...), direction: str =
 def _member(db: Session, uid: int):
     from .models import User
     return db.get(User, uid)
+
+
+@app.get("/stats", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def stats_page(request: Request, db: Session = Depends(get_db)):
+    """Сколько отправлено. Менеджер видит себя, суперадмин — всех."""
+    me = request.state.user
+    if me.role != "superadmin":
+        return render(request, db, "stats.html", total=team_mod.sent_counts(db, me.id).get(me.id, [0, 0, 0]), people=[])
+    counts, who = team_mod.sent_counts(db), team_mod.names(db)
+    people = [(i, who.get(i), counts.get(i, [0, 0, 0])) for i in who]
+    lost = [v for i, v in counts.items() if i not in who]     # отправляли те, кого уже удалили
+    if lost:
+        people.append((None, None, [sum(x) for x in zip(*lost)]))
+    people.sort(key=lambda p: (-p[2][1], -p[2][2], p[1] or "я"))
+    return render(request, db, "stats.html", total=[sum(x) for x in zip(*(p[2] for p in people))], people=people)
 
 
 @app.get("/team", response_class=HTMLResponse, dependencies=[Depends(auth)])

@@ -445,3 +445,5 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
   .leads .l-own{grid-area:own}.leads .owner-link select{flex:1;min-height:40px}
   .leads .l-stage{grid-area:stage}.leads .stage-cell{display:flex;gap:8px;align-items:center}.leads .stage-cell select.stage{flex:1;width:0;min-width:0;max-width:none;min-height:44px;font-size:16px}
 }
+.sent-kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}.sent-kpi>div{padding:14px 6px;border-radius:10px;background:var(--bg)}
+.sent-kpi b{display:block;font-size:32px;line-height:1.1;font-variant-numeric:tabular-nums}.sent-kpi span{color:var(--muted);font-size:13px}.sent-table td{vertical-align:middle}

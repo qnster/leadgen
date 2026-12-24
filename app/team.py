@@ -10,22 +10,24 @@ import hashlib
 import re
 import secrets
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.orm import Session
 
 from .campaigns import NOT_STARTED, STAGES
 from .models import KV, STATUS_LABELS, Company, Event, LeadNote, ThreadMessage, User  # noqa: F401
 from .utils import utcnow
 
+ZONE = ZoneInfo("Europe/Istanbul")
 ROLES = {"manager": "Менеджер", "superadmin": "Суперадмин"}
 OWNER = SimpleNamespace(id=0, name="Владелец", login="", role="superadmin", active=True)
 MIN_PASSWORD = 10
 
 MANAGER_ROUTES = {
-    ("GET", "/"), ("GET", "/leads"), ("GET", "/leads/{cid}"), ("GET", "/leads/{cid}/shot.jpg"), ("GET", "/install"),
+    ("GET", "/"), ("GET", "/leads"), ("GET", "/leads/{cid}"), ("GET", "/leads/{cid}/shot.jpg"), ("GET", "/install"), ("GET", "/stats"),
     ("POST", "/leads/{cid}/status"), ("POST", "/leads/{cid}/check"), ("POST", "/leads/{cid}/contact-sent"),
     ("POST", "/leads/{cid}/contact-add"), ("POST", "/leads/{cid}/log"), ("POST", "/leads/{cid}/awaiting"),
     ("POST", "/leads/{cid}/next"), ("POST", "/leads/{cid}/tags"),
@@ -214,6 +216,21 @@ def stats(db: Session, ids: list[int], days: int | None = None) -> dict[int, dic
         out[i]["waiting"] = sum(st in ("awaiting", "contacted") for _, st in mine[i])
         out[i]["fresh"] = sum(st in NOT_STARTED for _, st in mine[i])
     return out
+
+
+def sent_counts(db: Session, uid: int | None = None) -> dict:
+    """Сколько отправлено сегодня, с начала месяца и всего: {сотрудник: [день, месяц, всего]}. Сутки — по Стамбулу.
+    uid — только его отправки. Без uid — все сотрудники, но без старых лидов до кампаний."""
+    now = datetime.now(ZONE)
+    day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    day, month = (d.astimezone(timezone.utc).replace(tzinfo=None) for d in (day, day.replace(day=1)))
+    q = select(Event.user_id, func.sum(case((Event.created_at >= day, 1), else_=0)),
+               func.sum(case((Event.created_at >= month, 1), else_=0)), func.count()).where(Event.kind == "manual_sent")
+    if uid is None:
+        q = q.join(Company, Company.id == Event.company_id).where(Company.campaign.isnot(None))
+    else:
+        q = q.where(Event.user_id == uid)
+    return {u: [int(a or 0), int(b or 0), n] for u, a, b, n in db.execute(q.group_by(Event.user_id))}
 
 
 EVENT_LABELS = {"manual_sent": "отправил сообщение", "manual_reply": "записал ответ клиента", "status_change": "сменил статус"}
