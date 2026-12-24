@@ -108,6 +108,8 @@ from . import texts as texts_mod  # noqa: E402
 from . import team as team_mod  # noqa: E402
 templates.env.globals.update(ROLES=team_mod.ROLES, MANAGER_STATUSES=team_mod.MANAGER_STATUSES)
 templates.env.globals.update(TEXT_KINDS=texts_mod.KINDS)
+from . import i18n  # noqa: E402
+templates.env.globals.update(_=i18n._, hint=i18n.hint, lang_of=i18n.lang_of, LANGS=i18n.LANGS, NOT_STARTED=campaigns_mod.NOT_STARTED)
 templates.env.globals.update(STATUS_LABELS=STATUS_LABELS, SIGNAL_LABELS=SIGNAL_LABELS,
                              REPLY_LABELS=REPLY_LABELS, TENDER_STATUS=TENDER_STATUS, CONV_STATUS=CONV_STATUS,
                              settings=settings)
@@ -155,6 +157,10 @@ def render(request: Request, db: Session, name: str, **ctx):
     user = getattr(request.state, "user", None)
     real = getattr(request.state, "real", None)
     admin = bool(user and user.role == "superadmin")
+    if user and not admin:                        # счётчики на двух вкладках менеджера
+        ctx["due"] = campaigns_mod.followups(db)
+        ctx["new_n"] = db.scalar(select(func.count(Company.id)).where(
+            Company.is_demo.is_(False), Company.status.in_(campaigns_mod.NOT_STARTED)))
     ctx.update(
         me=user, real=real, is_admin=admin, viewing=bool(real and user and real.id != user.id),
         team=team_mod.assignable(db) if admin else [], owner_names=team_mod.names(db),
@@ -169,11 +175,19 @@ def render(request: Request, db: Session, name: str, **ctx):
 
 def back(request: Request, url: str, flash: str | None = None):
     if flash:
-        request.session["flash"] = flash
+        request.session["flash"] = i18n.flash(request, flash)
     return RedirectResponse("/" if url.startswith(("//", "/\\")) else url, status_code=303)
 
 
 # ------------------------------------------------------------------ auth
+
+@app.post("/lang")
+def set_lang(request: Request, code: str = Form(...), next: str = Form("/")):
+    r = back(request, next if next.startswith("/") else "/")
+    if code in i18n.LANGS:
+        r.set_cookie(i18n.COOKIE, code, max_age=365 * 86400, samesite="lax", secure=request.url.scheme == "https")
+    return r
+
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
@@ -383,12 +397,9 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     cur = _pick_campaign(request)
     me = request.state.user
     if me.role == "manager":
-        today = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-        n = db.scalar(select(func.count(Event.id)).where(Event.kind == "manual_sent", Event.user_id == me.id,
-                                                         Event.created_at >= today))
-        return render(request, db, "dashboard.html", cur=cur, switch=campaigns.switcher(db), hot=[], tasks=[], research=[],
-                      campaigns=[g for g in campaigns.dashboard(db, "" if cur == "none" else cur) if g["total"]],
-                      plan=metrics_mod.plan_today(db), sent_today=n)
+        groups, other = campaigns.fresh(db, cur)
+        return render(request, db, "tasks.html", cur=cur, groups=groups, other=other,
+                      switch=campaigns.switcher(db, Company.status.in_(campaigns.NOT_STARTED)))
     return render(request, db, "dashboard.html", cur=cur, switch=campaigns.switcher(db),
                   campaigns=[] if cur == "none" else campaigns.dashboard(db, cur),
                   hot=metrics_mod.hot_now(db), tasks=metrics_mod.task_list(db),
@@ -409,11 +420,19 @@ LEAD_SORTS = {"quality": "Качество", "score": "Балл", "new": "Сна
 
 @app.get("/leads", response_class=HTMLResponse, dependencies=[Depends(auth)])
 def leads(request: Request, tier: str = "", country: str = "", signal: str = "", q: str = "",
-          sort: str = "quality", analyzed: str = "", niche: str = "", db: Session = Depends(get_db)):
+          sort: str = "", analyzed: str = "", niche: str = "", db: Session = Depends(get_db)):
     statuses = [s for s in request.query_params.getlist("status") if s]
     stmt = select(Company).where(Company.is_demo.is_(False)) if not request.query_params.get("demo") else select(Company)
+    manager = request.state.user.role == "manager"
+    # у менеджера здесь только обработанные: новые лиды живут на первой вкладке
+    done = Company.status.notin_(campaigns_mod.NOT_STARTED) if manager else true()
+    stmt = stmt.where(done)
+    sort = sort or ("recent" if manager else "quality")
     if statuses:
         stmt = stmt.where(Company.status.in_(statuses))
+    due_ids = list(campaigns_mod.followups(db)) if manager else []
+    if manager and request.query_params.get("due"):
+        stmt = stmt.where(Company.id.in_(due_ids))
     if tier:
         stmt = stmt.where(Company.tier == tier)
     if analyzed == "yes":
@@ -442,6 +461,7 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
     order = {
         "quality": [quality, Company.fit.is_(None), Company.score.desc().nullslast()],
         "score": [Company.score.desc().nullslast()],
+        "recent": [case((Company.id.in_(due_ids), 0), else_=1), Company.updated_at.desc()],
         "new": [Company.created_at.desc()],
         "old": [Company.created_at],
         "name": [Company.name],
@@ -456,9 +476,9 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
                       .order_by(*([] if campaign else [Company.campaign.nullslast()]), *order, Company.id.desc())
                       .limit(500)).all()
     countries = sorted({c for (c,) in db.execute(select(Company.country).distinct()).all() if c})
-    counts = dict(db.execute(select(Company.status, func.count()).where(Company.is_demo.is_(False), in_camp)
+    counts = dict(db.execute(select(Company.status, func.count()).where(Company.is_demo.is_(False), in_camp, done)
                              .group_by(Company.status)).all())
-    return render(request, db, "leads.html", cur=campaign, switch=campaigns.switcher(db), rows=rows, countries=countries, total=total, sorts=LEAD_SORTS,
+    return render(request, db, "leads.html", cur=campaign, switch=campaigns.switcher(db, done), rows=rows, countries=countries, total=total, sorts=LEAD_SORTS,
                   counts=counts, f={"statuses": statuses, "tier": tier, "country": country, "signal": signal,
                                     "q": q, "sort": sort, "analyzed": analyzed, "niche": niche,
                                     "campaign": campaign, "owner": owner})
@@ -495,7 +515,8 @@ def lead(request: Request, cid: int, db: Session = Depends(get_db)):
     from .models import ThreadMessage
     thread = db.scalars(select(ThreadMessage).where(ThreadMessage.company_id == cid, ThreadMessage.status != "draft")
                         .order_by(ThreadMessage.created_at.desc(), ThreadMessage.id.desc())).all()
-    return render(request, db, "lead.html", thread=thread, c=c, events=events, task=task, camp=camp,
+    repeat = next((x["sent_at"] for x in campaigns._repeat(db, [Company.id == cid])), None)
+    return render(request, db, "lead.html", thread=thread, repeat=repeat, c=c, events=events, task=task, camp=camp,
                   card=campaigns.card(c) if camp else None,
                   audit_url=f"{settings.public_base_url}/a/{c.audit_token}")
 
@@ -830,7 +851,9 @@ def contact_sent(request: Request, cid: int, contact: str = Form(...), on: str =
                 db.delete(last)
     _camp_update(c, sent=sent)
     db.commit()
-    return back(request, next_url, f"{c.name}: " + ("отмечено, ждём ответа" if on == "1" else "отметка снята"))
+    return back(request, next_url, f"{c.name}: " + (
+        "отметка снята" if on != "1" else "отправлено, лид теперь в «Обработанных»" if request.state.user.role == "manager"
+        else "отмечено, ждём ответа"))
 
 
 @app.post("/leads/{cid}/contact-add", dependencies=[Depends(auth)])
@@ -1038,7 +1061,7 @@ def install_page(request: Request, db: Session = Depends(get_db)):
 @app.get("/manifest.webmanifest")
 def manifest():
     return JSONResponse({
-        "name": "Лидогенератор", "short_name": "Лиды", "lang": "ru", "id": "/", "start_url": "/", "scope": "/",
+        "name": "Leads", "short_name": "Leads", "id": "/", "start_url": "/", "scope": "/",
         "display": "standalone", "background_color": "#121417", "theme_color": "#121417",
         "icons": [{"src": f"/static/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": p}
                   for n in (192, 512) for p in ("any", "maskable")]}, media_type="application/manifest+json")
@@ -1216,7 +1239,7 @@ def lead_tags(request: Request, cid: int, tags: str = Form(""), add: str = Form(
               db: Session = Depends(get_db)):
     c = db.get(Company, cid)
     if c:
-        items = [t.strip() for t in (tags.split(",") if not add else c.tag_list + [add]) if t.strip()]
+        items = [i18n.untag(request, t.strip()) for t in (tags.split(",") if not add else c.tag_list + [add]) if t.strip()]
         c.tags = ", ".join(dict.fromkeys(items))[:500] or None
         db.commit()
     return back(request, next if next.startswith("/") else f"/leads/{cid}", "Теги сохранены")

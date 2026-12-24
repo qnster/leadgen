@@ -322,3 +322,14 @@ button.ct.done::after{content:"✓";position:absolute;right:-6px;bottom:-5px;wid
 .pick.yes{border-color:var(--ok)}
 .ct-panel .again{display:none}.ct-panel.opened .again{display:inline}
 .ct-cta .step-open{flex:1 1 180px;max-width:max-content}.ct-cta .icon-btn{flex-shrink:0}
+.badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--accent-bg);color:var(--accent);font:600 11px/18px system-ui,sans-serif;text-align:center}
+.badge.warn{background:var(--warn-bg);color:var(--warn)}
+.nudge{display:flex;align-items:center;gap:10px;color:var(--text);border-color:var(--warn)}
+.lang{display:inline-flex;margin:0;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.lang button{border:0;border-radius:0;background:none;color:var(--muted);padding:6px 10px;min-height:36px;min-width:42px;font-size:13px;font-weight:600}
+.lang button[aria-pressed=true]{background:var(--accent-bg);color:var(--accent)}
+.toolbar{display:flex;justify-content:flex-end;margin:-8px 0 12px}
+@media (max-width:900px){.toolbar{display:none}}
+.login .lang{float:right}
+.tabbar a{position:relative}.tabbar .badge{position:absolute;top:4px;left:calc(50% + 8px);font-style:normal}
+@media (max-width:900px){.mgr tr>:nth-child(3),.mgr tr>:nth-child(4),.mgr tr>:nth-child(6),.mgr tr>:nth-child(8){display:none}.mgr .chs{display:none}}

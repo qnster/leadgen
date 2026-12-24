@@ -4,56 +4,56 @@
 {% set b = c.brief or {} %}
 <div class="row" style="margin-bottom:12px">
   <h1 style="margin:0">{{ c.name or c.domain }}</h1>
-  {% if c.tier %}<span class="pill {{ 'ok' if c.tier == 'A' else 'accent' if c.tier == 'B' else '' }}">{{ QUALITY[c.tier] }} · {{ c.score|round|int }}</span>{% endif %}
-  <span class="pill">{{ STATUS_LABELS.get(c.status, c.status) }}</span>
+  {% if c.tier %}<span class="pill {{ 'ok' if c.tier == 'A' else 'accent' if c.tier == 'B' else '' }}">{{ _(QUALITY[c.tier]) }} · {{ c.score|round|int }}</span>{% endif %}
+  <span class="pill">{{ _(STATUS_LABELS.get(c.status, c.status)) }}</span>
   <div class="spacer"></div>
-  {% if not camp and is_admin %}<form method="post" action="/leads/{{ c.id }}/process"><button>Обработать заново</button></form>{% endif %}
+  {% if not camp and is_admin %}<form method="post" action="/leads/{{ c.id }}/process"><button>{{ _('Обработать заново') }}</button></form>{% endif %}
   <form method="post" action="/leads/{{ c.id }}/status" class="row" style="gap:6px">
-    <select name="status" aria-label="Статус">{% for key, label in STATUS_LABELS.items() if is_admin or key in MANAGER_STATUSES %}<option value="{{ key }}" {{ 'selected' if c.status == key }}>{{ label }}</option>{% endfor %}</select>
-    <button class="primary">Сменить статус</button>
+    <select name="status" aria-label="{{ _('Статус') }}">{% for key, label in STATUS_LABELS.items() if is_admin or key in MANAGER_STATUSES %}<option value="{{ key }}" {{ 'selected' if c.status == key }}>{{ _(label) }}</option>{% endfor %}</select>
+    <button class="primary">{{ _('Сменить статус') }}</button>
   </form>
 </div>
 
 {% from "_macros.html" import task_card with context %}
 {% from "_campaign.html" import camp_card with context %}
 <div class="grid two" style="margin-bottom:0">
-  <div>{% if card %}<div class="small muted">Кампания: {{ camp.name }}</div>{{ camp_card(card, '/leads/' ~ c.id, open=True) }}{% elif task %}{{ task_card(task, '/leads/' ~ c.id) }}{% endif %}</div>
+  <div>{% if card %}<div class="small muted">{{ _('Кампания:') }} {{ _(camp.name) }}</div>{{ camp_card(card, '/leads/' ~ c.id, open=True, repeat=repeat) }}{% elif task %}{{ task_card(task, '/leads/' ~ c.id) }}{% endif %}</div>
   <div class="card">
-    <h2 id="chat">Переписка</h2>
+    <h2 id="chat">{{ _('Переписка') }}</h2>
     <form method="post" action="/leads/{{ c.id }}/log">
-      <div class="row" style="gap:6px;margin-bottom:6px"><select name="direction" aria-label="Кто написал"><option value="in">Клиент ответил</option><option value="out">Мы написали</option></select>
-        <select name="channel" aria-label="Канал">{% for k, v in CONTACT_KINDS.items() %}<option value="{{ k }}" {{ 'selected' if k == 'linkedin' }}>{{ v.label }}</option>{% endfor %}</select></div>
-      <textarea name="text" placeholder="Вставьте сообщение или итог звонка" aria-label="Текст сообщения" style="min-height:70px" required></textarea>
-      <button class="primary" style="margin-top:6px">Записать</button>
+      <div class="row" style="gap:6px;margin-bottom:6px"><select name="direction" aria-label="{{ _('Кто написал') }}"><option value="in">{{ _('Клиент ответил') }}</option><option value="out">{{ _('Мы написали') }}</option></select>
+        <select name="channel" aria-label="{{ _('Канал') }}">{% for k, v in CONTACT_KINDS.items() %}<option value="{{ k }}" {{ 'selected' if k == 'linkedin' }}>{{ _(v.label) }}</option>{% endfor %}</select></div>
+      <textarea name="text" placeholder="{{ _('Вставьте сообщение или итог звонка') }}" aria-label="{{ _('Текст сообщения') }}" style="min-height:70px" required></textarea>
+      <button class="primary" style="margin-top:6px">{{ _('Записать') }}</button>
     </form>
-    {% for m in thread %}<div class="chat-msg {{ m.direction }}"><div class="small muted">{{ 'Клиент' if m.direction == 'in' else owner_names.get(m.user_id, 'Мы') }} · {{ CONTACT_KINDS.get(m.channel, {}).get('label', m.channel) }} · {{ m.created_at.strftime('%d.%m %H:%M') }}{% if m.direction == 'in' and m.user_id is not none %} · записал(а) {{ owner_names.get(m.user_id, '—') }}{% endif %}</div>{{ m.text }}</div>
-    {% else %}<p class="small muted">Пока пусто. Когда вы отмечаете «Отправлено», текст попадает сюда сам.</p>{% endfor %}
-    <h2 style="margin-top:16px">Теги</h2>
+    {% for m in thread %}<div class="chat-msg {{ m.direction }}"><div class="small muted">{{ _('Клиент') if m.direction == 'in' else _(owner_names.get(m.user_id, _('Мы'))) }} · {{ _(CONTACT_KINDS.get(m.channel, {}).get('label', m.channel)) }} · {{ m.created_at.strftime('%d.%m %H:%M') }}{% if m.direction == 'in' and m.user_id is not none %} {{ _('· записал(а)') }} {{ _(owner_names.get(m.user_id, '—')) }}{% endif %}</div>{{ m.text }}</div>
+    {% else %}<p class="small muted">{{ _('Пока пусто. Когда вы отмечаете «Отправлено», текст попадает сюда сам.') }}</p>{% endfor %}
+    <h2 style="margin-top:16px">{{ _('Теги') }}</h2>
     <form method="post" action="/leads/{{ c.id }}/tags" class="row" style="gap:6px">
-      <input name="tags" value="{{ c.tags or '' }}" list="tag-suggestions" placeholder="интересно, созвон, follow-up" class="grow">
-      <button>Сохранить</button>
+      <input name="tags" value="{% for t in c.tag_list %}{{ _(t) }}{{ ', ' if not loop.last }}{% endfor %}" list="tag-suggestions" placeholder="{{ _('интересно, созвон, follow-up') }}" class="grow">
+      <button>{{ _('Сохранить') }}</button>
     </form>
     <div class="row small" style="gap:4px;margin-top:6px">{% for t in TAG_SUGGESTIONS if t not in c.tag_list %}
-      <form method="post" action="/leads/{{ c.id }}/tags" class="inline"><input type="hidden" name="add" value="{{ t }}"><button class="tag-btn">+ {{ t }}</button></form>{% endfor %}</div>
-    <h2 style="margin-top:16px">Следующий шаг</h2>
+      <form method="post" action="/leads/{{ c.id }}/tags" class="inline"><input type="hidden" name="add" value="{{ t }}"><button class="tag-btn">+ {{ _(t) }}</button></form>{% endfor %}</div>
+    <h2 style="margin-top:16px">{{ _('Следующий шаг') }}</h2>
     <form method="post" action="/leads/{{ c.id }}/next" class="row" style="gap:6px">
-      <input name="next_step" value="{{ c.next_step or '' }}" placeholder="Например: написать в LinkedIn, созвон, отправить КП" class="grow">
+      <input name="next_step" value="{{ c.next_step or '' }}" placeholder="{{ _('Например: написать в LinkedIn, созвон, отправить КП') }}" class="grow">
       <input type="date" name="next_at" value="{{ c.next_at.strftime('%Y-%m-%d') if c.next_at else '' }}">
-      <button>Сохранить</button>
+      <button>{{ _('Сохранить') }}</button>
     </form>
-    {% if is_admin %}<h2 style="margin-top:16px">Сумма сделки</h2>
+    {% if is_admin %}<h2 style="margin-top:16px">{{ _('Сумма сделки') }}</h2>
     <form method="post" action="/leads/{{ c.id }}/deal" class="row" style="gap:6px">
-      <input name="value" value="{{ (c.audit or {}).get('deal_value') or '' }}" placeholder="$, например 25000" size="14">
-      <button>Сохранить</button>
-      <span class="small muted">учитывается на доске «Воронка»</span>
+      <input name="value" value="{{ (c.audit or {}).get('deal_value') or '' }}" placeholder="{{ _('$, например 25000') }}" size="14">
+      <button>{{ _('Сохранить') }}</button>
+      <span class="small muted">{{ _('учитывается на доске «Воронка»') }}</span>
     </form>{% endif %}
-    <h2 style="margin-top:16px">Заметки</h2>
+    <h2 style="margin-top:16px">{{ _('Заметки') }}</h2>
     <form method="post" action="/leads/{{ c.id }}/notes">
-      <textarea name="text" placeholder="Что ответил, о чём договорились, что сделать дальше" style="min-height:70px" required></textarea>
-      <button class="primary" style="margin-top:6px">Добавить заметку</button>
+      <textarea name="text" placeholder="{{ _('Что ответил, о чём договорились, что сделать дальше') }}" style="min-height:70px" required></textarea>
+      <button class="primary" style="margin-top:6px">{{ _('Добавить заметку') }}</button>
     </form>
-    {% for n in c.notes %}<div class="note"><div class="small muted">{{ n.created_at.strftime('%d.%m.%Y %H:%M') }}{% if n.user_id is not none %} · {{ owner_names.get(n.user_id, '—') }}{% endif %}
-      {% if is_admin or n.user_id == real.id %}<form method="post" action="/notes/{{ n.id }}/delete" class="inline"><button class="link-btn" title="Удалить" aria-label="Удалить заметку">×</button></form>{% endif %}</div>{{ n.text }}</div>{% endfor %}
+    {% for n in c.notes %}<div class="note"><div class="small muted">{{ n.created_at.strftime('%d.%m.%Y %H:%M') }}{% if n.user_id is not none %} · {{ _(owner_names.get(n.user_id, '—')) }}{% endif %}
+      {% if is_admin or n.user_id == real.id %}<form method="post" action="/notes/{{ n.id }}/delete" class="inline"><button class="link-btn" title="{{ _('Удалить') }}" aria-label="{{ _('Удалить заметку') }}">×</button></form>{% endif %}</div>{{ n.text }}</div>{% endfor %}
   </div>
 </div>
 

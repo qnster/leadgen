@@ -1,6 +1,6 @@
 """Сотрудники: вход, права, назначение лидов и статистика.
 
-Роли: superadmin видит и может всё; manager — только «Дашборд» и «Лиды», и только назначенные ему лиды.
+Роли: superadmin видит и может всё; manager — только «Новые» и «Обработанные», и только назначенные ему лиды.
 Владелец входит паролем ADMIN_PASSWORD (без логина), в таблице сотрудников его нет, его номер — 0.
 
 Права проверяются в одном месте, access(): менеджеру закрыто всё, чего нет в MANAGER_ROUTES. Чужие лиды отсекает
@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .campaigns import NOT_STARTED
 from .models import KV, STATUS_LABELS, Company, Event, LeadNote, ThreadMessage, User  # noqa: F401
 from .utils import utcnow
 
@@ -135,7 +136,6 @@ def _mine(db: Session, cid: int) -> bool:
 
 # ------------------------------------------------------------------ назначение
 
-NOT_STARTED = {"new", "enriched", "queued", "linkedin_task", "manual_review", "needs_domain", "unreachable"}
 CLOSED = ["disqualified", "lost", "won", "unsubscribed"]
 
 

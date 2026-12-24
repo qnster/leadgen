@@ -71,6 +71,10 @@ def import_companies(db: Session, items: list[dict]) -> dict:
     from .collectors.common import is_suppressed
     stats = {"created": 0, "updated": 0, "skipped": 0}
     for it in items:
+        if isinstance(it.get("i18n"), dict):                    # переводы данных для менеджеров, не лид
+            from .i18n import merge
+            merge(db, it["i18n"])
+            continue
         domain = (it.get("domain") or "").lower()
         if not domain or is_suppressed(db, domain):
             stats["skipped"] += 1

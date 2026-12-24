@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Лиды{% endblock %}
+{% block title %}{{ _('Лиды') if is_admin else _('Обработанные лиды') }}{% endblock %}
 {% block content %}
 {% from "_macros.html" import channel_icons, tag_chips with context %}
 {% from "_campaign.html" import camp_switch with context %}
@@ -8,91 +8,92 @@
   <a href="?{% for k, v in args %}{{ k }}={{ v|urlencode }}&{% endfor %}sort={{ key }}" style="color:inherit">{{ label }}{{ ' ↓' if f.sort == key }}</a>
 {%- endmacro %}
 <div class="row" style="margin-bottom:12px">
-  <h1 style="margin:0">Лиды <span class="muted">{{ total }}</span></h1><div class="spacer"></div>{{ camp_switch(cur, switch, '/leads', 'filters') }}
+  <h1 style="margin:0">{{ _('Лиды') if is_admin else _('Обработанные') }} <span class="muted">{{ total }}</span></h1><div class="spacer"></div>{{ camp_switch(cur, switch, '/leads', 'filters') }}
 </div>
 
 <form class="card" method="get" id="filters">
   <div class="row" style="gap:8px">
-    <input name="q" value="{{ f.q }}" placeholder="Поиск по домену или названию">
-    <select name="tier"><option value="">Любое качество</option>{% for t in ['A','B','C'] %}<option value="{{ t }}" {{ 'selected' if f.tier == t }}>{{ QUALITY[t] }}</option>{% endfor %}</select>
-    {% if is_admin and owner_names|length > 1 %}<select name="owner" aria-label="Ответственный"><option value="">Все сотрудники</option><option value="none" {{ 'selected' if f.owner == 'none' }}>Не назначены</option>{% for i, n in owner_names.items() if i %}<option value="{{ i }}" {{ 'selected' if f.owner == i|string }}>{{ n }}</option>{% endfor %}</select>{% endif %}
-    <button type="submit" class="primary">Показать</button><a href="/leads?campaign={{ cur }}" class="muted">сбросить</a>
+    <input name="q" value="{{ f.q }}" placeholder="{{ _('Поиск по домену или названию') }}">
+    <select name="tier"><option value="">{{ _('Любое качество') }}</option>{% for t in ['A','B','C'] %}<option value="{{ t }}" {{ 'selected' if f.tier == t }}>{{ _(QUALITY[t]) }}</option>{% endfor %}</select>
+    {% if is_admin and owner_names|length > 1 %}<select name="owner" aria-label="{{ _('Ответственный') }}"><option value="">{{ _('Все сотрудники') }}</option><option value="none" {{ 'selected' if f.owner == 'none' }}>{{ _('Не назначены') }}</option>{% for i, n in owner_names.items() if i %}<option value="{{ i }}" {{ 'selected' if f.owner == i|string }}>{{ n }}</option>{% endfor %}</select>{% endif %}
+    <button type="submit" class="primary">{{ _('Показать') }}</button><a href="/leads?campaign={{ cur }}" class="muted">{{ _('сбросить') }}</a>
   </div>
-  {% if is_admin %}<details class="reqs" {{ 'open' if f.analyzed or f.country or f.signal or f.niche or request.query_params.get('tag') }}><summary>Другие фильтры и экспорт</summary>
+  {% if is_admin %}<details class="reqs" {{ 'open' if f.analyzed or f.country or f.signal or f.niche or request.query_params.get('tag') }}><summary>{{ _('Другие фильтры и экспорт') }}</summary>
   <div class="row" style="gap:8px;margin-top:8px">
-    <select name="analyzed"><option value="">AI-анализ: все</option>
-      <option value="yes" {{ 'selected' if f.analyzed == 'yes' }}>Проанализированы AI</option>
-      <option value="no" {{ 'selected' if f.analyzed == 'no' }}>Ещё не проанализированы</option></select>
-    <select name="country"><option value="">Все страны</option>{% for c in countries %}<option {{ 'selected' if f.country == c }}>{{ c }}</option>{% endfor %}</select>
-    <select name="signal"><option value="">Все сигналы</option>
+    <select name="analyzed"><option value="">{{ _('AI-анализ: все') }}</option>
+      <option value="yes" {{ 'selected' if f.analyzed == 'yes' }}>{{ _('Проанализированы AI') }}</option>
+      <option value="no" {{ 'selected' if f.analyzed == 'no' }}>{{ _('Ещё не проанализированы') }}</option></select>
+    <select name="country"><option value="">{{ _('Все страны') }}</option>{% for c in countries %}<option {{ 'selected' if f.country == c }}>{{ c }}</option>{% endfor %}</select>
+    <select name="signal"><option value="">{{ _('Все сигналы') }}</option>
       {% for key, label in SIGNAL_LABELS.items() %}<option value="{{ key }}" {{ 'selected' if f.signal == key }}>{{ label }}</option>{% endfor %}</select>
-    <select name="niche"><option value="">Все ниши</option>
+    <select name="niche"><option value="">{{ _('Все ниши') }}</option>
       {% for n in NICHES() %}<option value="{{ n.id }}" {{ 'selected' if f.niche == n.id }}>{{ n.label }}</option>{% endfor %}</select>
-    <select name="sort">{% for key, label in sorts.items() %}<option value="{{ key }}" {{ 'selected' if f.sort == key }}>Сортировка: {{ label }}</option>{% endfor %}</select>
-    <input name="tag" value="{{ request.query_params.get('tag', '') }}" list="tag-suggestions" placeholder="Тег" size="10">
-    <a class="btn" href="/leads.csv{{ '?' ~ request.query_params if request.query_params }}">Экспорт CSV</a>
+    <select name="sort">{% for key, label in sorts.items() %}<option value="{{ key }}" {{ 'selected' if f.sort == key }}>{{ _('Сортировка:') }} {{ label }}</option>{% endfor %}</select>
+    <input name="tag" value="{{ request.query_params.get('tag', '') }}" list="tag-suggestions" placeholder="{{ _('Тег') }}" size="10">
+    <a class="btn" href="/leads.csv{{ '?' ~ request.query_params if request.query_params }}">{{ _('Экспорт CSV') }}</a>
   </div>
   </details>{% endif %}
   <div class="row small" style="gap:6px;margin-top:10px">
-    <span class="muted">Статусы:</span>
+    {% if due %}<a class="pill {{ 'accent' if request.query_params.get('due') else 'warn' }}" href="/leads{{ '' if request.query_params.get('due') else '?due=1' }}">{{ _('Требуют внимания ·') }} {{ due|length }}{{ ' ×' if request.query_params.get('due') }}</a>{% endif %}
+    <span class="muted">{{ _('Статусы:') }}</span>
     {% for key, label in STATUS_LABELS.items() %}{% if counts.get(key) %}
       <label class="pill {{ 'accent' if key in f.statuses }}" style="cursor:pointer">
-        <input type="checkbox" name="status" value="{{ key }}" {{ 'checked' if key in f.statuses }} onchange="this.form.submit()" style="margin:0 4px 0 0">{{ label }} · {{ counts[key] }}</label>
+        <input type="checkbox" name="status" value="{{ key }}" {{ 'checked' if key in f.statuses }} onchange="this.form.submit()" style="margin:0 4px 0 0">{{ _(label) }} · {{ counts[key] }}</label>
     {% endif %}{% endfor %}
   </div>
 </form>
 
-{% if is_admin %}<details class="card add-lead"><summary>Добавить компанию вручную или загрузить файл</summary>
+{% if is_admin %}<details class="card add-lead"><summary>{{ _('Добавить компанию вручную или загрузить файл') }}</summary>
   <form method="post" action="/leads/import" enctype="multipart/form-data" class="row" style="gap:6px;margin:8px 0">
-    <input type="file" name="file" accept=".json" required aria-label="Файл с лидами">
-    <button type="submit">Загрузить лидов из файла</button>
+    <input type="file" name="file" accept=".json" required aria-label="{{ _('Файл с лидами') }}">
+    <button type="submit">{{ _('Загрузить лидов из файла') }}</button>
   </form>
   <form method="post" action="/leads/add" class="row" style="gap:6px">
-    <input name="domain" placeholder="домен компании" required>
-    <input name="country" placeholder="страна (US)" size="8">
-    <button type="submit">Добавить</button>
+    <input name="domain" placeholder="{{ _('домен компании') }}" required>
+    <input name="country" placeholder="{{ _('страна (US)') }}" size="8">
+    <button type="submit">{{ _('Добавить') }}</button>
   </form>
 </details>{% endif %}
 
 <form method="post" action="/leads/bulk-status" id="bulk">
 {% if is_admin %}<div class="card row small" style="gap:8px;padding:10px 16px">
-  <span class="muted">Выбрано: <b id="selcount">0</b></span>
+  <span class="muted">{{ _('Выбрано:') }} <b id="selcount">0</b></span>
   <select name="status">{% for key, label in STATUS_LABELS.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
-  <button type="submit">Сменить статус выбранным</button>
-  {% if team %}<select name="user" aria-label="Кому назначить"><option value="-">Кому назначить</option>{% for u in team %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}<option value="">Снять назначение</option></select>
-  <button type="submit" formaction="/leads/bulk-assign">Назначить выбранных</button>{% else %}<a href="/team">Добавить сотрудников</a>{% endif %}
+  <button type="submit">{{ _('Сменить статус выбранным') }}</button>
+  {% if team %}<select name="user" aria-label="{{ _('Кому назначить') }}"><option value="-">{{ _('Кому назначить') }}</option>{% for u in team %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}<option value="">{{ _('Снять назначение') }}</option></select>
+  <button type="submit" formaction="/leads/bulk-assign">{{ _('Назначить выбранных') }}</button>{% else %}<a href="/team">{{ _('Добавить сотрудников') }}</a>{% endif %}
 </div>{% endif %}
 <div class="card" style="padding:0;overflow-x:auto">
-<table>
-  <tr><th {{ 'hidden' if not is_admin }}><input type="checkbox" aria-label="Выбрать всех" onclick="document.querySelectorAll('.sel').forEach(c => c.checked = this.checked); upd()"></th>
-    <th>{{ sort_link('quality', 'Качество') }}</th><th>{{ sort_link('name', 'Компания') }}</th><th>{{ sort_link('country', 'Страна') }}</th>
-    <th>Главный сигнал</th><th class="num">{{ sort_link('score', 'Сила') }}</th><th>Канал</th><th>{{ sort_link('status', 'Статус') }}</th>{% if is_admin %}<th>Ответственный</th>{% endif %}<th>{{ sort_link('new', 'Добавлена') }}</th></tr>
+<table{{ ' class="mgr"'|safe if not is_admin }}>
+  <tr>{% if is_admin %}<th><input type="checkbox" aria-label="{{ _('Выбрать всех') }}" onclick="document.querySelectorAll('.sel').forEach(c => c.checked = this.checked); upd()"></th>{% endif %}
+    <th>{{ sort_link('quality', _('Качество')) }}</th><th>{{ sort_link('name', _('Компания')) }}</th><th>{{ sort_link('country', _('Страна')) }}</th>
+    <th>{{ _('Главный сигнал') }}</th><th class="num">{{ sort_link('score', _('Сила')) }}</th><th>{{ _('Канал') }}</th><th>{{ sort_link('status', _('Статус')) }}</th>{% if is_admin %}<th>{{ _('Ответственный') }}</th>{% endif %}<th>{{ sort_link('new', _('Добавлена')) }}</th></tr>
   {% set grp = namespace(cur='') %}
   {% for c in rows %}
   {% if not cur and (switch|length > 1) and grp.cur != (c.campaign or 'none') %}{% set grp.cur = c.campaign or 'none' %}
-  <tr class="group"><td colspan="10"><a href="/leads?campaign={{ grp.cur }}">{{ campaign_of(c.campaign).name if campaign_of(c.campaign) else 'Без кампании' }}</a></td></tr>{% endif %}
+  <tr class="group"><td colspan="10"><a href="/leads?campaign={{ grp.cur }}">{{ _(campaign_of(c.campaign).name) if campaign_of(c.campaign) else _('Без кампании') }}</a></td></tr>{% endif %}
   {% set sig = c.primary_signal or ((c.signals|sort(attribute='strength', reverse=true)|first).type if c.signals else None) %}
   <tr>
-    <td {{ 'hidden' if not is_admin }}><input type="checkbox" class="sel" name="ids" aria-label="Выбрать {{ c.name or c.domain }}" value="{{ c.id }}" onchange="upd()"></td>
+    {% if is_admin %}<td><input type="checkbox" class="sel" name="ids" aria-label="Выбрать {{ c.name or c.domain }}" value="{{ c.id }}" onchange="upd()"></td>{% endif %}
     <td>{% if c.tier %}<span class="pill {{ 'ok' if c.tier == 'A' else 'accent' if c.tier == 'B' else '' }}"
-          title="{{ 'Предварительно — по сигналам, AI ещё не анализировал. ' if c.fit is none and not c.campaign }}{{ explain_score(c)|join(' · ') }}">{{ QUALITY[c.tier] }}{{ ' (предв.)' if c.fit is none and not c.campaign }}</span>
-        {% else %}<span class="pill" title="Нет сигналов и AI ещё не анализировал">не оценён</span>{% endif %}</td>
+          title="{{ _('Предварительно — по сигналам, AI ещё не анализировал. ') if c.fit is none and not c.campaign }}{{ explain_score(c)|join(' · ') if is_admin }}">{{ _(QUALITY[c.tier]) }}{{ _(' (предв.)') if c.fit is none and not c.campaign }}</span>
+        {% else %}<span class="pill" title="{{ _('Нет сигналов и AI ещё не анализировал') }}">{{ _('не оценён') }}</span>{% endif %}</td>
     <td><a href="/leads/{{ c.id }}" class="lead-name">{{ c.name or c.domain }}</a> {{ tag_chips(c) }}
       <div class="small muted">{{ c.domain }}</div>{{ channel_icons(channels_of(c)|map(attribute='kind')|list) }}</td>
     <td>{{ c.country or '—' }}</td>
-    <td class="small">{{ SIGNAL_LABELS.get(sig, '—') }}<div class="muted">сигналов: {{ c.signals|length }}</div></td>
+    <td class="small">{{ _(SIGNAL_LABELS.get(sig, '—')) }}<div class="muted">{{ _('сигналов:') }} {{ c.signals|length }}</div></td>
     <td class="num">{{ c.score|round|int if c.score else '—' }}</td>
     <td>{% if c.channel %}<span class="pill {{ 'ok' if c.channel == 'email' else 'warn' if c.channel == 'linkedin' else '' }}">{{ c.channel }}</span>{% endif %}</td>
-    <td><span class="pill">{{ STATUS_LABELS.get(c.status, c.status) }}</span>{% if c.error %}<div class="small" style="color:var(--bad)">{{ c.error[:60] }}</div>{% endif %}</td>
+    <td><span class="pill">{{ _(STATUS_LABELS.get(c.status, c.status)) }}</span>{% if due and c.id in due %}<div class="pill warn" style="margin-top:4px">{{ _(due[c.id]) }}</div>{% endif %}{% if c.error %}<div class="small" style="color:var(--bad)">{{ c.error[:60] }}</div>{% endif %}</td>
     {% if is_admin %}<td class="small">{% if c.owner_id %}<a href="/team/{{ c.owner_id }}">{{ owner_names.get(c.owner_id, '—') }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
     <td class="small muted">{{ c.created_at.strftime('%d.%m.%Y') }}</td>
   </tr>
   {% else %}
-  <tr><td colspan="10" class="muted">{% if is_admin %}Ничего нет. Запустите сбор сигналов на странице <a href="/runs">Запуски</a> или добавьте компанию вручную.{% else %}Лидов нет. Измените фильтр или дождитесь, когда вам назначат новых.{% endif %}</td></tr>
+  <tr><td colspan="10" class="muted">{% if is_admin %}{{ _('Ничего нет. Запустите сбор сигналов на странице') }} <a href="/runs">{{ _('Запуски') }}</a> {{ _('или добавьте компанию вручную.') }}{% else %}{{ _('Здесь появятся лиды, которым вы написали.') }} <a href="/">{{ _('Перейти к новым') }}</a>{% endif %}</td></tr>
   {% endfor %}
 </table>
 </div>
 </form>
-{% if total > rows|length %}<p class="small muted">Показаны первые {{ rows|length }} из {{ total }} — уточните фильтр.</p>{% endif %}
+{% if total > rows|length %}<p class="small muted">{{ _('Показаны первые') }} {{ rows|length }} {{ _('из') }} {{ total }} {{ _('— уточните фильтр.') }}</p>{% endif %}
 <script>function upd(){const n=document.getElementById('selcount'); if(n) n.textContent=document.querySelectorAll('.sel:checked').length}</script>
 {% endblock %}

@@ -1,0 +1,5 @@
+{# Переключатель языка: виден менеджеру и на страницах входа #}
+<form method="post" action="/lang" class="lang" role="group" aria-label="{{ _('Язык') }}">
+  <input type="hidden" name="next" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
+  {% for k, name in LANGS.items() %}<button name="code" value="{{ k }}" lang="{{ k }}" title="{{ name }}" aria-label="{{ name }}" aria-pressed="{{ 'true' if lang_of() == k else 'false' }}">{{ k|upper }}</button>{% endfor %}
+</form>

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Новые лиды') }}{% endblock %}
+{% block content %}
+{% from "_campaign.html" import camp_card, camp_switch with context %}
+<div class="row" style="margin-bottom:12px"><h1 style="margin:0">{{ _('Новые лиды') }} <span class="muted">{{ new_n }}</span></h1><div class="spacer"></div>
+  {% if switch|selectattr('n')|list|length > 1 or cur %}{{ camp_switch(cur, switch, '/') }}{% endif %}</div>
+{% if due %}<a class="card nudge" href="/leads?due=1&campaign="><b>{{ _('Требуют внимания:') }} {{ due|length }}</b><span class="muted small">{{ _('ответили или пора повторить') }}</span><span class="spacer"></span>→</a>{% endif %}
+
+{% for g in groups %}<section class="campaign" id="camp-{{ g.camp.id }}">
+  <details class="reqs"><summary>{{ _(g.camp.name) }}</summary><p class="small" style="margin:6px 0">{{ _(g.camp.about) }}</p></details>
+  {% set ns = namespace(n=0) %}
+  {% for title, items in g.queues %}{% if items %}<h2 class="queue">{{ _(title) }} <span class="muted">{{ items|length }}</span></h2>
+  {% for x in items %}{% set ns.n = ns.n + 1 %}{{ camp_card(x, '/', ns.n) }}{% endfor %}{% endif %}{% endfor %}
+</section>{% endfor %}
+{% if other %}<div class="card"><h2>{{ _('Другие лиды') }}</h2>
+  {% for c in other %}<div class="row line"><a href="/leads/{{ c.id }}" class="grow">{{ c.name or c.domain }}</a><span class="pill">{{ _(QUALITY.get(c.tier, _('не оценён'))) }}</span></div>{% endfor %}</div>{% endif %}
+{% if not groups and not other %}<div class="card empty"><b>{{ _('Новых лидов нет') }}</b><div class="muted">{{ _('Когда вам назначат новых, они появятся здесь.') }}</div></div>{% endif %}
+{% endblock %}

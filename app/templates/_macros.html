@@ -4,12 +4,12 @@
   {%- set on = key in kinds -%}
   {%- set miss = nf and key in nf -%}
   <span class="ch {{ 'on' if on else 'off' }}{{ ' done' if sent and key in sent }}{{ ' nf' if miss }}" style="{{ 'background:' ~ ch.color if on and not miss }}"
-        title="{{ ch.label }}{{ ' — контакт не найден' if miss else (' — есть' if on else ' — нет') }}{{ ' · отправлено' if sent and key in sent }}">{{ ch.short }}</span>
+        title="{{ _(ch.label) }}{{ _(' — контакт не найден') if miss else (_(' — есть') if on else _(' — нет')) }}{{ _(' · отправлено') if sent and key in sent }}">{{ ch.short }}</span>
 {%- endfor %}</span>
 {%- endmacro %}
 
 {% macro tag_chips(c) -%}
-{% for t in c.tag_list %}<a class="tag" href="/leads?tag={{ t|urlencode }}">{{ t }}</a>{% endfor %}
+{% for t in c.tag_list %}<a class="tag" href="/leads?tag={{ t|urlencode }}">{{ _(t) }}</a>{% endfor %}
 {%- endmacro %}
 
 {# Быстрое добавление тега и заметки (для дашборда и списков) #}

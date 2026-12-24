@@ -24,6 +24,7 @@ from .models import SIGNAL_LABELS, Company, Event
 from .utils import utcnow
 
 TODO = ("linkedin_task", "manual_review")               # ждут ручной обработки
+NOT_STARTED = ("new", "enriched", "queued", "linkedin_task", "manual_review", "needs_domain", "unreachable")  # ещё не писали
 VACANCY = ("process_hire", "manual_hire", "ops_hire")
 NO_DECAY = ("ens_route", "manual_site")                 # правило и вид сайта не устаревают
 RELIABILITY = {"origin": 1.0, "retold": 0.8, "headline": 0.5, "undated": 0.5}
@@ -200,9 +201,45 @@ def _repeat(db: Session, mine: list) -> list[dict]:
     return [{**card(c), "sent_at": due[c.id]} for c in leads]
 
 
-def switcher(db: Session) -> list[dict]:
+def followups(db: Session) -> dict[int, str]:
+    """Обработанные лиды, которым пора уделить внимание: {id: почему}."""
+    from .models import ThreadMessage
+    out = {x["c"].id: "Пора повторить" for x in _repeat(db, [])}
+    last = {}
+    replied = db.scalars(select(Company.id).where(Company.status == "replied")).all()
+    for cid, way in db.execute(select(ThreadMessage.company_id, ThreadMessage.direction)
+                               .where(ThreadMessage.company_id.in_(replied)).order_by(ThreadMessage.id)):
+        last[cid] = way
+    out.update({cid: "Ответил, ваш ход" for cid in replied if last.get(cid) != "out"})
+    end = utcnow().replace(hour=23, minute=59, second=59)
+    for cid, step in db.execute(select(Company.id, Company.next_step).where(
+            Company.next_at <= end, Company.status.notin_([*NOT_STARTED, "won", "lost", "unsubscribed", "disqualified"]))):
+        out.setdefault(cid, step or "Следующий шаг")
+    return out
+
+
+def fresh(db: Session, only: str = "") -> tuple[list[dict], list[Company]]:
+    """Вкладка менеджера «Новые»: все лиды, которым ещё не писали. По кампаниям и отдельно вне кампаний."""
+    rows = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.status.in_(NOT_STARTED))
+                      .options(selectinload(Company.signals))
+                      .order_by(Company.score.desc().nullslast(), Company.id)).all()
+    groups = []
+    for camp in all_campaigns():
+        cards = [card(c) for c in rows if c.campaign == camp["id"]] if only in ("", camp["id"]) else []
+        if cards:
+            sized = [x for x in cards if x["d"].get("size")]
+            rest = [x for x in sized if x["c"].tier not in ("A", "B")]
+            groups.append({"camp": camp, "n": len(cards), "queues": [
+                ("Пишем первым", [x for x in sized if x["c"].tier == "A"]),
+                ("Вторая очередь", [x for x in sized if x["c"].tier == "B"]),
+                ("Сначала уточнить размер", [x for x in cards if not x["d"].get("size")]),
+                ("Слабый сигнал", rest)]})
+    return groups, [c for c in rows if not get(c.campaign)] if only in ("", "none") else []
+
+
+def switcher(db: Session, *where) -> list[dict]:
     """Кампании для переключателя: {id, name, n}. «none» — лиды вне кампаний, если они есть."""
-    n = dict(db.execute(select(Company.campaign, func.count()).where(Company.is_demo.is_(False))
+    n = dict(db.execute(select(Company.campaign, func.count()).where(Company.is_demo.is_(False), *where)
                         .group_by(Company.campaign)).all())
     out = [{"id": c["id"], "name": c["name"], "n": n.get(c["id"], 0)} for c in all_campaigns()]
     rest = sum(v for k, v in n.items() if not get(k))

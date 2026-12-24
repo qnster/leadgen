@@ -1,66 +1,70 @@
 <!doctype html>
-<html lang="ru">
+<html lang="{{ lang_of() }}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#2f6fde"><meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/icon-180.png"><link rel="icon" href="/static/icon-192.png">
-<meta name="apple-mobile-web-app-title" content="Лиды"><meta name="mobile-web-app-capable" content="yes">
-<title>{% block title %}Лидогенератор{% endblock %}</title>
+<meta name="apple-mobile-web-app-title" content="Leads"><meta name="mobile-web-app-capable" content="yes">
+<title>{% block title %}{{ _('Лидогенератор') }}{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css?v={{ css_v }}">
 </head>
 <body>
 <header class="topbar">
-  <button type="button" class="menu-btn" onclick="toggleMenu()" aria-label="Меню">☰</button>
-  <a href="/" class="tb-brand">Лидогенератор</a>
-  {% if running %}<span class="pill accent">идёт запуск</span>{% endif %}
+  <button type="button" class="menu-btn" onclick="toggleMenu()" aria-label="{{ _('Меню') }}">☰</button>
+  <a href="/" class="tb-brand">{{ _('Лидогенератор') if is_admin else 'Leads' }}</a>
+  {% if running %}<span class="pill accent">{{ _('идёт запуск') }}</span>{% endif %}
+  {% if real and not is_admin %}<div class="spacer"></div>{% include '_lang.html' %}{% endif %}
 </header>
 <div class="nav-backdrop" onclick="toggleMenu()"></div>
 <div class="layout">
   <nav class="side" id="side">
-    <div class="brand">Лидогенератор</div>
-    <a href="/" class="{{ 'active' if path == '/' }}">Дашборд</a>
-    <a href="/leads" class="{{ 'active' if path.startswith('/leads') }}">Лиды</a>
-    {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}">Команда</a>
+    <div class="brand">{{ _('Лидогенератор') }}</div>
+    {# у менеджера две вкладки: новые и обработанные; открытый лид подсвечивает ту, где он лежит #}
+    {% set on_new = path == '/' or (not is_admin and path.startswith('/leads/') and c is defined and c.status in NOT_STARTED) %}
+    <a href="/" class="{{ 'active' if on_new }}">{{ _('Дашборд') if is_admin else _('Новые') }}{% if new_n %} <span class="badge">{{ new_n }}</span>{% endif %}</a>
+    <a href="/leads" class="{{ 'active' if path.startswith('/leads') and not on_new }}">{{ _('Лиды') if is_admin else _('Обработанные') }}{% if due %} <span class="badge warn" title="{{ _('Требуют внимания') }}">{{ due|length }}</span>{% endif %}</a>
+    {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}">{{ _('Команда') }}</a>
     <details class="more" {{ 'open' if path not in ('/', '/install') and not path.startswith(('/leads', '/team')) }}>
-      <summary>Ещё</summary>
-      <a href="/awaiting" class="{{ 'active' if path.startswith('/awaiting') }}">Жду ответа</a>
-      <a href="/sent" class="{{ 'active' if path.startswith('/sent') }}">Отправленные</a>
-      <a href="/replies" class="{{ 'active' if path.startswith('/replies') }}">Ответы</a>
-      <a href="/pipeline" class="{{ 'active' if path.startswith('/pipeline') }}">Воронка</a>
-      <a href="/analytics" class="{{ 'active' if path.startswith('/analytics') }}">Аналитика</a>
-      <a href="/review" class="{{ 'active' if path.startswith('/review') }}">Проверка писем</a>
-      <a href="/messengers" class="{{ 'active' if path.startswith('/messengers') }}">Мессенджеры</a>
-      <a href="/tenders" class="{{ 'active' if path.startswith('/tenders') }}">Тендеры</a>
-      <a href="/suppression" class="{{ 'active' if path.startswith('/suppression') }}">Стоп-лист</a>
-      <a href="/runs" class="{{ 'active' if path.startswith('/runs') }}">Запуски</a>
-      <a href="/settings" class="{{ 'active' if path.startswith('/settings') }}">Настройки</a>
+      <summary>{{ _('Ещё') }}</summary>
+      <a href="/awaiting" class="{{ 'active' if path.startswith('/awaiting') }}">{{ _('Жду ответа') }}</a>
+      <a href="/sent" class="{{ 'active' if path.startswith('/sent') }}">{{ _('Отправленные') }}</a>
+      <a href="/replies" class="{{ 'active' if path.startswith('/replies') }}">{{ _('Ответы') }}</a>
+      <a href="/pipeline" class="{{ 'active' if path.startswith('/pipeline') }}">{{ _('Воронка') }}</a>
+      <a href="/analytics" class="{{ 'active' if path.startswith('/analytics') }}">{{ _('Аналитика') }}</a>
+      <a href="/review" class="{{ 'active' if path.startswith('/review') }}">{{ _('Проверка писем') }}</a>
+      <a href="/messengers" class="{{ 'active' if path.startswith('/messengers') }}">{{ _('Мессенджеры') }}</a>
+      <a href="/tenders" class="{{ 'active' if path.startswith('/tenders') }}">{{ _('Тендеры') }}</a>
+      <a href="/suppression" class="{{ 'active' if path.startswith('/suppression') }}">{{ _('Стоп-лист') }}</a>
+      <a href="/runs" class="{{ 'active' if path.startswith('/runs') }}">{{ _('Запуски') }}</a>
+      <a href="/settings" class="{{ 'active' if path.startswith('/settings') }}">{{ _('Настройки') }}</a>
     </details>{% endif %}
     <div class="side-foot">
-      <a href="/install" class="{{ 'active' if path == '/install' }}">Приложение на телефон</a>
-      {% if real %}<div class="small muted who">{{ real.name }}</div>{% endif %}
-      <a href="/logout">Выйти</a>
+      <a href="/install" class="{{ 'active' if path == '/install' }}">{{ _('Приложение на телефон') }}</a>
+      {% if real %}<div class="small muted who">{{ _(real.name) }}</div>{% endif %}
+      <a href="/logout">{{ _('Выйти') }}</a>
     </div>
   </nav>
   <main>
-    {% if viewing %}<form method="post" action="/view-as/stop" class="viewing"><span>Вы смотрите как <b>{{ me.name }}</b>. Ваши действия записываются на вас.</span><button>Вернуться к себе</button></form>{% endif %}
+    {% if real and not is_admin %}<div class="toolbar">{% include '_lang.html' %}</div>{% endif %}
+    {% if viewing %}<form method="post" action="/view-as/stop" class="viewing"><span>{{ _('Вы смотрите как {name}. Ваши действия записываются на вас.', name=me.name) }}</span><button>{{ _('Вернуться к себе') }}</button></form>{% endif %}
     {% if path in ('/settings', '/review', '/messengers', '/runs') %}
-    {% if settings.dry_run %}<div class="banner">DRY RUN: письма помечаются отправленными, но реально не уходят. Выключается в .env (DRY_RUN=false).</div>{% endif %}
-    {% if not settings.privacy_url and settings.inline_privacy %}<div class="banner">Уведомление о данных добавлено в подпись писем — письма в UK и ЕС готовятся. Мессенджеры в UK и ЕС ждут ссылку на политику (PRIVACY_URL); полная политика для ответа на запрос — <a href="/privacy" target="_blank">/privacy</a>.</div>
-    {% elif not settings.privacy_url %}<div class="banner">Политика конфиденциальности не опубликована: письма и сообщения в UK и ЕС не готовятся автоматически (только ручные задачи в LinkedIn). США, Канада и Австралия работают.</div>{% endif %}
+    {% if settings.dry_run %}<div class="banner">{{ _('DRY RUN: письма помечаются отправленными, но реально не уходят. Выключается в .env (DRY_RUN=false).') }}</div>{% endif %}
+    {% if not settings.privacy_url and settings.inline_privacy %}<div class="banner">{{ _('Уведомление о данных добавлено в подпись писем — письма в UK и ЕС готовятся. Мессенджеры в UK и ЕС ждут ссылку на политику (PRIVACY_URL); полная политика для ответа на запрос —') }} <a href="/privacy" target="_blank">/privacy</a>.</div>
+    {% elif not settings.privacy_url %}<div class="banner">{{ _('Политика конфиденциальности не опубликована: письма и сообщения в UK и ЕС не готовятся автоматически (только ручные задачи в LinkedIn). США, Канада и Австралия работают.') }}</div>{% endif %}
     {% endif %}
-    {% if is_admin and settings.insecure_password %}<div class="banner">Задайте свой ADMIN_PASSWORD в .env перед публикацией админки в интернете.</div>{% endif %}
-    {% if is_admin and not settings.ai_enabled %}<div class="banner">AI выключен (нет ANTHROPIC_API_KEY): брифы и письма собираются по шаблонам.</div>{% endif %}
+    {% if is_admin and settings.insecure_password %}<div class="banner">{{ _('Задайте свой ADMIN_PASSWORD в .env перед публикацией админки в интернете.') }}</div>{% endif %}
+    {% if is_admin and not settings.ai_enabled %}<div class="banner">{{ _('AI выключен (нет ANTHROPIC_API_KEY): брифы и письма собираются по шаблонам.') }}</div>{% endif %}
     {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
     {% block content %}{% endblock %}
   </main>
 </div>
 <nav class="tabbar">
-  <a href="/" class="{{ 'active' if path == '/' }}"><span>▦</span>Дашборд</a>
-  <a href="/leads" class="{{ 'active' if path.startswith('/leads') }}"><span>☰</span>Лиды</a>
-  {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}"><span>☺</span>Команда</a>
-  <button type="button" onclick="document.querySelector('.more').open = true; toggleMenu()"><span>⋯</span>Ещё</button>{% endif %}
+  <a href="/" class="{{ 'active' if on_new }}"><span>▦</span>{{ _('Дашборд') if is_admin else _('Новые') }}{% if new_n %} <i class="badge">{{ new_n }}</i>{% endif %}</a>
+  <a href="/leads" class="{{ 'active' if path.startswith('/leads') and not on_new }}"><span>☰</span>{{ _('Лиды') if is_admin else _('Обработанные') }}{% if due %} <i class="badge warn">{{ due|length }}</i>{% endif %}</a>
+  {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}"><span>☺</span>{{ _('Команда') }}</a>
+  <button type="button" onclick="document.querySelector('.more').open = true; toggleMenu()"><span>⋯</span>{{ _('Ещё') }}</button>{% endif %}
 </nav>
-<datalist id="tag-suggestions">{% for t in TAG_SUGGESTIONS %}<option value="{{ t }}">{% endfor %}</datalist>
+<datalist id="tag-suggestions">{% for t in TAG_SUGGESTIONS %}<option value="{{ _(t) }}">{% endfor %}</datalist>
 <script>
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 function toggleMenu() { document.body.classList.toggle('menu-open'); }
@@ -75,7 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 function copyText(text, btn) {
-  navigator.clipboard.writeText(text).then(() => { const t = btn.textContent; btn.textContent = 'скопировано ✓'; setTimeout(() => { btn.textContent = t; }, 1200); });
+  navigator.clipboard.writeText(text).then(() => { const t = btn.textContent; btn.textContent = {{ _('скопировано ✓')|tojson }}; setTimeout(() => { btn.textContent = t; }, 1200); });
 }
 function toggleContact(btn) {
   const card = btn.closest('.contacts'), id = btn.getAttribute('aria-controls');
