@@ -19,6 +19,7 @@ _TABLE = """
 Новые | New | Yeni
 Требуют внимания | Need attention | İlgi bekleyenler
 Приложение на телефон | Phone app | Telefon uygulaması
+Тёмная тема | Dark theme | Koyu tema
 Выйти | Log out | Çıkış
 Владелец | Owner | Yönetici
 Вы смотрите как {name}. Ваши действия записываются на вас. | You are viewing as {name}. Your actions are recorded under your own name. | {name} olarak görüntülüyorsunuz. İşlemleriniz kendi adınıza kaydedilir.

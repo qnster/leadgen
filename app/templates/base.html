@@ -6,6 +6,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/icon-180.png"><link rel="icon" href="/static/icon-192.png">
 <meta name="apple-mobile-web-app-title" content="Leads"><meta name="mobile-web-app-capable" content="yes">
 <title>{% block title %}{{ _('Лидогенератор') }}{% endblock %}</title>
+{% include '_theme.html' %}
 <link rel="stylesheet" href="/static/style.css?v={{ css_v }}">
 </head>
 <body>
@@ -42,6 +43,7 @@
       <a href="/install" class="{{ 'active' if path == '/install' }}">{{ _('Приложение на телефон') }}</a>
       {% if real %}<div class="small muted who">{{ _(real.name) }}</div>{% endif %}
       <a href="/logout">{{ _('Выйти') }}</a>
+      <button type="button" class="theme-toggle" id="theme-toggle" role="switch" aria-checked="false" onclick="toggleTheme()">{{ _('Тёмная тема') }}<i aria-hidden="true"></i></button>
     </div>
   </nav>
   <main>
@@ -67,6 +69,14 @@
 <datalist id="tag-suggestions">{% for t in TAG_SUGGESTIONS %}<option value="{{ _(t) }}">{% endfor %}</datalist>
 <script>
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+const isDark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light')) === 'dark';
+const showTheme = () => document.getElementById('theme-toggle').setAttribute('aria-checked', String(isDark()));
+function toggleTheme() {
+  const t = isDark() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t; showTheme();
+  try { localStorage.setItem('theme', t); } catch (e) {}
+}
+showTheme(); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', showTheme);
 function toggleMenu() { document.body.classList.toggle('menu-open'); }
 function toggleColl(key) {
   const el = document.getElementById(key);

@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="{{ lang_of() }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/icon-180.png"><link rel="icon" href="/static/icon-192.png"><meta name="apple-mobile-web-app-title" content="Leads"><meta name="mobile-web-app-capable" content="yes"><title>{{ _('Вход') }}</title><link rel="stylesheet" href="/static/style.css"></head>
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/icon-180.png"><link rel="icon" href="/static/icon-192.png"><meta name="apple-mobile-web-app-title" content="Leads"><meta name="mobile-web-app-capable" content="yes"><title>{{ _('Вход') }}</title>{% include '_theme.html' %}
+<link rel="stylesheet" href="/static/style.css"></head>
 <body>
 <div class="login card">{% include '_lang.html' %}
   <h1>{{ _('Лидогенератор') }}</h1>
