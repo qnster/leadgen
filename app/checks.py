@@ -132,67 +132,75 @@ def news(name: str) -> dict:
     return out
 
 
+def save(db: Session, cid: int, out: dict) -> None:
+    """Дописывает результаты в карточку сразу, чтобы сбой или перезапуск их не потерял."""
+    c = db.get(Company, cid, populate_existing=True)           # пока проверяли, карточку могли изменить
+    if c is None:
+        return
+    camp = dict(campaigns.data(c))
+    facts = dict(camp.get("facts") or {})
+    facts.update({k: {**out[k], "at": _day()} for k in AUTO if k in out})
+    camp["facts"] = facts
+    if out.get("socials"):
+        camp["socials"] = out["socials"]
+    if (out.get("court") or {}).get("url"):
+        camp["court_url"] = out["court"]["url"]
+    c.audit = {**(c.audit or {}), "camp": camp}
+    inv = out.get("investment") or {}
+    if inv.get("v"):
+        add_signal(db, c, "investment", campaigns.SIGNAL_LABELS["investment"],
+                   {"verified": True, "source_kind": "headline", "quote": inv["title"]}, inv["url"], 0.5,
+                   datetime.strptime(inv["last"], "%Y-%m-%d"))
+        db.flush()
+        db.refresh(c, ["signals"])
+    campaigns.apply(c)
+    db.commit()
+
+
 def run(db: Session, log=print, companies: list[Company] | None = None) -> dict:
+    """Сначала быстрое (сайты, санкции), потом источники, которые просят не спешить. Каждый ответ сохраняем сразу."""
     todo = pending(db) if companies is None else companies
     if not todo:
         return {"checked": 0}
     jobs = [(c.id, c.domain, c.name or c.domain, dict(campaigns.data(c))) for c in todo]
+    missed = {cid: [] for cid, *_ in jobs}
 
-    def quick(job):
-        _, domain, _, camp = job
-        out, errors = {}, []
+    def look(job):
         try:
-            out.update(site(domain, camp))
-        except Exception as exc:
-            errors.append(f"сайт {type(exc).__name__}")
-        return out, errors
-    with ThreadPoolExecutor(4) as pool:
-        results = list(pool.map(quick, jobs))
+            return site(job[1], job[3])
+        except Exception:
+            return None
+    with ThreadPoolExecutor(3) as pool:
+        for job, out in zip(jobs, pool.map(look, jobs)):
+            if out:
+                save(db, job[0], out)
+            else:
+                missed[job[0]].append("сайт")
+    log(f"Сайты проверены: {len(jobs)}")
     listed = sanctioned(db, todo, log)
-    failed, closed = 0, set()                               # closed: источник попросил подождать, до следующего раза не трогаем
-    for (cid, domain, name, _), (out, errors) in zip(jobs, results):
-        for key, fn in (("новости", lambda: news(name)), ("Google", lambda: {"ads_google": google_ads(domain)})):
-            if key in closed:
-                errors.append(key)
-                continue
-            try:                                             # по одному и с паузами: news() ждёт сама
-                out.update(fn())
-            except Exception as exc:
-                errors.append(f"{key} {type(exc).__name__}")
-                if getattr(getattr(exc, "response", None), "status_code", 0) in (403, 429) or key == "новости":
+    if listed is not None:
+        for cid, *_ in jobs:
+            save(db, cid, {"sanctions": {"v": cid in listed}})
+    closed = set()                                           # источник попросил подождать: до следующего раза не трогаем
+    for cid, domain, name, _ in jobs:
+        for key, fn in (("Google", lambda: {"ads_google": google_ads(domain)}), ("новости", lambda: news(name))):
+            if key not in closed:
+                try:                                         # по одному и с паузами: news() ждёт сама
+                    save(db, cid, fn())
+                    continue
+                except Exception as exc:
+                    db.rollback()
                     closed.add(key)
-        if listed is not None:
-            out["sanctions"] = {"v": cid in listed}
-        c = db.get(Company, cid, populate_existing=True)       # пока проверяли, карточку могли изменить
-        if c is None:
-            continue
-        camp = dict(campaigns.data(c))
-        facts = dict(camp.get("facts") or {})
-        for key in AUTO:
-            if key in out:
-                facts[key] = {**out[key], "at": _day()}
-            elif key not in facts:                           # источник не ответил: в следующий раз попробуем снова
-                facts[key] = {"v": None, "at": ""}
-        camp["facts"] = facts
-        if out.get("socials"):
-            camp["socials"] = out["socials"]
-        if facts["court"].get("url"):
-            camp["court_url"] = facts["court"]["url"]
-        c.audit = {**(c.audit or {}), "camp": camp}
-        inv = out.get("investment") or {}
-        if inv.get("v"):
-            add_signal(db, c, "investment", campaigns.SIGNAL_LABELS["investment"],
-                       {"verified": True, "source_kind": "headline", "quote": inv["title"]}, inv["url"], 0.5,
-                       datetime.strptime(inv["last"], "%Y-%m-%d"))
-            db.flush()
-            db.refresh(c, ["signals"])
-        campaigns.apply(c)
-        db.commit()
-        if errors:
-            failed += 1
-            log(f"{domain}: не ответили — {', '.join(errors)}")
-    log(f"Проверено лидов: {len(jobs)}, с пропусками: {failed}. Токены не тратились.")
-    return {"checked": len(jobs), "partial": failed}
+                    log(f"{key}: остановлено на {domain} — {type(exc).__name__}. Остальное в следующий запуск")
+            missed[cid].append(key)
+        if len(closed) == 2:
+            missed.update({c: ["Google", "новости"] for c, *_ in jobs[[x[0] for x in jobs].index(cid) + 1:]})
+            break
+        if "новости" in closed:
+            time.sleep(NEWS_PAUSE)                           # без новостей паузу для Google держим сами
+    partial = sum(1 for x in missed.values() if x)
+    log(f"Проверено лидов: {len(jobs)}, с пропусками: {partial}. Токены не тратились.")
+    return {"checked": len(jobs), "partial": partial}
 
 
 def sanctioned(db: Session, companies: list[Company], log) -> set | None:

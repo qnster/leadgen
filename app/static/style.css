@@ -413,14 +413,15 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .note-meta{display:flex;align-items:center;gap:8px;min-height:28px}.note-meta .link-btn{margin-left:auto;padding:4px 10px;font-size:18px;color:var(--muted)}.warn-text{color:var(--warn)}
 .note.gone{opacity:.65;border-left-color:var(--bad)}.note-play{margin:4px 0}.note audio{width:100%;height:40px;margin:4px 0}
 .offline-bar{margin-bottom:12px;padding:10px 14px;border-radius:10px;background:var(--warn-bg);color:var(--warn)}
-.owner-pick{position:relative;display:inline-block;margin-top:6px;line-height:0}.owner-pick .user-ava{width:32px;height:32px;line-height:1}
+.owner-pick{position:relative;display:block;flex:none;line-height:0}.owner-pick .user-ava{width:36px;height:36px;line-height:1}
 .owner-pick select{position:absolute;inset:-6px;width:44px;height:44px;min-height:0;margin:0;padding:0;opacity:0;cursor:pointer;font-size:16px}
 .owner-pick:hover .user-ava,.owner-pick:focus-within .user-ava{outline:2px solid var(--accent);outline-offset:2px}
 .user-ava.none{color:var(--muted)}
 .note-alarm{margin:12px 0 0;padding:10px 12px;border-radius:8px;background:var(--bad-bg);color:var(--bad)}.note-rec.muted .note-dot{background:var(--muted);animation:none}
 .fact{display:flex;align-items:center;gap:8px;min-height:34px}.fact>i{width:22px;height:22px;border-radius:50%;background:var(--bg);border:1px solid var(--border);color:var(--muted);font:600 12px/20px system-ui;text-align:center;flex-shrink:0}
 .fact>i.yes{background:var(--ok-bg);color:var(--ok);border-color:var(--ok)}.fact form{display:flex;gap:6px;margin:0}.fact .grow{flex:1;min-width:0}
-.ask{padding:2px 0;color:var(--warn)}
 .camp-pick{display:flex;gap:8px}.camp-pick select{flex:1 1 0;min-width:0;margin:0;font-weight:600}#filter-box .filter-grid .camp-pick button{flex:none}
 .wide-modal{width:min(94vw,900px);max-width:none;max-height:88vh;overflow:auto}
 .login-logo{display:block;width:72px;height:72px;margin:0 0 12px}
+@container (max-width:520px){.camp-card .lead-head:has(.sel)>.grow{flex-basis:calc(100% - 120px)}
+  .head-side select.stage{min-width:0;width:0}.head-side .more-btn{flex-shrink:0}}

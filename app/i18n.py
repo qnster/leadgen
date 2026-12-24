@@ -93,7 +93,6 @@ _TABLE = """
 Инвестиции в новостях | Investment in the news | Haberlerde yatırım
 Санкции ЕС | EU sanctions | AB yaptırımları
 Банкротство в новостях | Bankruptcy in the news | Haberlerde iflas
-Уточнить: {n} | To check: {n} | Kontrol edilecek: {n}
 В телефоне закончилось место. Удалите лишнее и попробуйте снова. | Your phone is out of space. Delete something and try again. | Telefonda yer kalmadı. Yer açıp tekrar deneyin.
 Не получилось начать запись. Попробуйте ещё раз. | Could not start recording. Please try again. | Kayıt başlatılamadı. Tekrar deneyin.
 Закончилось место в телефоне. Записанное сохранено: {t}. Освободите место, чтобы записывать дальше. | Your phone ran out of space. Saved so far: {t}. Free up space to keep recording. | Telefonda yer kalmadı. Kaydedilen süre: {t}. Devam etmek için yer açın.

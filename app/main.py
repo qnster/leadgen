@@ -54,8 +54,9 @@ def _checks_due() -> bool:
     from . import checks
     from .models import RunLog
     with SessionLocal() as db:
-        last = db.scalar(select(func.max(RunLog.started_at)).where(RunLog.kind == "check_leads"))
-        return (last is None or last < utcnow() - timedelta(hours=6)) and bool(checks.pending(db))
+        last = db.scalar(select(RunLog).where(RunLog.kind == "check_leads").order_by(RunLog.id.desc()).limit(1))
+        wait = timedelta(minutes=20) if last is not None and last.status == "error" else timedelta(hours=6)   # прерванное продолжаем
+        return (last is None or last.started_at < utcnow() - wait) and bool(checks.pending(db))
 
 
 def _pick_campaign(request: Request) -> str:
@@ -402,8 +403,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     groups, other = campaigns.fresh(db, cur, *_lead_filter(f), sort=f["sort"])
     ctx = {}
     if admin:
-        ctx = dict(about=campaigns.about(db), hot=metrics_mod.hot_now(db),
-                   plan=metrics_mod.plan_today(db), tasks=metrics_mod.task_list(db))
+        ctx = dict(about=campaigns.about(db))
     return render(request, db, "tasks.html", cur=cur, groups=groups, other=other, f=f, sorts=NEW_SORTS,
                   switch=campaigns.switcher(db, Company.status.in_(campaigns.NOT_STARTED)), **ctx)
 

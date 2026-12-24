@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ _('Новые лиды') }}{% endblock %}
 {% block content %}
-{% from "_macros.html" import task_card with context %}
 {% from "_campaign.html" import camp_card with context %}
 <div class="row page-head{{ ' mgr' if not is_admin }}"><h1>{{ _('Новые лиды') }} <span class="muted">{{ new_n }}</span></h1><div class="spacer"></div>
   {% if is_admin %}{% include '_filter_btn.html' %}{% endif %}
@@ -28,18 +27,6 @@
 {% if other and not is_admin %}<div class="card"><h2>{{ _('Другие лиды') }}</h2>
   {% for c in other %}<div class="row line"><a href="/leads/{{ c.id }}" class="grow">{{ c.name or c.domain }}</a>{% if c.score %}<span class="pill">{{ _('Сила') }} {{ c.score|round|int }}</span>{% endif %}</div>{% endfor %}</div>{% endif %}
 {% if not groups and (is_admin or not other) %}<div class="card empty"><b>{{ _('Новых лидов нет') }}</b><div class="muted">{{ 'Новые компании появятся здесь после поиска или загрузки.' if is_admin else _('Когда вам назначат новых, они появятся здесь.') }}</div></div>{% endif %}
-{% if hot or plan or tasks %}
-<details class="card" id="other" {{ 'open' if hot or plan }}>
-  <summary><b>Другие лиды и шаги на сегодня</b> <span class="muted small">{{ hot|length + plan|length + tasks|length }}</span></summary>
-  {% if hot or plan %}<table>
-    {% for h in hot %}<tr><td><a href="/leads/{{ h.c.id }}" class="lead-name">{{ h.c.name }}</a></td><td class="small">{{ h.why }}</td>
-      <td><a class="btn" href="{{ h.link }}">{{ h.action }}</a></td></tr>{% endfor %}
-    {% for c in plan %}<tr><td><a href="/leads/{{ c.id }}" class="lead-name">{{ c.name }}</a></td><td>{{ c.next_step or 'следующий шаг' }}</td>
-      <td class="small {{ 'bad-text' if c.next_at.date() < now_date }}">{{ c.next_at.strftime('%d.%m') }}{{ ' · просрочено' if c.next_at.date() < now_date }}</td></tr>{% endfor %}
-  </table>{% endif %}
-  {% for t in tasks %}{{ task_card(t, '/#lead-' ~ t.c.id, loop.index) }}{% endfor %}
-</details>
-{% endif %}
 {% if is_admin and team and groups %}<script>
 const boxes = [...document.querySelectorAll('.sel')], box = document.getElementById('assign-box'), form = document.getElementById('assign');
 const chosen = scope => boxes.filter(b => scope === 'all' || (scope === 'free' ? !b.dataset.owner : b.checked));

@@ -23,21 +23,7 @@
     {% set on_new = path == '/' or (path.startswith('/leads/') and c is defined and c.status in NOT_STARTED) %}
     <a href="/" class="{{ 'active' if on_new }}">{{ _('Новые') }}{% if new_n %} <span class="badge">{{ new_n }}</span>{% endif %}</a>
     <a href="/leads" class="{{ 'active' if path.startswith('/leads') and not on_new }}">{{ _('В работе') }}{% if due %} <span class="badge warn" title="{{ _('Требуют внимания') }}">{{ due|length }}</span>{% endif %}</a>
-    {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}">{{ _('Команда') }}</a>
-    <details class="more" {{ 'open' if path not in ('/', '/install') and not path.startswith(('/leads', '/team')) }}>
-      <summary>{{ _('Ещё') }}</summary>
-      <a href="/awaiting" class="{{ 'active' if path.startswith('/awaiting') }}">{{ _('Жду ответа') }}</a>
-      <a href="/sent" class="{{ 'active' if path.startswith('/sent') }}">{{ _('Отправленные') }}</a>
-      <a href="/replies" class="{{ 'active' if path.startswith('/replies') }}">{{ _('Ответы') }}</a>
-      <a href="/pipeline" class="{{ 'active' if path.startswith('/pipeline') }}">{{ _('Воронка') }}</a>
-      <a href="/analytics" class="{{ 'active' if path.startswith('/analytics') }}">{{ _('Аналитика') }}</a>
-      <a href="/review" class="{{ 'active' if path.startswith('/review') }}">{{ _('Проверка писем') }}</a>
-      <a href="/messengers" class="{{ 'active' if path.startswith('/messengers') }}">{{ _('Мессенджеры') }}</a>
-      <a href="/tenders" class="{{ 'active' if path.startswith('/tenders') }}">{{ _('Тендеры') }}</a>
-      <a href="/suppression" class="{{ 'active' if path.startswith('/suppression') }}">{{ _('Стоп-лист') }}</a>
-      <a href="/runs" class="{{ 'active' if path.startswith('/runs') }}">{{ _('Запуски') }}</a>
-      <a href="/settings" class="{{ 'active' if path.startswith('/settings') }}">{{ _('Настройки') }}</a>
-    </details>{% endif %}
+    {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}">{{ _('Команда') }}</a>{% endif %}
     <div class="side-foot">
       {% if real and real.id %}<div class="small muted who">{{ _(real.name) }}</div>{% endif %}
       <div class="foot-row"><button type="button" class="theme-toggle" id="theme-toggle" role="switch" aria-checked="false" aria-label="{{ _('Тёмная тема') }}" title="{{ _('Тёмная тема') }}" onclick="toggleTheme()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><i aria-hidden="true"></i></button>
@@ -63,8 +49,7 @@
 <nav class="tabbar">
   <a href="/" class="{{ 'active' if on_new }}"><span>▦</span>{{ _('Новые') }}{% if new_n %} <i class="badge">{{ new_n }}</i>{% endif %}</a>
   <a href="/leads" class="{{ 'active' if path.startswith('/leads') and not on_new }}"><span>☰</span>{{ _('В работе') }}{% if due %} <i class="badge warn">{{ due|length }}</i>{% endif %}</a>
-  {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}"><span>☺</span>{{ _('Команда') }}</a>
-  <button type="button" onclick="document.querySelector('.more').open = true; toggleMenu()"><span>⋯</span>{{ _('Ещё') }}</button>{% endif %}
+  {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}"><span>☺</span>{{ _('Команда') }}</a>{% endif %}
 </nav>
 <datalist id="tag-suggestions">{% for t in TAG_SUGGESTIONS %}<option value="{{ _(t) }}">{% endfor %}</datalist>
 <script>

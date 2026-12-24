@@ -31,15 +31,14 @@
     <div class="grow">
       <a href="/leads/{{ c.id }}" class="lead-name">{{ c.name or c.domain }}</a>
       <div class="small muted">{{ [d.city, _('{n} чел.', n=_(d.size)) if d.size]|select|join(' · ') }}</div>
-      {% if x.ask and c.status in NOT_STARTED %}<button type="button" class="link-btn small ask" onclick="showPane(this, 'signals')">{{ _('Уточнить: {n}', n=x.ask|length) }}</button>{% endif %}
-      {% if is_admin and team %}<form method="post" action="/leads/{{ c.id }}/assign" class="owner-pick"><input type="hidden" name="next" value="{{ next }}">
-        {{ user_avatar(c.owner_id, owner_names.get(c.owner_id)) }}<select name="user" onchange="this.form.submit()" title="{{ owner_names.get(c.owner_id, 'Не назначен') }}" aria-label="{{ _('Ответственный') }}"><option value="">{{ _('Не назначен') }}</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
-        {% if c.owner_id and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} {{ _('(заблокирован)') }}</option>{% endif %}</select></form>{% endif %}
       {% if repeat %}<span class="pill warn">{{ _('пора повторить · писали') }} {{ repeat.strftime('%d.%m') }}</span>{% endif %}
       {% if d.reject %}<div class="small bad-text">{{ _('Отсеяли:') }} {{ _(d.reject) }}</div>{% endif %}
       {% if d.court_url %}<div class="small bad-text">{{ _('Возможна защита от кредиторов:') }} <a href="{{ d.court_url }}" target="_blank" rel="noopener">{{ _('проверить ↗') }}</a></div>{% endif %}
     </div>
-    <div class="head-side">{{ note_btn(c) }}
+    <div class="head-side">{% if is_admin and team %}<form method="post" action="/leads/{{ c.id }}/assign" class="owner-pick"><input type="hidden" name="next" value="{{ next }}">
+        {{ user_avatar(c.owner_id, owner_names.get(c.owner_id)) }}<select name="user" onchange="this.form.submit()" title="{{ owner_names.get(c.owner_id, 'Не назначен') }}" aria-label="{{ _('Ответственный') }}"><option value="">{{ _('Не назначен') }}</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
+        {% if c.owner_id and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} {{ _('(заблокирован)') }}</option>{% endif %}</select></form>{% endif %}
+      {{ note_btn(c) }}
       {{ stage_select(c) }}
       <details class="menu"><summary class="more-btn" aria-label="{{ _('Подробнее') }}" title="{{ _('Подробнее') }}">⋯</summary>
         <div class="menu-box">

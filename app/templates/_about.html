@@ -17,7 +17,7 @@
           <li>От {{ k.first }} и есть повод: пишем первым</li><li>{{ k.second }} и больше: вторая очередь</li></ul></div>
         <div><h3>Вес поводов</h3><ul>{% for t, w in k.reasons.items() %}<li>{{ SIGNAL_LABELS[t] }}: {{ w }}</li>{% endfor %}</ul></div>
       </div>
-</section>{% endfor %}
+<p class="small"><a href="/runs">Журнал поиска и проверок</a></p></section>{% endfor %}
 </dialog>
 <script>
 function aboutCamp() {

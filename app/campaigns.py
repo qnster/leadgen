@@ -115,12 +115,6 @@ def facts(company: Company) -> dict:
     return out
 
 
-def unknown(company: Company) -> list[str]:
-    """Что программа не смогла узнать сама: спрашиваем человека."""
-    f = facts(company)
-    return [k for k in CHECKS if f[k]["v"] in (None, "hint")]
-
-
 def breakdown(company: Company) -> dict:
     """Из чего сложилась сила: баллы по частям (PARTS) и строки-объяснения."""
     camp, f = get(company.campaign), facts(company)
@@ -252,7 +246,7 @@ def search_url(company: Company) -> str:
 def card(company: Company) -> dict:
     rows = contacts(company)
     return {"c": company, "d": data(company), "b": breakdown(company), "links": _links(company), "search": search_url(company),
-            "facts": facts(company), "ask": unknown(company), "contacts": rows, "texts": variants(company)}
+            "facts": facts(company), "contacts": rows, "texts": variants(company)}
 
 
 REPEAT_DAYS = 7
