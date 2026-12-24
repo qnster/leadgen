@@ -3,7 +3,16 @@
 {% block title %}Команда{% endblock %}
 {% block content %}
 {% from "_avatar.html" import user_avatar %}
-<h1>Команда</h1>
+<div class="row" style="margin-bottom:12px"><h1 style="margin:0">Команда</h1><div class="spacer"></div>
+  {% if users %}<button type="button" class="more-btn" aria-label="Назначить целую кампанию" title="Назначить целую кампанию" aria-expanded="false" aria-controls="assign-campaign" onclick="const b = document.getElementById('assign-campaign'); b.hidden = !b.hidden; this.setAttribute('aria-expanded', String(!b.hidden))">⋯</button>{% endif %}</div>
+{% if users %}<div class="card" id="assign-campaign" hidden><h2>Назначить целую кампанию</h2>
+  <form method="post" action="/team/assign-campaign" class="row team-form">
+    <label>Кампания<select name="campaign">{% for k in ALL_CAMPAIGNS() %}<option value="{{ k.id }}">{{ k.name }} · свободно {{ free.get(k.id, 0) }}</option>{% endfor %}</select></label>
+    <label>Кому<select name="user" required><option value="">Выберите</option>{% for u in team %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></label>
+    <label>Каких лидов<select name="scope"><option value="free">Только свободных</option><option value="all">Всех, даже чужих</option></select></label>
+    <button class="primary">Назначить</button>
+  </form>
+  <p class="small muted">Отсеянные и закрытые лиды не назначаются. Отдельные компании назначайте в карточке лида или галочками на вкладке «Новые».</p></div>{% endif %}
 {{ invite_box(invite) }}
 <details class="card" {{ 'open' if not users }}><summary><b>Добавить сотрудника</b></summary>
   <form method="post" action="/team/add" class="row team-form">
@@ -25,13 +34,5 @@
     <div class="small muted">{{ 'Был(а) ' ~ u.seen_at.strftime('%d.%m %H:%M') ~ ' UTC' if u.seen_at else 'Ещё не входил(а)' }}</div>
   </a>{% endfor %}
 </div>
-<div class="card"><h2>Назначить целую кампанию</h2>
-  <form method="post" action="/team/assign-campaign" class="row team-form">
-    <label>Кампания<select name="campaign">{% for k in ALL_CAMPAIGNS() %}<option value="{{ k.id }}">{{ k.name }} · свободно {{ free.get(k.id, 0) }}</option>{% endfor %}</select></label>
-    <label>Кому<select name="user" required><option value="">Выберите</option>{% for u in team %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></label>
-    <label>Каких лидов<select name="scope"><option value="free">Только свободных</option><option value="all">Всех, даже чужих</option></select></label>
-    <button class="primary">Назначить</button>
-  </form>
-  <p class="small muted">Отсеянные и закрытые лиды не назначаются. Отдельные компании назначайте в карточке лида или галочками на вкладке «Новые».</p></div>
 {% else %}<p class="muted">Пока никого нет. Добавьте первого сотрудника, и вы получите ссылку для него.</p>{% endif %}
 {% endblock %}
