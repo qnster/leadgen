@@ -3,7 +3,7 @@
 {% block content %}
 {% from "_macros.html" import task_card with context %}
 {% from "_campaign.html" import camp_card, camp_switch with context %}
-<div class="row" style="margin-bottom:12px"><h1 style="margin:0">{{ _('Новые лиды') }} <span class="muted">{{ new_n }}</span></h1><div class="spacer"></div>
+<div class="row page-head{{ ' mgr' if not is_admin }}"><h1>{{ _('Новые лиды') }} <span class="muted">{{ new_n }}</span></h1><div class="spacer"></div>
   {% if is_admin or switch|selectattr('n')|list|length > 1 or cur %}{{ camp_switch(cur, switch, '/') }}{% endif %}
   {% if info %}<button type="button" class="about-btn" aria-expanded="false" aria-controls="about-camp" onclick="const b = document.getElementById('about-camp'); b.hidden = !b.hidden; this.setAttribute('aria-expanded', String(!b.hidden))">О кампании</button>{% endif %}
   {% if is_admin and groups %}{% if team %}<button type="button" class="primary head-btn" id="assign-open" onclick="openAssign()">Назначить</button>{% else %}<a class="btn primary head-btn" href="/team">Добавить менеджера</a>{% endif %}{% endif %}</div>
@@ -38,11 +38,10 @@
     {% for u in team %}<label class="opt"><input type="radio" name="user" value="{{ u.id }}" required autocomplete="off">{{ user_avatar(u.id, u.name) }}<span>{{ u.name }}</span></label>{% endfor %}</fieldset>
   <button type="submit" class="primary wide">Назначить</button>
 </form></dialog>{% endif %}
-{% if groups %}<p class="small muted how">{{ _('Нажмите на контакт: текст скопируется, чат откроется. Отправили — поставьте галочку и смените статус.') }}</p>{% endif %}
 
 {% for g in groups %}<section class="campaign" id="camp-{{ g.camp.id }}">
   {% if groups|length > 1 %}<h2>{{ _(g.camp.name) }}</h2>{% endif %}
-  {% for title, items in g.queues %}{% if items %}{% if title %}<h2 class="queue">{{ _(title) }} <span class="muted">{{ items|length }}</span></h2>{% endif %}
+  {% for title, items in g.queues %}{% if items %}{% if title and is_admin %}<h2 class="queue">{{ _(title) }} <span class="muted">{{ items|length }}</span></h2>{% endif %}
   {% for x in items %}{{ camp_card(x, '/#lead-' ~ x.c.id) }}{% endfor %}{% endif %}{% endfor %}
 </section>{% endfor %}
 {% if other and not is_admin %}<div class="card"><h2>{{ _('Другие лиды') }}</h2>

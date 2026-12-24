@@ -1,5 +1,6 @@
-{# Переключатель языка: виден менеджеру и на страницах входа #}
-<form method="post" action="/lang" class="lang" role="group" aria-label="{{ _('Язык') }}">
+{# Язык: виден только текущий, остальные по нажатию. Есть у менеджера и на странице входа #}
+<details class="menu lang"><summary aria-label="{{ _('Язык') }}: {{ LANGS[lang_of()] }}">{{ lang_of()|upper }}</summary>
+<form method="post" action="/lang" class="menu-box">
   <input type="hidden" name="next" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
-  {% for k, name in LANGS.items() %}<button name="code" value="{{ k }}" lang="{{ k }}" title="{{ name }}" aria-label="{{ name }}" aria-pressed="{{ 'true' if lang_of() == k else 'false' }}">{{ k|upper }}</button>{% endfor %}
-</form>
+  {% for k, name in LANGS.items() %}<button name="code" value="{{ k }}" lang="{{ k }}" aria-pressed="{{ 'true' if lang_of() == k else 'false' }}">{{ name }}</button>{% endfor %}
+</form></details>

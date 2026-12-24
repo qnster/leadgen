@@ -92,6 +92,9 @@ _TABLE = """
 Открыть {name} | Open {name} | Aç: {name}
 Позвонил | Called | Arandı
 Отправлено | Sent | Gönderildi
+Сигналы | Signals | Sinyaller
+Другой вариант текста | Another message | Başka bir mesaj
+Закрыть | Close | Kapat
 Скопировать текст | Copy text | Metni kopyala
 Набрать ещё раз | Call again | Tekrar ara
 Открыть ещё раз | Open again | Tekrar aç
@@ -108,7 +111,6 @@ _TABLE = """
 Сила сигналов, максимум 100 | Signal strength, maximum 100 | Sinyal gücü, en fazla 100
 сила | strength | güç
 {n} чел. | {n} employees | {n} çalışan
-размер неизвестен | size unknown | büyüklük bilinmiyor
 пора повторить · писали | time to follow up · last message | tekrar yazma zamanı · son mesaj
 ответили | replied | yanıt verdi
 Отсеяли: | Rejected: | Elendi:
@@ -127,7 +129,6 @@ _TABLE = """
 не найден | not found | bulunamadı
 Территория: | Locations: | Bölge:
 Сайт: | Website: | Web sitesi:
-Сигнал и проверки | Signal and checks | Sinyal ve kontroller
 дата не указана | no date given | tarih belirtilmemiş
 Источник ↗ | Source ↗ | Kaynak ↗
 Повода написать пока нет. | No reason to write yet. | Henüz yazmak için bir neden yok.
@@ -262,13 +263,11 @@ follow-up | follow-up | takip
 По статусу | By status | Duruma göre
 Подробнее | More | Daha fazla
 Найти ЛПРа в LinkedIn | Find the decision maker on LinkedIn | Karar vericiyi LinkedIn'de bul
-Другой вариант | Other version | Başka seçenek
 Готового текста нет. | No ready text. | Hazır metin yok.
 Написал ещё раз | Wrote again | Tekrar yazdım
 Текст скопирован | Text copied | Metin kopyalandı
 Статус сохранён | Status saved | Durum kaydedildi
 Не сохранилось. Обновите страницу и попробуйте ещё раз | Not saved. Refresh the page and try again | Kaydedilmedi. Sayfayı yenileyip tekrar deneyin
-Нажмите на контакт: текст скопируется, чат откроется. Отправили — поставьте галочку и смените статус. | Click a contact: the text is copied and the chat opens. Once sent, tick the box and change the status. | Kişiye tıklayın: metin kopyalanır, sohbet açılır. Gönderince kutuyu işaretleyin ve durumu değiştirin.
 Здесь появятся лиды, у которых вы сменили статус. | Leads whose status you changed will appear here. | Durumunu değiştirdiğiniz adaylar burada görünür.
 номер проверен | number checked | numara kontrol edildi
 на сайте этого номера больше нет | this number is no longer on the website | bu numara artık sitede yok

@@ -138,7 +138,6 @@ button.mini-btn{padding:3px 8px;font-size:12px;flex:1}
   .topbar{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:30;background:var(--card);
     border-bottom:1px solid var(--border);padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top))}
   .menu-btn{font-size:20px;padding:4px 10px;border:0;background:none}
-  .tb-brand{font-weight:600;color:var(--text);flex:1}
   nav.side{display:block;position:fixed;left:0;top:0;bottom:0;z-index:50;height:100dvh;overflow-y:auto;width:260px;
     transform:translateX(-100%);transition:transform .2s;padding-bottom:24px}
   nav.side .bottom{position:static;margin-top:12px}
@@ -345,7 +344,7 @@ td select.stage{min-height:34px;font-size:13px;padding-top:4px;padding-bottom:4p
 .ct-check input{width:22px;height:22px;margin:0;accent-color:var(--ok);flex-shrink:0}
 .ct-item.done .ct-check{color:var(--ok);font-weight:600}
 .btn-again{margin-top:10px;min-height:44px;background:var(--ok);border-color:var(--ok);color:var(--card);font-weight:600}
-.filters>summary,.how{cursor:pointer}.filters>summary{color:var(--accent)}.how{cursor:auto;margin:0 0 4px}
+.filters>summary{cursor:pointer}.filters>summary{color:var(--accent)}
 .filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px;margin:12px 0 4px;align-items:center}
 .filter-grid>*{min-width:0;width:100%}
 #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);max-width:90vw;padding:10px 16px;border-radius:10px;background:var(--text);color:var(--card);opacity:0;pointer-events:none;transition:.2s;z-index:100}
@@ -353,9 +352,6 @@ td select.stage{min-height:34px;font-size:13px;padding-top:4px;padding-bottom:4p
 .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--accent-bg);color:var(--accent);font:600 11px/18px system-ui,sans-serif;text-align:center}
 .badge.warn{background:var(--warn-bg);color:var(--warn)}
 .nudge{display:flex;align-items:center;gap:10px;color:var(--text);border-color:var(--warn)}
-.lang{display:inline-flex;margin:0;border:1px solid var(--border);border-radius:8px;overflow:hidden}
-.lang button{border:0;border-radius:0;background:none;color:var(--muted);padding:6px 10px;min-height:36px;min-width:42px;font-size:13px;font-weight:600}
-.lang button[aria-pressed=true]{background:var(--accent-bg);color:var(--accent)}
 .toolbar{display:flex;justify-content:flex-end;margin:-8px 0 12px}
 @media (max-width:900px){.toolbar{display:none}}
 .login .lang{float:right}
@@ -388,3 +384,9 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .modal .opt:hover{background:var(--bg)}.modal .opt:has(input:checked){background:var(--accent-bg)}.modal .opt:has(input:disabled){opacity:.45;cursor:default}
 .modal .opt input{width:18px;height:18px;margin:0;flex-shrink:0;accent-color:var(--accent)}.modal .opt span:not(.user-ava){flex:1}
 .modal .wide{width:100%;min-height:44px;margin-top:16px}
+.lang{display:inline-block}.lang>summary{min-width:44px;min-height:40px;border:1px solid var(--border);font-size:13px;font-weight:600}
+.lang .menu-box{margin:0}.lang [aria-pressed=true]{color:var(--accent);font-weight:600}
+.card-more .row>h3{margin:0}.card-more .more-btn{min-height:32px}.card-more .size-row{margin:8px 0}.head-side .menu-box{min-width:220px}
+.page-head{margin-bottom:12px}.page-head h1{margin:0}.page-head.mgr{margin:0}
+.page-head.mgr h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (max-width:900px){.page-head h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}

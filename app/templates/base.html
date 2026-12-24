@@ -12,9 +12,9 @@
 <body>
 <header class="topbar">
   <button type="button" class="menu-btn" onclick="toggleMenu()" aria-label="{{ _('Меню') }}">☰</button>
-  <a href="/" class="tb-brand">{{ _('Лидогенератор') if is_admin else 'Leads' }}</a>
+  <div class="spacer"></div>
   {% if running %}<span class="pill accent">{{ _('идёт запуск') }}</span>{% endif %}
-  {% if real and not is_admin %}<div class="spacer"></div>{% include '_lang.html' %}{% endif %}
+  {% if real and not is_admin %}{% include '_lang.html' %}{% endif %}
 </header>
 <div class="nav-backdrop" onclick="toggleMenu()"></div>
 <div class="layout">
@@ -109,13 +109,14 @@ function toast(text) {
   t.textContent = text; t.classList.add('on'); clearTimeout(t.timer); t.timer = setTimeout(() => t.classList.remove('on'), 3000);
 }
 const cardOf = el => el.closest('.camp-card, tr') || document.body;
-function toggleMore(btn) {
-  const box = cardOf(btn).querySelector('.card-more'); box.hidden = !box.hidden; btn.setAttribute('aria-expanded', String(!box.hidden));
+function showPane(btn, name) {          // открыт один раздел; повторный выбор или × закрывает
+  cardOf(btn).querySelectorAll('.card-more').forEach(b => { b.hidden = b.dataset.pane !== name || !b.hidden; });
+  const m = btn.closest('details.menu'); if (m) m.open = false;
 }
 function pickText(btn) {
   const p = cardOf(btn);
   p.querySelector('.ct-msg').value = btn.dataset.tr; p.querySelector('.ct-ru').textContent = btn.dataset.ru;
-  p.querySelectorAll('.pick').forEach(b => b.classList.toggle('yes', b === btn));
+  p.querySelectorAll('.pick').forEach(b => b.classList.toggle('yes', b === btn)); showPane(btn);
 }
 function copyMsg(btn) { navigator.clipboard.writeText(cardOf(btn).querySelector('.ct-msg').value).then(() => toast({{ _('Текст скопирован')|tojson }})); }
 function copyContact(btn) { navigator.clipboard.writeText(btn.dataset.v).then(() => toast({{ _('Контакт скопирован')|tojson }})); }
