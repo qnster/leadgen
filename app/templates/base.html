@@ -112,10 +112,24 @@ const cardOf = el => el.closest('.camp-card, tr') || document.body;
 function showPane(btn, name) {          // открыт один раздел; повторный выбор или × закрывает
   cardOf(btn).querySelectorAll('.card-more').forEach(b => { b.hidden = b.dataset.pane !== name || !b.hidden; });
   const m = btn.closest('details.menu'); if (m) m.open = false;
+  if (name === 'note') { const t = cardOf(btn).querySelector('.note-form textarea'); if (t && t.offsetParent) t.focus(); }
+}
+async function addNote(e) {
+  e.preventDefault();
+  const form = e.target, text = form.elements.text.value.trim(), btn = form.querySelector('button');
+  if (!text) return;
+  btn.disabled = true;
+  const ok = await save(form.getAttribute('action'), {text});
+  btn.disabled = false;
+  if (!ok) return;
+  const n = document.createElement('div'); n.className = 'note'; n.textContent = text;
+  form.nextElementSibling.prepend(n); form.reset();
+  const icon = form.closest('.lead-card')?.querySelector('.note-btn'); if (icon) icon.classList.add('has');
+  toast({{ _('Заметка сохранена')|tojson }});
 }
 function pickText(btn) {
   const p = cardOf(btn);
-  p.querySelector('.ct-msg').value = btn.dataset.tr; p.querySelector('.ct-ru').textContent = btn.dataset.ru;
+  p.querySelector('.ct-msg').value = btn.dataset.tr; const ru = p.querySelector('.ct-ru'); if (ru) ru.textContent = btn.dataset.ru;
   p.querySelectorAll('.pick').forEach(b => b.classList.toggle('yes', b === btn)); showPane(btn);
 }
 function copyMsg(btn) { navigator.clipboard.writeText(cardOf(btn).querySelector('.ct-msg').value).then(() => toast({{ _('Текст скопирован')|tojson }})); }

@@ -58,24 +58,16 @@ _TABLE = """
 Сменить статус | Change status | Durumu değiştir
 Кампания: | Campaign: | Kampanya:
 Переписка | Conversation | Yazışma
-Кто написал | Who wrote | Kim yazdı
 Клиент ответил | Client replied | Müşteri yanıtladı
-Мы написали | We wrote | Biz yazdık
-Вставьте сообщение или итог звонка | Paste the message or call summary | Mesajı veya görüşme özetini yapıştırın
 Текст сообщения | Message text | Mesaj metni
 Записать | Save | Kaydet
 Клиент | Client | Müşteri
 Мы | We | Biz
 · записал(а) | · logged by | · kaydeden:
-Пока пусто. Когда вы отмечаете «Отправлено», текст попадает сюда сам. | Nothing yet. When you mark a message as sent, its text appears here automatically. | Henüz boş. «Gönderildi» olarak işaretlediğinizde metin buraya otomatik eklenir.
 Теги | Tags | Etiketler
-интересно, созвон, follow-up | interested, call, follow-up | ilgili, görüşme, takip
 Сохранить | Save | Kaydet
 Следующий шаг | Next step | Sonraki adım
-Например: написать в LinkedIn, созвон, отправить КП | For example: write on LinkedIn, call, send a proposal | Örneğin: LinkedIn'den yaz, ara, teklif gönder
 Заметки | Notes | Notlar
-Что ответил, о чём договорились, что сделать дальше | What they said, what you agreed, what to do next | Ne yanıt verdi, ne kararlaştırıldı, sırada ne var
-Добавить заметку | Add note | Not ekle
 Удалить | Delete | Sil
 Удалить заметку | Delete note | Notu sil
 Кампания | Campaign | Kampanya
@@ -92,6 +84,11 @@ _TABLE = """
 Открыть {name} | Open {name} | Aç: {name}
 Позвонил | Called | Arandı
 Отправлено | Sent | Gönderildi
+Заметка | Note | Not
+Напишите заметку | Write a note | Not yazın
+Заметка сохранена | Note saved | Not kaydedildi
+Перевод | Translation | Çeviri
+Что отправляли | Sent messages | Gönderilen mesajlar
 Сигналы | Signals | Sinyaller
 Другой вариант текста | Another message | Başka bir mesaj
 Закрыть | Close | Kapat
@@ -142,7 +139,6 @@ _TABLE = """
 банкротства ↗ | bankruptcies ↗ | iflas kayıtları ↗
 санкции ЕС ↗ | EU sanctions ↗ | AB yaptırımları ↗
 Действия | Actions | İşlemler
-Переписка и заметки | Conversation and notes | Yazışma ve notlar
 Ответили | Replied | Yanıt verdi
 Контакты | Contacts | İletişim
 , ЛПР | , decision maker | , karar verici

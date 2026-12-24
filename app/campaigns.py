@@ -270,7 +270,7 @@ def fresh(db: Session, only: str = "", *where, sort: str = "") -> tuple[list[dic
     """Вкладка «Новые»: все лиды со статусом «Новый». По кампаниям и отдельно вне кампаний."""
     order = {"name": [Company.name], "new": [Company.created_at.desc()]}.get(sort, [Company.score.desc().nullslast()])
     rows = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.status.in_(NOT_STARTED), *where)
-                      .options(selectinload(Company.signals)).order_by(*order, Company.id)).all()
+                      .options(selectinload(Company.signals), selectinload(Company.notes)).order_by(*order, Company.id)).all()
     groups = []
     for camp in all_campaigns():
         cards = [card(c) for c in rows if c.campaign == camp["id"]] if only in ("", camp["id"]) else []

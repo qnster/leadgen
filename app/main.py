@@ -1273,21 +1273,22 @@ def lead_tags(request: Request, cid: int, tags: str = Form(""), add: str = Form(
 def lead_notes(request: Request, cid: int, text: str = Form(...), next: str = Form(""),
                db: Session = Depends(get_db)):
     from .models import LeadNote
-    if text.strip() and db.get(Company, cid):
+    ok = bool(text.strip() and db.get(Company, cid))
+    if ok:
         db.add(LeadNote(company_id=cid, text=text.strip()[:5000]))
         db.commit()
-    return back(request, next if next.startswith("/") else f"/leads/{cid}", "Заметка добавлена")
+    return saved(request, ok) or back(request, next if next.startswith("/") else f"/leads/{cid}", "Заметка добавлена")
 
 
 @app.post("/notes/{nid}/delete", dependencies=[Depends(auth)])
-def note_delete(request: Request, nid: int, db: Session = Depends(get_db)):
+def note_delete(request: Request, nid: int, next: str = Form(""), db: Session = Depends(get_db)):
     from .models import LeadNote
     n = db.get(LeadNote, nid)
     cid = n.company_id if n else None
     if n:
         db.delete(n)
         db.commit()
-    return back(request, f"/leads/{cid}" if cid else "/", "Заметка удалена")
+    return back(request, next if next.startswith("/") else f"/leads/{cid}" if cid else "/", "Заметка удалена")
 
 
 @app.get("/awaiting", response_class=HTMLResponse, dependencies=[Depends(auth)])

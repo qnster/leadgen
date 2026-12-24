@@ -12,46 +12,10 @@
 </div>
 
 {% from "_macros.html" import task_card with context %}
-<div class="grid two" style="margin-bottom:0">
-  <div>{% if card %}<div class="small muted">{{ _('Кампания:') }} {{ _(camp.name) }}</div>{{ camp_card(card, '/leads/' ~ c.id, open=True, repeat=repeat) }}{% elif task %}{{ task_card(task, '/leads/' ~ c.id) }}{% endif %}</div>
-  <div class="card">
-    <h2 id="chat">{{ _('Переписка') }}</h2>
-    <form method="post" action="/leads/{{ c.id }}/log">
-      <div class="row" style="gap:6px;margin-bottom:6px"><select name="direction" aria-label="{{ _('Кто написал') }}"><option value="in">{{ _('Клиент ответил') }}</option><option value="out">{{ _('Мы написали') }}</option></select>
-        <select name="channel" aria-label="{{ _('Канал') }}">{% for k, v in CONTACT_KINDS.items() %}<option value="{{ k }}" {{ 'selected' if k == 'linkedin' }}>{{ _(v.label) }}</option>{% endfor %}</select></div>
-      <textarea name="text" placeholder="{{ _('Вставьте сообщение или итог звонка') }}" aria-label="{{ _('Текст сообщения') }}" style="min-height:70px" required></textarea>
-      <button class="primary" style="margin-top:6px">{{ _('Записать') }}</button>
-    </form>
-    {% for m in thread %}<div class="chat-msg {{ m.direction }}"><div class="small muted">{{ _('Клиент') if m.direction == 'in' else _(owner_names.get(m.user_id, _('Мы'))) }} · {{ _(CONTACT_KINDS.get(m.channel, {}).get('label', m.channel)) }} · {{ m.created_at.strftime('%d.%m %H:%M') }}{% if m.direction == 'in' and m.user_id is not none %} {{ _('· записал(а)') }} {{ _(owner_names.get(m.user_id, '—')) }}{% endif %}</div>{{ m.text }}</div>
-    {% else %}<p class="small muted">{{ _('Пока пусто. Когда вы отмечаете «Отправлено», текст попадает сюда сам.') }}</p>{% endfor %}
-    <h2 style="margin-top:16px">{{ _('Теги') }}</h2>
-    <form method="post" action="/leads/{{ c.id }}/tags" class="row" style="gap:6px">
-      <input name="tags" value="{% for t in c.tag_list %}{{ _(t) }}{{ ', ' if not loop.last }}{% endfor %}" list="tag-suggestions" placeholder="{{ _('интересно, созвон, follow-up') }}" class="grow">
-      <button>{{ _('Сохранить') }}</button>
-    </form>
-    <div class="row small" style="gap:4px;margin-top:6px">{% for t in TAG_SUGGESTIONS if t not in c.tag_list %}
-      <form method="post" action="/leads/{{ c.id }}/tags" class="inline"><input type="hidden" name="add" value="{{ t }}"><button class="tag-btn">+ {{ _(t) }}</button></form>{% endfor %}</div>
-    <h2 style="margin-top:16px">{{ _('Следующий шаг') }}</h2>
-    <form method="post" action="/leads/{{ c.id }}/next" class="row" style="gap:6px">
-      <input name="next_step" value="{{ c.next_step or '' }}" placeholder="{{ _('Например: написать в LinkedIn, созвон, отправить КП') }}" class="grow">
-      <input type="date" name="next_at" value="{{ c.next_at.strftime('%Y-%m-%d') if c.next_at else '' }}">
-      <button>{{ _('Сохранить') }}</button>
-    </form>
-    {% if is_admin %}<h2 style="margin-top:16px">{{ _('Сумма сделки') }}</h2>
-    <form method="post" action="/leads/{{ c.id }}/deal" class="row" style="gap:6px">
-      <input name="value" value="{{ (c.audit or {}).get('deal_value') or '' }}" placeholder="{{ _('$, например 25000') }}" size="14">
-      <button>{{ _('Сохранить') }}</button>
-      <span class="small muted">{{ _('учитывается на доске «Воронка»') }}</span>
-    </form>{% endif %}
-    <h2 style="margin-top:16px">{{ _('Заметки') }}</h2>
-    <form method="post" action="/leads/{{ c.id }}/notes">
-      <textarea name="text" placeholder="{{ _('Что ответил, о чём договорились, что сделать дальше') }}" style="min-height:70px" required></textarea>
-      <button class="primary" style="margin-top:6px">{{ _('Добавить заметку') }}</button>
-    </form>
-    {% for n in c.notes %}<div class="note"><div class="small muted">{{ n.created_at.strftime('%d.%m.%Y %H:%M') }}{% if n.user_id is not none %} · {{ _(owner_names.get(n.user_id, '—')) }}{% endif %}
-      {% if is_admin or n.user_id == real.id %}<form method="post" action="/notes/{{ n.id }}/delete" class="inline"><button class="link-btn" title="{{ _('Удалить') }}" aria-label="{{ _('Удалить заметку') }}">×</button></form>{% endif %}</div>{{ n.text }}</div>{% endfor %}
-  </div>
-</div>
+{% if card %}<div class="small muted">{{ _('Кампания:') }} {{ _(camp.name) }}</div>{{ camp_card(card, '/leads/' ~ c.id, open=True, repeat=repeat) }}{% elif task %}{{ task_card(task, '/leads/' ~ c.id) }}{% endif %}
+{% if not card %}{% from "_notes.html" import notes_box with context %}<div class="card"><h2>{{ _('Заметки') }}</h2>{{ notes_box(c, '/leads/' ~ c.id) }}</div>{% endif %}
+{% if thread %}<details class="card"><summary>{{ _('Что отправляли') }} <span class="muted">{{ thread|length }}</span></summary>
+  {% for m in thread %}<div class="chat-msg {{ m.direction }}"><div class="small muted">{{ _('Клиент') if m.direction == 'in' else _(owner_names.get(m.user_id, _('Мы'))) }} · {{ _(CONTACT_KINDS.get(m.channel, {}).get('label', m.channel)) }} · {{ m.created_at.strftime('%d.%m %H:%M') }}{% if m.direction == 'in' and m.user_id is not none %} {{ _('· записал(а)') }} {{ _(owner_names.get(m.user_id, '—')) }}{% endif %}</div>{{ m.text }}</div>{% endfor %}</details>{% endif %}
 
 {% if is_admin %}{% if c.status == 'needs_domain' %}
 <div class="card" style="border-color:var(--warn)">

@@ -1,0 +1,10 @@
+{# Заметки: одно поле и список под ним. Сохраняются без перезагрузки #}
+{% macro notes_box(c, next) -%}
+<form method="post" action="/leads/{{ c.id }}/notes" class="note-form" onsubmit="addNote(event)" data-id="{{ c.id }}">
+  <input type="hidden" name="next" value="{{ next }}">
+  <textarea name="text" rows="2" maxlength="5000" placeholder="{{ _('Напишите заметку') }}" aria-label="{{ _('Заметка') }}" required></textarea>
+  <button class="primary">{{ _('Сохранить') }}</button>
+</form>
+<div class="note-list">{% for n in c.notes %}<div class="note"><div class="small muted">{{ n.created_at.strftime('%d.%m %H:%M') }}{% if n.user_id is not none %} · {{ _(owner_names.get(n.user_id, '—')) }}{% endif %}
+  {% if is_admin or n.user_id == real.id %}<form method="post" action="/notes/{{ n.id }}/delete" class="inline"><input type="hidden" name="next" value="{{ next }}"><button class="link-btn" title="{{ _('Удалить') }}" aria-label="{{ _('Удалить заметку') }}">×</button></form>{% endif %}</div>{{ n.text }}</div>{% endfor %}</div>
+{%- endmacro %}
