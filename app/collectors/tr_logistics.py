@@ -45,6 +45,7 @@ GENERIC = set("""lojistik lojistigi logistics logistic loj ltd sti limited sirke
  dis ic uluslararasi international tasimacilik tasima nakliyat nakliye nak transport trans gumruk gumrukleme musavirligi
  hizmetleri hizm global denizcilik kargo cargo forwarding freight shipping turkiye turkey istanbul group grup insaat ins
  antrepo depolama hava deniz kara organizasyon the and of co company dagitim turizm acentelik acenteligi""".split())
+FREE_MAIL = re.compile(r"gmail|hotmail|outlook|yahoo|yandex|mynet|ttmail|ttnet|superonline|icloud|live\.")
 HINTS = re.compile(r"acik pozisyon|is ilan|ariyoruz|aranan nitelik|takim arkada|we are hiring|vacanc|open position|"
                    r"yeni (depo|ofis|sube|antrepo|tesis|merkez)|new (warehouse|office|branch)|satin al|acquir|yatirim|"
                    r"invest|filo|oz ?mal|fleet|cekici|bulgaristan|kapikule|atan(di|mis)|erp|teklif (al|form|iste)")
@@ -75,13 +76,18 @@ def parse_members(html: str) -> list[dict]:
     for block in html.split('<div class="Uyeler">')[1:]:
         m = re.search(r"<strong>(.*?)</strong>", block, re.S)
         site = re.search(r'glyphicon-globe"></span><a href="([^"]+)"', block)
-        domain = domain_from_url(site.group(1).strip()) if site else None
+        url = site.group(1).strip() if site else ""
+        domain = domain_from_url(url)
+        if not domain:                                     # сайт не указан — берём домен рабочей почты
+            mail = re.search(r'mailto:\s*[^@"\s]+@([\w.-]+\.\w+)', block)
+            domain = domain_from_url(mail.group(1)) if mail and not FREE_MAIL.search(mail.group(1).lower()) else None
+            url = f"https://www.{domain}"
         if not m or not domain or domain in seen:
             continue
         seen.add(domain)
         address = re.search(r"map-marker\"></span><i>(.*?)</i>", block, re.S)
         city = text_of(address.group(1)).rsplit("/", 1)[-1].strip() if address else ""
-        out.append({"name": text_of(m.group(1)), "domain": domain, "url": site.group(1).strip(),
+        out.append({"name": text_of(m.group(1)), "domain": domain, "url": url,
                     "city": city[:40], "contact": "earphone" in block or "mailto: " in block})
     return out
 
