@@ -67,9 +67,7 @@ _TABLE = """
 Теги | Tags | Etiketler
 Сохранить | Save | Kaydet
 Следующий шаг | Next step | Sonraki adım
-Заметки | Notes | Notlar
 Удалить | Delete | Sil
-Удалить заметку | Delete note | Notu sil
 Кампания | Campaign | Kampanya
 Все кампании · | All campaigns · | Tüm kampanyalar ·
 Общий контакт | General contact | Genel iletişim
@@ -84,6 +82,20 @@ _TABLE = """
 Открыть {name} | Open {name} | Aç: {name}
 Позвонил | Called | Arandı
 Отправлено | Sent | Gönderildi
+Надиктовать | Record voice | Sesli kaydet
+Готово | Done | Tamam
+Отмена | Cancel | İptal
+Сохранено на телефоне. Отправится, когда появится сеть | Saved on this device. It will be sent when you are online | Cihazda kaydedildi. İnternet gelince gönderilecek
+ждёт сети | waiting to send | gönderilmeyi bekliyor
+не отправлена: лид уже не ваш | not sent: this lead is no longer yours | gönderilmedi: bu aday artık sizde değil
+удалена у сотрудника | deleted by the employee | çalışan sildi
+Удалить у себя | Delete for me | Benden sil
+Удалено у вас | Deleted for you | Sizden silindi
+Без сети эту запись не послушать | This recording needs an internet connection | Bu kaydı dinlemek için internet gerekli
+Запись голоса здесь не работает | Voice recording does not work here | Ses kaydı burada çalışmıyor
+Разрешите доступ к микрофону | Allow access to the microphone | Mikrofon erişimine izin verin
+Не сохранилось: в телефоне нет места | Not saved: no space left on the device | Kaydedilmedi: cihazda yer yok
+Нет сети. Заметки сохранятся на телефоне и отправятся сами. | You are offline. Notes are kept on this device and sent automatically. | İnternet yok. Notlar cihazda saklanır ve kendiliğinden gönderilir.
 Заметка | Note | Not
 Напишите заметку | Write a note | Not yazın
 Заметка сохранена | Note saved | Not kaydedildi
@@ -235,8 +247,6 @@ follow-up | follow-up | takip
 Записано в переписку | Saved to the conversation | Yazışmaya kaydedildi
 Следующий шаг сохранён | Next step saved | Sonraki adım kaydedildi
 Теги сохранены | Tags saved | Etiketler kaydedildi
-Заметка добавлена | Note added | Not eklendi
-Заметка удалена | Note deleted | Not silindi
 размер подходит, лид в очереди | size fits, the lead is in the queue | büyüklük uygun, aday sırada
 отсеяли по размеру | rejected by size | büyüklük nedeniyle elendi
 В работе | In progress | Devam eden

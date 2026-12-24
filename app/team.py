@@ -28,8 +28,8 @@ MANAGER_ROUTES = {
     ("GET", "/"), ("GET", "/leads"), ("GET", "/leads/{cid}"), ("GET", "/leads/{cid}/shot.jpg"), ("GET", "/install"),
     ("POST", "/leads/{cid}/status"), ("POST", "/leads/{cid}/check"), ("POST", "/leads/{cid}/contact-sent"),
     ("POST", "/leads/{cid}/contact-add"), ("POST", "/leads/{cid}/log"), ("POST", "/leads/{cid}/awaiting"),
-    ("POST", "/leads/{cid}/next"), ("POST", "/leads/{cid}/tags"), ("POST", "/leads/{cid}/notes"),
-    ("POST", "/notes/{nid}/delete"),
+    ("POST", "/leads/{cid}/next"), ("POST", "/leads/{cid}/tags"),
+    ("POST", "/notes/sync"), ("POST", "/notes/{nid}/hide"), ("GET", "/notes/{nid}/audio"),
 }
 MANAGER_STATUSES = list(STAGES)
 
@@ -112,14 +112,24 @@ def access(db: Session, user, method: str, path: str, params: dict) -> bool:
         return False
     if "cid" in params:
         return str(params["cid"]).isdigit() and _mine(db, int(params["cid"]))
-    if "nid" in params:                                       # удалить можно только свою заметку в своём лиде
+    if "nid" in params:                                       # слушать — в своих лидах, удалить у себя — только свою
         n = db.get(LeadNote, int(params["nid"])) if str(params["nid"]).isdigit() else None
-        return bool(n and n.user_id == db.info.get("uid") and _mine(db, n.company_id))
+        if path.endswith("/hide"):
+            return bool(n and n.user_id == db.info.get("uid"))
+        return bool(n and not n.hidden_at and _mine(db, n.company_id))
     return True
 
 
 def _mine(db: Session, cid: int) -> bool:
     return db.scalar(select(Company.id).where(Company.id == cid)) is not None
+
+
+def may_note(db: Session, user, cid: int) -> bool:
+    """Заметку принимаем и если лида успели передать другому, пока телефон был без сети."""
+    if _mine(db, cid):
+        return True
+    return any((m or {}).get("to") == user.id for m in db.scalars(
+        select(Event.meta).where(Event.company_id == cid, Event.kind == "assigned")))
 
 
 # ------------------------------------------------------------------ назначение

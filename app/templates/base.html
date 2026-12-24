@@ -46,6 +46,7 @@
     </div>
   </nav>
   <main>
+    {% if real %}<div id="offline-bar" class="offline-bar" role="status" hidden>{{ _('Нет сети. Заметки сохранятся на телефоне и отправятся сами.') }}</div>{% endif %}
     {% if real and not is_admin %}<div class="toolbar">{% include '_lang.html' %}</div>{% endif %}
     {% if viewing %}<form method="post" action="/view-as/stop" class="viewing"><span>{{ _('Вы смотрите как {name}. Ваши действия записываются на вас.', name=me.name) }}</span><button>{{ _('Вернуться к себе') }}</button></form>{% endif %}
     {% if path in ('/settings', '/review', '/messengers', '/runs') %}
@@ -112,20 +113,6 @@ const cardOf = el => el.closest('.camp-card, tr') || document.body;
 function showPane(btn, name) {          // открыт один раздел; повторный выбор или × закрывает
   cardOf(btn).querySelectorAll('.card-more').forEach(b => { b.hidden = b.dataset.pane !== name || !b.hidden; });
   const m = btn.closest('details.menu'); if (m) m.open = false;
-  if (name === 'note') { const t = cardOf(btn).querySelector('.note-form textarea'); if (t && t.offsetParent) t.focus(); }
-}
-async function addNote(e) {
-  e.preventDefault();
-  const form = e.target, text = form.elements.text.value.trim(), btn = form.querySelector('button');
-  if (!text) return;
-  btn.disabled = true;
-  const ok = await save(form.getAttribute('action'), {text});
-  btn.disabled = false;
-  if (!ok) return;
-  const n = document.createElement('div'); n.className = 'note'; n.textContent = text;
-  form.nextElementSibling.prepend(n); form.reset();
-  const icon = form.closest('.lead-card')?.querySelector('.note-btn'); if (icon) icon.classList.add('has');
-  toast({{ _('Заметка сохранена')|tojson }});
 }
 function pickText(btn) {
   const p = cardOf(btn);
@@ -178,6 +165,8 @@ function copyOpen(id, url, btn) {
   if (url) window.open(url, '_blank', 'noopener');
 }
 </script>
+{% if real %}{% from "_notes.html" import note_dialog with context %}{{ note_dialog() }}
+<script src="/static/notes-queue.js?v={{ css_v }}"></script><script src="/static/notes.js?v={{ css_v }}"></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -17,7 +17,8 @@ NEW_COLUMNS = {
     "companies": {"niche": "VARCHAR(40)", "engaged_at": "TIMESTAMP", "tags": "VARCHAR(500)",
                   "next_step": "VARCHAR(300)", "next_at": "TIMESTAMP", "archived_at": "TIMESTAMP",
                   "campaign": "VARCHAR(40)", "owner_id": "INTEGER", "assigned_at": "TIMESTAMP"},
-    "events": {"user_id": "INTEGER"}, "lead_notes": {"user_id": "INTEGER"}, "lead_thread": {"user_id": "INTEGER"},
+    "events": {"user_id": "INTEGER"}, "lead_thread": {"user_id": "INTEGER"},
+    "lead_notes": {"user_id": "INTEGER", "uid": "VARCHAR(40)", "hidden_at": "TIMESTAMP", "audio_secs": "INTEGER"},
     "messages": {"kind": "VARCHAR(20)", "variant": "VARCHAR(30)"},
     "replies": {"header_id": "VARCHAR(300)", "subject": "VARCHAR(300)"},
 }
@@ -34,6 +35,8 @@ def _ensure_columns() -> None:
             for name, ddl in cols.items():
                 if name not in have:
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+        if "lead_notes" in tables:
+            conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_lead_notes_uid ON lead_notes (uid)"))
 
 
 @event.listens_for(Session, "do_orm_execute")
@@ -95,7 +98,8 @@ def init_db() -> None:
 
     Base.metadata.create_all(engine)
     _ensure_columns()
-    if engine.dialect.name == "postgresql":          # таблица с паролями не должна быть видна через API Supabase
+    if engine.dialect.name == "postgresql":          # пароли и голос не должны быть видны через API Supabase
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE team_users ENABLE ROW LEVEL SECURITY"))
+            conn.execute(text("ALTER TABLE note_audio ENABLE ROW LEVEL SECURITY"))
     _archive_old_leads()

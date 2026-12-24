@@ -1,8 +1,9 @@
+import re
 import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 
-from fastapi import Depends, FastAPI, Form, Request
+from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -16,7 +17,7 @@ from .db import SessionLocal, init_db
 from .models import (CONV_STATUS, REPLY_LABELS, SIGNAL_LABELS, STATUS_LABELS, TENDER_STATUS, ChatMessage, Company,
                      Contact, Conversation, Event, Message, RunLog, Suppression, Tender)
 from .utils import utcnow
-CSS_V = str(int((BASE_DIR / "app" / "static" / "style.css").stat().st_mtime))
+CSS_V = str(int(max((BASE_DIR / "app" / "static" / f).stat().st_mtime for f in ("style.css", "notes.js", "notes-queue.js"))))
 
 
 @asynccontextmanager
@@ -475,7 +476,7 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
     from sqlalchemy.orm import configure_mappers, selectinload
     configure_mappers()
     rows = db.scalars(stmt.options(selectinload(Company.socials), selectinload(Company.contacts),
-                                   selectinload(Company.signals))
+                                   selectinload(Company.signals), selectinload(Company.notes))
                       .order_by(*([] if campaign else [Company.campaign.nullslast()]), *order, Company.id.desc())
                       .limit(500)).all()
     countries = sorted({c for (c,) in db.execute(select(Company.country).distinct()).all() if c})
@@ -1269,26 +1270,75 @@ def lead_tags(request: Request, cid: int, tags: str = Form(""), add: str = Form(
     return back(request, next if next.startswith("/") else f"/leads/{cid}", "Теги сохранены")
 
 
-@app.post("/leads/{cid}/notes", dependencies=[Depends(auth)])
-def lead_notes(request: Request, cid: int, text: str = Form(...), next: str = Form(""),
-               db: Session = Depends(get_db)):
-    from .models import LeadNote
-    ok = bool(text.strip() and db.get(Company, cid))
-    if ok:
-        db.add(LeadNote(company_id=cid, text=text.strip()[:5000]))
+AUDIO_TYPES = {"audio/mp4", "audio/webm", "audio/ogg", "audio/aac", "audio/mpeg"}
+AUDIO_MAX = 4 * 1024 * 1024          # 5 минут голоса — около 1,2 МБ
+
+
+@app.post("/notes/sync", dependencies=[Depends(auth)])
+def note_sync(request: Request, uid: str = Form(...), me: int = Form(...), lead: int = Form(...), at: float = Form(...),
+              text: str = Form(""), hidden: str = Form(""), secs: int = Form(0), audio: UploadFile | None = File(None),
+              db: Session = Depends(get_db)):
+    """Заметка с телефона, в том числе записанная без сети. Можно прислать повторно: вторая не появится."""
+    from datetime import datetime, timezone
+    from sqlalchemy.exc import IntegrityError
+    from .models import LeadNote, NoteAudio
+    real = request.state.real
+    if me != real.id:                                         # на телефоне уже вошёл другой сотрудник
+        return JSONResponse({"ok": False}, status_code=409)
+    n = db.scalar(select(LeadNote).where(LeadNote.uid == uid))
+    if n is None:
+        if not re.fullmatch(r"[0-9a-f-]{16,40}", uid) or not team_mod.may_note(db, request.state.user, lead):
+            return JSONResponse({"ok": False}, status_code=403)
+        data, mime = (audio.file.read(AUDIO_MAX + 1), (audio.content_type or "").split(";")[0]) if audio else (b"", "")
+        text = text.strip()[:5000]
+        if (data and (len(data) > AUDIO_MAX or mime not in AUDIO_TYPES)) or not (data or text):
+            return JSONResponse({"ok": False}, status_code=400)
+        now = utcnow()
+        try:
+            written = datetime.fromtimestamp(at / 1000, timezone.utc).replace(tzinfo=None)
+        except (ValueError, OverflowError, OSError):
+            written = now
+        n = LeadNote(company_id=lead, uid=uid, text=text, user_id=real.id, audio_secs=max(1, min(secs, 600)) if data else None,
+                     created_at=written if now - timedelta(days=90) < written < now else now)
+        try:
+            db.add(n)
+            db.flush()
+            if data:
+                db.add(NoteAudio(note_id=n.id, mime=mime, data=data))
+            db.commit()
+        except IntegrityError:                                # та же заметка пришла одновременно из двух окон
+            db.rollback()
+            n = db.scalar(select(LeadNote).where(LeadNote.uid == uid))
+    if n is None or n.user_id != real.id:
+        return JSONResponse({"ok": False}, status_code=403)
+    if hidden and not n.hidden_at:
+        n.hidden_at = utcnow()
         db.commit()
-    return saved(request, ok) or back(request, next if next.startswith("/") else f"/leads/{cid}", "Заметка добавлена")
+    return {"ok": True, "id": n.id}
 
 
-@app.post("/notes/{nid}/delete", dependencies=[Depends(auth)])
-def note_delete(request: Request, nid: int, next: str = Form(""), db: Session = Depends(get_db)):
+@app.post("/notes/{nid}/hide", dependencies=[Depends(auth)])
+def note_hide(request: Request, nid: int, me: int = Form(...), db: Session = Depends(get_db)):
+    """Сотрудник удалил заметку у себя. На сервере она остаётся, её видит суперадмин."""
     from .models import LeadNote
+    if me != request.state.real.id:
+        return JSONResponse({"ok": False}, status_code=409)
     n = db.get(LeadNote, nid)
-    cid = n.company_id if n else None
-    if n:
-        db.delete(n)
-        db.commit()
-    return back(request, next if next.startswith("/") else f"/leads/{cid}" if cid else "/", "Заметка удалена")
+    if not n or n.user_id != me:
+        return JSONResponse({"ok": False}, status_code=403)
+    n.hidden_at = n.hidden_at or utcnow()
+    db.commit()
+    return {"ok": True}
+
+
+@app.get("/notes/{nid}/audio", dependencies=[Depends(auth)])
+def note_audio(nid: int, db: Session = Depends(get_db)):
+    from fastapi.responses import Response
+    from .models import NoteAudio
+    a = db.get(NoteAudio, nid)
+    if not a:
+        return Response(status_code=404)
+    return Response(a.data, media_type=a.mime, headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/awaiting", response_class=HTMLResponse, dependencies=[Depends(auth)])
@@ -1643,6 +1693,10 @@ def lead_domain(request: Request, cid: int, domain: str = Form(...), db: Session
     if other and other.id != c.id:
         for s in list(c.signals):  # переносим сигналы в существующую компанию
             s.company = other
+        for n in list(c.notes):    # заметки не удаляются никогда
+            n.company = other
+        db.flush()
+        db.expire(c, ["notes"])
         db.delete(c)
         db.commit()
         return back(request, f"/leads/{other.id}", "Компания с таким доменом уже была — сигналы перенесены")

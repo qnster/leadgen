@@ -1,6 +1,6 @@
 import secrets
 
-from sqlalchemy import (JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text,
+from sqlalchemy import (JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text,
                         UniqueConstraint)
 from sqlalchemy.orm import relationship
 
@@ -343,8 +343,19 @@ class LeadNote(Base):
     company_id = Column(Integer, ForeignKey("companies.id"), index=True)
     text = Column(Text)
     user_id = Column(Integer)
+    uid = Column(String(40))                 # номер с телефона: повторная отправка не создаёт вторую заметку
+    hidden_at = Column(DateTime)             # автор удалил у себя; на сервере заметка остаётся
+    audio_secs = Column(Integer)             # есть голосовая запись, сама она в note_audio
     created_at = Column(DateTime, default=utcnow, index=True)
     company = relationship("Company", back_populates="notes")
+
+
+class NoteAudio(Base):
+    """Голосовая запись заметки. Отдельно от заметок, чтобы списки лидов не тянули звук."""
+    __tablename__ = "note_audio"
+    note_id = Column(Integer, primary_key=True, autoincrement=False)
+    mime = Column(String(40), nullable=False)
+    data = Column(LargeBinary, nullable=False)
 
 
 class Shot(Base):

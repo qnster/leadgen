@@ -18,7 +18,7 @@
 
 {# Контакт: слева кнопка «скопировать текст и открыть», справа круглая галочка: отметили — контакт тускнеет #}
 {% from '_avatar.html' import user_avatar %}
-{% from '_notes.html' import notes_box with context %}
+{% from '_notes.html' import note_btn with context %}
 {% macro contact_row(c, k) -%}
 {% set kind = CONTACT_KINDS[k.kind] %}{% set who = [k.name, _(k.role) if k.role]|select|join(', ') %}
 <div class="ct-item {{ 'done' if k.sent }}" data-kind="{{ k.kind }}" data-id="{{ c.id }}" data-contact="{{ k.id }}">
@@ -27,9 +27,9 @@
     <a href="{{ k.url }}" onclick="openContact(this)"{% if not plain %} target="_blank" rel="noopener"{% endif %} tabindex="-1" aria-hidden="true" class="ct" style="--c:{{ kind.color }}">{{ kind.short }}</a>
     <div class="ct-name"><a href="{{ k.url }}" onclick="openContact(this)"{% if not plain %} target="_blank" rel="noopener"{% endif %}><b>{{ _('Найти в LinkedIn') if k.search else _(kind.label) }}</b>{% if not plain %}<small>{{ who if k.level == 'lpr' else _('компания') }}</small>{% endif %}</a>{% if plain %}<small class="ct-value">{{ k.value }}</small>{% if who %}<small>{{ who }}</small>{% endif %}{% endif %}{% if k.stale %}<small class="bad-text">{{ _('на сайте этого номера больше нет') }}</small>{% elif k.checked %}<small>{{ _('номер проверен') }}, {{ k.checked[8:10] }}.{{ k.checked[5:7] }}</small>{% endif %}</div>
     <button type="button" class="ct-copy" data-v="{{ k.value if plain else k.url }}" onclick="copyContact(this)" aria-label="{{ _('Скопировать контакт') }}" title="{{ _('Скопировать контакт') }}">⧉</button>
+    {% set mark = _('Позвонил') if k.kind == 'phone' else _('Отправлено') %}
+    <label class="ct-check" title="{{ mark }}"><input type="checkbox" autocomplete="off" {{ 'checked' if k.sent }} onchange="markSent(this)" aria-label="{{ _(kind.label) }}: {{ mark }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg></label>
   </div>
-  {% set mark = _('Позвонил') if k.kind == 'phone' else _('Отправлено') %}
-  <label class="ct-check" title="{{ mark }}"><input type="checkbox" autocomplete="off" {{ 'checked' if k.sent }} onchange="markSent(this)" aria-label="{{ _(kind.label) }}: {{ mark }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg></label>
 </div>
 {%- endmacro %}
 
@@ -43,14 +43,14 @@
     <div class="grow">
       <a href="/leads/{{ c.id }}" class="lead-name">{{ c.name or c.domain }}</a>
       <div class="small muted">{{ [d.city, _('{n} чел.', n=_(d.size)) if d.size]|select|join(' · ') }}</div>
-      {% if is_admin and team %}<form method="post" action="/leads/{{ c.id }}/assign" class="owner-row small"><input type="hidden" name="next" value="{{ next }}">
-        {{ user_avatar(c.owner_id, owner_names.get(c.owner_id)) }}<select name="user" onchange="this.form.submit()" aria-label="{{ _('Ответственный') }}"><option value="">{{ _('Не назначен') }}</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
+      {% if is_admin and team %}<form method="post" action="/leads/{{ c.id }}/assign" class="owner-pick"><input type="hidden" name="next" value="{{ next }}">
+        {{ user_avatar(c.owner_id, owner_names.get(c.owner_id)) }}<select name="user" onchange="this.form.submit()" title="{{ owner_names.get(c.owner_id, 'Не назначен') }}" aria-label="{{ _('Ответственный') }}"><option value="">{{ _('Не назначен') }}</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
         {% if c.owner_id and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} {{ _('(заблокирован)') }}</option>{% endif %}</select></form>{% endif %}
       {% if repeat %}<span class="pill warn">{{ _('пора повторить · писали') }} {{ repeat.strftime('%d.%m') }}</span>{% endif %}
       {% if d.reject %}<div class="small bad-text">{{ _('Отсеяли:') }} {{ _(d.reject) }}</div>{% endif %}
       {% if d.court_url %}<div class="small bad-text">{{ _('Возможна защита от кредиторов:') }} <a href="{{ d.court_url }}" target="_blank" rel="noopener">{{ _('проверить ↗') }}</a></div>{% endif %}
     </div>
-    <div class="head-side"><button type="button" class="note-btn{{ ' has' if c.notes }}" onclick="showPane(this, 'note')" title="{{ _('Заметка') }}" aria-label="{{ _('Заметка') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14a2 2 0 0 1 2 2v9l-7 7H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 21v-5a2 2 0 0 1 2-2h5M7.5 8h9M7.5 12h5"/></svg></button>
+    <div class="head-side">{{ note_btn(c) }}
       {{ stage_select(c) }}
       <details class="menu"><summary class="more-btn" aria-label="{{ _('Подробнее') }}" title="{{ _('Подробнее') }}">⋯</summary>
         <div class="menu-box">
@@ -58,10 +58,6 @@
           <button type="button" onclick="showPane(this, 'signals')">{{ _('Сигналы') }}</button>
           {% if x.texts|length > 1 or is_admin %}<button type="button" onclick="showPane(this, 'texts')">{{ _('Другой вариант текста') }}</button>{% endif %}
         </div></details></div>
-  </div>
-  <div class="card-more" data-pane="note" hidden>
-    <div class="row"><h3>{{ _('Заметки') }}</h3><div class="spacer"></div><button type="button" class="more-btn" aria-label="{{ _('Закрыть') }}" onclick="showPane(this)">×</button></div>
-    {{ notes_box(c, next) }}
   </div>
   <div class="card-more" data-pane="about" {{ 'hidden' if not open }}>
     <div class="row"><h3>{{ _('О компании') }}</h3><div class="spacer"></div><button type="button" class="more-btn" aria-label="{{ _('Закрыть') }}" onclick="showPane(this)">×</button></div>
@@ -111,8 +107,7 @@
 
   <div class="camp-cols">
     <div class="camp-left">
-      {% if x.texts %}{% set t = x.texts[0] %}<div class="msg-box"><textarea class="ct-msg" rows="2" autocomplete="off" aria-label="{{ _('Текст сообщения') }}">{{ t.tr }}</textarea><button type="button" class="icon-btn" title="{{ _('Скопировать текст') }}" aria-label="{{ _('Скопировать текст') }}" onclick="copyMsg(this)">⧉</button></div>
-      {% if hint(t.ru) %}<details class="menu tip"><summary aria-label="{{ _('Перевод') }}" title="{{ _('Перевод') }}">?</summary><div class="menu-box ct-ru">{{ hint(t.ru) }}</div></details>{% endif %}
+      {% if x.texts %}{% set t = x.texts[0] %}<div class="msg-box"><div class="msg-field">{% if hint(t.ru) %}<details class="menu tip"><summary aria-label="{{ _('Перевод') }}" title="{{ _('Перевод') }}">?</summary><div class="menu-box ct-ru">{{ hint(t.ru) }}</div></details>{% endif %}<textarea class="ct-msg" rows="2" autocomplete="off" aria-label="{{ _('Текст сообщения') }}">{{ t.tr }}</textarea><button type="button" class="icon-btn" title="{{ _('Скопировать текст') }}" aria-label="{{ _('Скопировать текст') }}" onclick="copyMsg(this)">⧉</button></div></div>
       {% else %}<p class="small muted" style="margin:0">{{ _('Готового текста нет.') }}</p>{% endif %}
     </div>
     <div class="camp-right" role="group" aria-label="{{ _('Контакты') }}">
