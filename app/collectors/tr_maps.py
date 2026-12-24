@@ -36,7 +36,7 @@ def _member(url: str | None, city: str, source: str, phone: str | None = None) -
 
 
 def osm(log) -> list[dict]:
-    out = []
+    out, failed = [], 0
     kinds = '"office"~"^(logistics|forwarder|freight_forwarder|customs_broker|customs|moving_company|transport)$"'
     for city, box in CITIES.items():
         b = f"({','.join(map(str, box))})"
@@ -49,11 +49,16 @@ def osm(log) -> list[dict]:
                 rows = [_member(t.get("website") or t.get("contact:website"), city, "osm", t.get("phone") or t.get("contact:phone"))
                         for t in (e.get("tags", {}) for e in r.json().get("elements", []))]
                 out += [m for m in rows if m]
+                failed = 0
                 break
             except Exception as exc:
                 err = f"{type(exc).__name__}"
         else:
             log(f"OpenStreetMap, {city}: не ответил ({err})")
+            failed += 1
+            if failed == 2:                                          # карта перегружена: не ждём остальные города
+                log("OpenStreetMap перегружен, остальные города пропускаем до следующего запуска")
+                break
     log(f"OpenStreetMap: сайтов {len({m['domain'] for m in out})}")
     return out
 

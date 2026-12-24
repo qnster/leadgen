@@ -4,12 +4,10 @@
 {% from "_macros.html" import task_card with context %}
 {% from "_campaign.html" import camp_card, camp_switch with context %}
 <div class="row" style="margin-bottom:12px"><h1 style="margin:0">{{ _('Новые лиды') }} <span class="muted">{{ new_n }}</span></h1><div class="spacer"></div>
-  {% if is_admin and new_n %}<a class="small" href="/leads?stage=linkedin_task">Выбрать и назначить списком</a>{% endif %}
-  {% if is_admin or switch|selectattr('n')|list|length > 1 or cur %}{{ camp_switch(cur, switch, '/') }}{% endif %}</div>
-{% if due %}<a class="card nudge" href="/leads?due=1&campaign="><b>{{ _('Требуют внимания:') }} {{ due|length }}</b><span class="muted small">{{ _('ответили или пора повторить') }}</span><span class="spacer"></span>→</a>{% endif %}
-{% include "_filters.html" %}
-{% for g in info or [] %}{% set k = g.camp %}
-<details class="card reqs"><summary>О кампании «{{ k.name }}»</summary>
+  {% if is_admin or switch|selectattr('n')|list|length > 1 or cur %}{{ camp_switch(cur, switch, '/') }}{% endif %}
+  {% if info %}<button type="button" class="about-btn" aria-expanded="false" aria-controls="about-camp" onclick="const b = document.getElementById('about-camp'); b.hidden = !b.hidden; this.setAttribute('aria-expanded', String(!b.hidden))">О кампании</button>{% endif %}</div>
+{% if info %}<div id="about-camp" hidden>{% for g in info %}{% set k = g.camp %}
+<div class="card reqs"><h2>{{ k.icon or '📣' }} {{ k.name }}</h2>
     <p style="margin:8px 0">{{ k.about }}</p>
     {% if g.scan and not g.scan.finished and not running %}<form method="post" action="/runs/collect_tr" class="row small scan-stop">
       <span>{{ 'Поиск остановлен: на счёте Anthropic закончились деньги.' if g.scan.stop == 'no_credit' else 'Поиск остановлен: достигнут лимит расхода на один запуск.' if g.scan.stop == 'budget' else 'Поиск прерван.' }}
@@ -25,7 +23,16 @@
           <li>От {{ k.first }} и есть повод: пишем первым</li><li>{{ k.second }} и больше: вторая очередь</li></ul></div>
         <div><h3>Вес поводов</h3><ul>{% for t, w in k.reasons.items() %}<li>{{ SIGNAL_LABELS[t] }}: {{ w }}</li>{% endfor %}</ul></div>
       </div>
-</details>{% endfor %}
+</div>{% endfor %}</div>{% endif %}
+{% if due %}<a class="card nudge" href="/leads?due=1&campaign="><b>{{ _('Требуют внимания:') }} {{ due|length }}</b><span class="muted small">{{ _('ответили или пора повторить') }}</span><span class="spacer"></span>→</a>{% endif %}
+{% include "_filters.html" %}
+{% if is_admin and groups %}{% if team %}<form method="post" action="/leads/bulk-assign" id="assign" class="card row assign-bar" onsubmit="return checkAssign()">
+  <label class="pick-all"><input type="checkbox" id="pick-all" autocomplete="off" onchange="pickLeads(this.checked)"><span>Выбрать всех</span></label>
+  <button type="button" class="link-btn" onclick="pickLeads(true, true)">Только без менеджера: <span id="free-n">0</span></button>
+  <div class="spacer"></div>
+  <select name="user" aria-label="Кому назначить" autocomplete="off" required><option value="">Кому назначить</option>{% for u in team %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select>
+  <button type="submit" class="primary" id="assign-btn" disabled>Назначить</button>
+</form>{% else %}<div class="card row assign-bar"><span>Чтобы назначать лидов, добавьте менеджера.</span><div class="spacer"></div><a class="btn primary" href="/team">Добавить менеджера</a></div>{% endif %}{% endif %}
 {% if groups %}<p class="small muted how">{{ _('Нажмите на контакт: текст скопируется, чат откроется. Отправили — поставьте галочку и смените статус.') }}</p>{% endif %}
 
 {% for g in groups %}<section class="campaign" id="camp-{{ g.camp.id }}">
@@ -48,4 +55,19 @@
   {% for t in tasks %}{{ task_card(t, '/#lead-' ~ t.c.id, loop.index) }}{% endfor %}
 </details>
 {% endif %}
+{% if is_admin and team and groups %}<script>
+const boxes = [...document.querySelectorAll('.sel')];
+function showPicked() {
+  const n = boxes.filter(b => b.checked).length, all = document.getElementById('pick-all'), btn = document.getElementById('assign-btn');
+  btn.disabled = !n; btn.textContent = n ? 'Назначить: ' + n : 'Назначить';
+  all.checked = n === boxes.length; all.indeterminate = n > 0 && n < boxes.length;
+}
+function pickLeads(on, free) { boxes.forEach(b => { b.checked = on && (!free || !b.dataset.owner); }); showPicked(); }
+function checkAssign() {
+  const to = document.querySelector('#assign select').value, n = boxes.filter(b => b.checked && b.dataset.owner && b.dataset.owner !== to).length;
+  return !n || confirm('Уже назначены другому: ' + n + '. Передать их?');
+}
+document.getElementById('free-n').textContent = boxes.filter(b => !b.dataset.owner).length;
+boxes.forEach(b => b.addEventListener('change', showPicked)); showPicked();
+</script>{% endif %}
 {% endblock %}

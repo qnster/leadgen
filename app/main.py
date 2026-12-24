@@ -1063,6 +1063,8 @@ async def leads_bulk_assign(request: Request, db: Session = Depends(get_db)):
 @app.post("/leads/{cid}/assign", dependencies=[Depends(auth)])
 async def lead_assign(request: Request, cid: int, user: str = Form(""), next: str = Form("/"), db: Session = Depends(get_db)):
     res = await _assign_to(db, [cid], user)
+    if (r := saved(request, res is not None)):
+        return r
     return back(request, next if next.startswith("/") else "/", "Сотрудник не найден" if res is None else
                 f"Лид назначен: {res[1]}" if res[1] else "Назначение снято")
 

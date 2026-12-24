@@ -1,11 +1,13 @@
 {# Переключатель кампаний: одинаковый на дашборде и в лидах, выбор запоминается #}
 {% macro camp_switch(cur, switch, action, form='') -%}
-<label class="camp-switch" title="{{ _('Кампания') }}"><span aria-hidden="true">📁</span>
+{% set one = campaign_of(cur) or (campaign_of(switch[0].id) if switch|length == 1) %}
+<label class="camp-switch"><span class="camp-icon" aria-hidden="true">{{ (one.icon or '📣') if one else '🗂️' }}</span>
+  <span class="camp-pick"><small>{{ _('Кампания') }}</small>
   {% if form %}<select name="campaign" form="{{ form }}" aria-label="{{ _('Кампания') }}" onchange="this.form.submit()">
   {% else %}<select aria-label="{{ _('Кампания') }}" onchange="location.href = '{{ action }}?campaign=' + this.value">{% endif %}
     <option value="">{{ _('Все кампании ·') }} {{ switch|sum(attribute='n') }}</option>
     {% for k in switch %}<option value="{{ k.id }}" {{ 'selected' if cur == k.id }}>{{ _(k.name) }} · {{ k.n }}</option>{% endfor %}
-  </select></label>
+  </select></span></label>
 {%- endmacro %}
 
 {# Статус лида: сохраняется сразу, лид остаётся на экране до обновления страницы #}
@@ -15,6 +17,7 @@
 {%- endmacro %}
 
 {# Контакт: слева кнопка «скопировать текст и открыть», справа галочка «Отправлено» #}
+{% from '_avatar.html' import user_avatar %}
 {% macro contact_row(c, k) -%}
 {% set kind = CONTACT_KINDS[k.kind] %}{% set who = [k.name, _(k.role) if k.role]|select|join(', ') %}
 <div class="ct-item {{ 'done' if k.sent }}" data-kind="{{ k.kind }}" data-id="{{ c.id }}" data-contact="{{ k.id }}">
@@ -33,12 +36,13 @@
 {% set c = x.c %}{% set d = x.d %}{% set b = x.b %}{% set s = b.top %}{% set a = d.about or {} %}{% set h = d.head or {} %}
 <div class="lead-card camp-card" id="lead-{{ c.id }}">
   <div class="lead-head">
+    {% if is_admin and team and path == '/' %}<input type="checkbox" class="sel" name="ids" value="{{ c.id }}" form="assign" data-owner="{{ c.owner_id or '' }}" autocomplete="off" aria-label="Выбрать {{ c.name or c.domain }}">{% endif %}
     <div class="strength {{ c.tier or 'C' }}" title="{{ _('Сила сигналов, максимум 100') }}"><b>{{ b.total|round|int }}</b><span>{{ _('сила') }}</span></div>
     <div class="grow">
       <a href="/leads/{{ c.id }}" class="lead-name">{{ c.name or c.domain }}</a>
       <div class="small muted">{{ [d.city, _('{n} чел.', n=_(d.size)) if d.size else _('размер неизвестен')]|select|join(' · ') }}</div>
       {% if is_admin and team %}<form method="post" action="/leads/{{ c.id }}/assign" class="owner-row small"><input type="hidden" name="next" value="{{ next }}">
-        <select name="user" onchange="this.form.submit()" aria-label="{{ _('Ответственный') }}"><option value="">{{ _('Не назначен') }}</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
+        {{ user_avatar(c.owner_id, owner_names.get(c.owner_id)) }}<select name="user" onchange="this.form.submit()" aria-label="{{ _('Ответственный') }}"><option value="">{{ _('Не назначен') }}</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
         {% if c.owner_id and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} {{ _('(отключён)') }}</option>{% endif %}</select></form>{% endif %}
       {% if repeat %}<span class="pill warn">{{ _('пора повторить · писали') }} {{ repeat.strftime('%d.%m') }}</span>{% endif %}
       {% if d.reject %}<div class="small bad-text">{{ _('Отсеяли:') }} {{ _(d.reject) }}</div>{% endif %}

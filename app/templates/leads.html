@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ _('В работе') }}{% endblock %}
 {% block content %}
+{% from "_avatar.html" import user_avatar %}
 {% from "_macros.html" import channel_icons, tag_chips with context %}
 {% from "_campaign.html" import camp_switch, stage_select with context %}
 {% macro sort_link(key, label) -%}
@@ -42,7 +43,8 @@
     <td class="small">{{ _(SIGNAL_LABELS.get(sig, '—')) }}<div class="muted">{{ _('сигналов:') }} {{ c.signals|length }}</div></td>
     <td class="num">{{ c.score|round|int if c.score else '—' }}</td>
     <td>{{ stage_select(c) }}{% if due and c.id in due %}<div class="pill warn" style="margin-top:4px">{{ _(due[c.id]) }}</div>{% endif %}{% if c.error %}<div class="small" style="color:var(--bad)">{{ c.error[:60] }}</div>{% endif %}</td>
-    {% if is_admin %}<td class="small">{% if c.owner_id %}<a href="/team/{{ c.owner_id }}">{{ owner_names.get(c.owner_id, '—') }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
+    {% if is_admin %}<td class="small"><span class="owner-link">{{ user_avatar(c.owner_id, owner_names.get(c.owner_id)) }}{% if team %}<select class="owner" data-id="{{ c.id }}" autocomplete="off" aria-label="Ответственный: {{ c.name or c.domain }}" onchange="setOwner(this)"><option value="">Не назначен</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
+        {% if c.owner_id is not none and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} (отключён)</option>{% endif %}</select>{% else %}<a href="/team">Добавить</a>{% endif %}</span></td>{% endif %}
     <td class="small muted">{{ c.created_at.strftime('%d.%m.%Y') }}</td>
   </tr>
   {% else %}
@@ -52,5 +54,6 @@
 </div>
 </form>
 {% if total > rows|length %}<p class="small muted">{{ _('Показаны первые') }} {{ rows|length }} {{ _('из') }} {{ total }} {{ _('— уточните фильтр.') }}</p>{% endif %}
-<script>function upd(){const n=document.querySelectorAll('.sel:checked').length,b=document.getElementById('bulkbar'); if(b){b.hidden=!n; document.getElementById('selcount').textContent=n}} upd()</script>
+<script>async function setOwner(s){ if(await save(`/leads/${s.dataset.id}/assign`, {user: s.value})) location.reload(); }
+function upd(){const n=document.querySelectorAll('.sel:checked').length,b=document.getElementById('bulkbar'); if(b){b.hidden=!n; document.getElementById('selcount').textContent=n}} upd()</script>
 {% endblock %}

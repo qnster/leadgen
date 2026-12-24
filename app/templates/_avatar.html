@@ -1,0 +1,5 @@
+{# Кружок с инициалами менеджера; цвет закреплён за человеком. Без менеджера — пустой пунктирный #}
+{% macro user_avatar(uid, name) -%}
+{% if uid is not none and name %}{% set w = name.split() %}<span class="user-ava" style="background:{{ ['#2559b8','#17704a','#8a3fd1','#a84f12','#0b6f9c','#b81f61','#5b5f97','#7a5c00'][uid % 8] }}" title="{{ name }}" aria-hidden="true">{{ (w[0][:1] ~ (w[-1][:1] if w|length > 1 else ''))|upper }}</span>
+{%- else %}<span class="user-ava none" title="Не назначен" aria-hidden="true"></span>{% endif %}
+{%- endmacro %}

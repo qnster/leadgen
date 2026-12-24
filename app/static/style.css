@@ -255,7 +255,9 @@ button.tog.no{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
   .camp-actions form.inline{flex:1 1 40%}.camp-actions button{width:100%;min-height:42px}
 }
 
-.camp-switch{display:inline-flex;align-items:center;gap:6px}
+.camp-switch{display:inline-flex;align-items:center;gap:10px;margin:0;min-width:0}
+.camp-icon{width:44px;height:44px;border-radius:12px;background:var(--accent-bg);border:1px solid var(--accent);font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.camp-pick{display:block;min-width:0}.camp-pick small{display:block;color:var(--muted);line-height:1.2;margin-bottom:2px}.camp-pick select{margin:0}
 .camp-switch select{font-weight:600;max-width:min(100%,360px)}
 .camp-bar{margin-bottom:12px}
 .size-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
@@ -362,3 +364,16 @@ td select.stage{min-height:34px;font-size:13px;padding-top:4px;padding-bottom:4p
 .login .lang{float:right}
 .tabbar a{position:relative}.tabbar .badge{position:absolute;top:4px;left:calc(50% + 8px);font-style:normal}
 @media (max-width:900px){.mgr tr>:nth-child(3),.mgr tr>:nth-child(6){display:none}}
+/* назначение лидов менеджерам */
+.assign-bar{gap:12px;padding:10px 16px}.assign-bar select{width:auto;min-width:170px;margin:0}
+.pick-all{display:flex;align-items:center;gap:8px;min-height:40px;margin:0;cursor:pointer;color:var(--text)}
+.pick-all input,.lead-head .sel{width:20px;height:20px;margin:0;flex-shrink:0;accent-color:var(--accent);cursor:pointer}
+.lead-head .sel{align-self:center}
+.link-btn{border:0;background:none;padding:8px 0;color:var(--accent);cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+@media (max-width:900px){.assign-bar .spacer{display:none}.assign-bar select{flex:1}}
+.user-ava{width:24px;height:24px;border-radius:50%;color:#fff;font-size:10px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.user-ava.none{border:1.5px dashed var(--muted)}
+.owner-row,.owner-link{display:flex;align-items:center;gap:6px}
+.about-btn{align-self:flex-end}.about-btn[aria-expanded=true]{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.owner-link select{width:auto;min-width:120px;margin:0;font-size:13px}
