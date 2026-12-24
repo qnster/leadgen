@@ -96,6 +96,7 @@ function pickText(btn) {
   p.querySelectorAll('.pick').forEach(b => b.classList.toggle('yes', b === btn));
 }
 function copyMsg(btn) { navigator.clipboard.writeText(cardOf(btn).querySelector('.ct-msg').value).then(() => toast({{ _('Текст скопирован')|tojson }})); }
+function copyContact(btn) { navigator.clipboard.writeText(btn.dataset.v).then(() => toast({{ _('Контакт скопирован')|tojson }})); }
 function openContact(a) {              // один клик: текст в буфер, чат открыт
   const kind = a.closest('.ct-item').dataset.kind, m = cardOf(a).querySelector('.ct-msg');
   if (!m || kind === 'phone') return;

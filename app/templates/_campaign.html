@@ -18,9 +18,12 @@
 {% macro contact_row(c, k) -%}
 {% set kind = CONTACT_KINDS[k.kind] %}{% set who = [k.name, _(k.role) if k.role]|select|join(', ') %}
 <div class="ct-item {{ 'done' if k.sent }}" data-kind="{{ k.kind }}" data-id="{{ c.id }}" data-contact="{{ k.id }}">
-  <a class="ct-open" href="{{ k.url }}" {% if k.kind not in ('phone', 'email') %}target="_blank" rel="noopener"{% endif %} onclick="openContact(this)">
-    <span class="ct" style="--c:{{ kind.color }}" aria-hidden="true">{{ kind.short }}</span>
-    <span class="ct-name"><b>{{ _('Найти в LinkedIn') if k.search else _(kind.label) }}</b><small>{{ k.value if k.kind in ('phone', 'email') else who if k.level == 'lpr' else _('компания') }}</small>{% if k.kind in ('phone', 'email') and who %}<small>{{ who }}</small>{% endif %}{% if k.stale %}<small class="bad-text">{{ _('на сайте этого номера больше нет') }}</small>{% elif k.checked %}<small>{{ _('номер проверен') }}, {{ k.checked[8:10] }}.{{ k.checked[5:7] }}</small>{% endif %}</span><span aria-hidden="true">↗</span></a>
+  {% set plain = k.kind in ('phone', 'email') %}
+  <div class="ct-open">
+    <a href="{{ k.url }}" onclick="openContact(this)"{% if not plain %} target="_blank" rel="noopener"{% endif %} tabindex="-1" aria-hidden="true" class="ct" style="--c:{{ kind.color }}">{{ kind.short }}</a>
+    <div class="ct-name"><a href="{{ k.url }}" onclick="openContact(this)"{% if not plain %} target="_blank" rel="noopener"{% endif %}><b>{{ _('Найти в LinkedIn') if k.search else _(kind.label) }}</b>{% if not plain %}<small>{{ who if k.level == 'lpr' else _('компания') }}</small>{% endif %}</a>{% if plain %}<small class="ct-value">{{ k.value }}</small>{% if who %}<small>{{ who }}</small>{% endif %}{% endif %}{% if k.stale %}<small class="bad-text">{{ _('на сайте этого номера больше нет') }}</small>{% elif k.checked %}<small>{{ _('номер проверен') }}, {{ k.checked[8:10] }}.{{ k.checked[5:7] }}</small>{% endif %}</div>
+    <button type="button" class="ct-copy" data-v="{{ k.value if plain else k.url }}" onclick="copyContact(this)" aria-label="{{ _('Скопировать контакт') }}" title="{{ _('Скопировать контакт') }}">⧉</button>
+  </div>
   <label class="ct-check"><input type="checkbox" autocomplete="off" {{ 'checked' if k.sent }} onchange="markSent(this)"><span>{{ _('Позвонил') if k.kind == 'phone' else _('Отправлено') }}</span></label>
 </div>
 {%- endmacro %}

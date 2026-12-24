@@ -97,6 +97,7 @@ _TABLE = """
 Другой текст и контакт | Other text and contact | Başka metin ve kişi
 Если приняли и молчат | If they accepted but stay silent | Kabul edip yanıt vermezse
 : скопировать | : copy | : kopyala
+Контакт скопирован | Contact copied | İletişim bilgisi kopyalandı
 Скопировать контакт | Copy contact | İletişim bilgisini kopyala
 откуда ↗ | source ↗ | kaynak ↗
 Нашли ЛПРа? Ссылка, номер или почта | Found the decision maker? Link, number or email | Karar vericiyi buldunuz mu? Bağlantı, numara veya e-posta
