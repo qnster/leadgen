@@ -803,12 +803,12 @@ def lead_check(request: Request, cid: int, key: str = Form(...), value: str = Fo
         val = {"yes": True, "no": False}.get(value)
     elif key == "size" and value in ("ok", "small", "big"):
         audit = dict(c.audit or {})
-        audit["camp"] = {**(audit.get("camp") or {}), "size": {"ok": "50–300", "small": "меньше 50", "big": "больше 300"}[value],
+        audit["camp"] = {**(audit.get("camp") or {}), "size": {"ok": "30–300", "small": "меньше 30", "big": "больше 300"}[value],
                          "size_mid": {"ok": 150, "small": 20, "big": 1000}[value]}
         c.audit = audit
         if value != "ok":
             from .collectors.tr_logistics import reject
-            reject(c, f"Размер вне 50–300: {audit['camp']['size']} чел.")
+            reject(c, f"Размер вне 30–300: {audit['camp']['size']} чел.")
         db.commit()
         return back(request, "/", f"{c.name}: " + ("размер подходит, лид в очереди" if value == "ok" else "отсеяли по размеру"))
     elif key == "contact" and (value in campaigns.CONTACT_POINTS or not value):

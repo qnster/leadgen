@@ -38,7 +38,7 @@ SANCTIONS_URL = ("https://webgate.ec.europa.eu/fsd/fsf/public/files/csvFullSanct
                  "?token=dG9rZW4tMjAxNw")      # общий ключ из документации ЕС, не секрет
 BUDGET_USD = 4.0                               # потолок расхода AI на один запуск
 SEARCH_FEE = 0.01
-MIN_SIZE, MAX_SIZE = 50, 300
+MIN_SIZE, MAX_SIZE = 30, 300
 
 FOLD = str.maketrans({"İ": "i", "I": "i", "ı": "i", "Ş": "s", "ş": "s", "Ğ": "g", "ğ": "g", "Ç": "c", "ç": "c",
                       "Ö": "o", "ö": "o", "Ü": "u", "ü": "u", "â": "a", "î": "i", "’": "'", "“": '"', "”": '"'})
@@ -484,7 +484,7 @@ def save(db: Session, member: dict, res: dict) -> str:
     if res["code"] == "rejected":
         reject(c, res["note"])
     elif size_ok(camp) is False:
-        reject(c, f"Размер вне 50–300: {camp['size']} чел.")
+        reject(c, f"Размер вне 30–300: {camp['size']} чел.")
     db.refresh(c, ["signals"])
     campaigns.apply(c)
     db.flush()
@@ -514,7 +514,7 @@ def add_sizes(db: Session, leads: list, log) -> int:
             camp["court_url"] = r["konkordato_url"]        # только предупреждение: решает человек
         c.audit = {**(c.audit or {}), "camp": camp}
         if size_ok(camp) is False:
-            reject(c, f"Размер вне 50–300: {camp['size']} чел.")
+            reject(c, f"Размер вне 30–300: {camp['size']} чел.")
     db.commit()
     return len(results)
 

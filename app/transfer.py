@@ -62,7 +62,7 @@ def _merge_camp(c: Company, it: dict) -> bool:
     c.audit = {**(c.audit or {}), "camp": camp}
     from .collectors.tr_logistics import reject, size_ok
     if size_ok(camp) is False:
-        reject(c, f"Размер вне 50–300: {camp['size']} чел.")
+        reject(c, f"Размер вне 30–300: {camp['size']} чел.")
     return True
 
 
