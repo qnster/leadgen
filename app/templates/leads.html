@@ -44,7 +44,7 @@
     <td class="num">{{ c.score|round|int if c.score else '—' }}</td>
     <td>{{ stage_select(c) }}{% if due and c.id in due %}<div class="pill warn" style="margin-top:4px">{{ _(due[c.id]) }}</div>{% endif %}{% if c.error %}<div class="small" style="color:var(--bad)">{{ c.error[:60] }}</div>{% endif %}</td>
     {% if is_admin %}<td class="small"><span class="owner-link">{{ user_avatar(c.owner_id, owner_names.get(c.owner_id)) }}{% if team %}<select class="owner" data-id="{{ c.id }}" autocomplete="off" aria-label="Ответственный: {{ c.name or c.domain }}" onchange="setOwner(this)"><option value="">Не назначен</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
-        {% if c.owner_id is not none and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} (отключён)</option>{% endif %}</select>{% else %}<a href="/team">Добавить</a>{% endif %}</span></td>{% endif %}
+        {% if c.owner_id is not none and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} (заблокирован)</option>{% endif %}</select>{% else %}<a href="/team">Добавить</a>{% endif %}</span></td>{% endif %}
     <td class="small muted">{{ c.created_at.strftime('%d.%m.%Y') }}</td>
   </tr>
   {% else %}

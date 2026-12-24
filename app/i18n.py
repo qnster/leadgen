@@ -228,19 +228,7 @@ follow-up | follow-up | takip
 Владелец входит без логина, только с паролем. | The owner logs in with a password only. | Yönetici yalnızca şifreyle giriş yapar.
 Неверный логин или пароль | Wrong login or password | Kullanıcı adı veya şifre yanlış
 Слишком много попыток. Подождите 15 минут | Too many attempts. Wait 15 minutes | Çok fazla deneme. 15 dakika bekleyin
-Приглашение | Invitation | Davet
-{name}, задайте пароль | {name}, set your password | {name}, şifrenizi belirleyin
-Ваш логин: | Your login: | Kullanıcı adınız:
-Новый пароль, от {n} символов | New password, at least {n} characters | Yeni şifre, en az {n} karakter
 Новый пароль | New password | Yeni şifre
-Повторите пароль | Repeat the password | Şifreyi tekrarlayın
-Сохранить и войти | Save and log in | Kaydet ve giriş yap
-Ссылка не работает | This link does not work | Bağlantı çalışmıyor
-Она уже использована или устарела. Попросите новую у того, кто вас пригласил. | It has been used or has expired. Ask the person who invited you for a new one. | Kullanılmış veya süresi dolmuş. Sizi davet eden kişiden yenisini isteyin.
-Войти с паролем | Log in with a password | Şifreyle giriş yap
-Пароли не совпадают | The passwords do not match | Şifreler aynı değil
-Слишком длинный пароль | The password is too long | Şifre çok uzun
-Пароль сохранён, вы вошли | Password saved, you are logged in | Şifre kaydedildi, giriş yaptınız
 Этот раздел или лид вам недоступен | You do not have access to this section or lead | Bu bölüme veya adaya erişiminiz yok
 Компания не найдена | Company not found | Şirket bulunamadı
 Лид не найден | Lead not found | Aday bulunamadı
@@ -303,7 +291,6 @@ for _k in (" · отправлено", " — контакт не найден", 
 # строки, которые собирает код: {…} внутри переводится отдельно
 _PATTERNS = [
     (re.compile(r"^Размер вне 50–300: (.+) чел\.$"), "Size outside 50–300: {} employees", "Büyüklük 50–300 dışında: {} çalışan"),
-    (re.compile(r"^Нужно не меньше (\d+) символов$"), "At least {} characters required", "En az {} karakter gerekli"),
     (re.compile(r"^около (.+)$"), "about {}", "yaklaşık {}"),
     (re.compile(r"^сохранено, сила (\d+)$"), "saved, strength {}", "kaydedildi, güç {}"),
     (re.compile(r"^контакт сохранён, сила (\d+)$"), "contact saved, strength {}", "iletişim kaydedildi, güç {}"),

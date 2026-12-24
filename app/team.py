@@ -7,12 +7,13 @@
 ещё и база: db.info["only_owner"] добавляет условие ко всем запросам компаний (см. db._visible_only).
 """
 import hashlib
+import re
 import secrets
 import time
 from datetime import timedelta
 from types import SimpleNamespace
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .campaigns import NOT_STARTED, STAGES
@@ -21,7 +22,6 @@ from .utils import utcnow
 
 ROLES = {"manager": "Менеджер", "superadmin": "Суперадмин"}
 OWNER = SimpleNamespace(id=0, name="Владелец", login="", role="superadmin", active=True)
-INVITE_DAYS = 7
 MIN_PASSWORD = 10
 
 MANAGER_ROUTES = {
@@ -69,24 +69,12 @@ def failed(key: str) -> None:
     _FAILS.setdefault(key, []).append(time.time())
 
 
-def _digest(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
+def valid_login(login: str) -> bool:
+    return re.fullmatch(r"[a-z0-9._+@-]{3,120}", login) is not None
 
 
-def new_invite(user: User) -> str:
-    """Одноразовая ссылка: по ней сотрудник сам задаёт пароль. В базе хранится только её отпечаток."""
-    token = secrets.token_urlsafe(24)
-    user.invite_hash, user.invite_until = _digest(token), utcnow() + timedelta(days=INVITE_DAYS)
-    return token
-
-
-def by_invite(db: Session, token: str) -> User | None:
-    u = db.scalar(select(User).where(User.invite_hash == _digest(token), User.active.is_(True)))
-    return u if u and u.invite_until and u.invite_until > utcnow() else None
-
-
-def accept_invite(user: User, password: str) -> None:
-    user.password_hash, user.invite_hash, user.invite_until = hash_password(password), None, None
+def set_password(user: User, password: str) -> None:
+    user.password_hash = hash_password(password)
     user.session_ver = (user.session_ver or 0) + 1            # старые входы больше не действуют
 
 
@@ -155,6 +143,16 @@ def assign(db: Session, leads: list[Company], owner_id: int | None) -> int:
             db.add(Event(company_id=c.id, kind="assigned", meta={"from": c.owner_id, "to": owner_id}))
             c.owner_id, c.assigned_at = owner_id, utcnow() if owner_id else None
             n += 1
+    db.commit()
+    return n
+
+
+def delete_user(db: Session, user: User) -> int:
+    """Удаляет сотрудника. Лиды, их статусы и переписка остаются, лиды становятся свободными."""
+    n = assign(db, list(db.scalars(select(Company).where(Company.owner_id == user.id))), None)
+    for table in (Event, LeadNote, ThreadMessage):            # история остаётся без ссылки на удалённого
+        db.execute(update(table).where(table.user_id == user.id).values(user_id=None))
+    db.delete(user)
     db.commit()
     return n
 

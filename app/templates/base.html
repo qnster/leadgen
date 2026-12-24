@@ -77,6 +77,19 @@ function toggleTheme() {
   try { localStorage.setItem('theme', t); } catch (e) {}
 }
 showTheme(); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', showTheme);
+document.addEventListener('click', e => document.querySelectorAll('details.menu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
+function openHash() { const d = location.hash && document.querySelector('details' + location.hash); if (d) { d.open = true; d.scrollIntoView(); } }
+addEventListener('hashchange', openHash); addEventListener('DOMContentLoaded', openHash);
+{% if is_admin %}function makePassword(btn) {          // без похожих знаков: 0 и O, 1 и l
+  const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789', out = [];
+  while (out.length < 12) { const n = crypto.getRandomValues(new Uint8Array(1))[0]; if (n < 216) out.push(abc[n % 54]); }
+  btn.form.elements.password.value = out.join('');
+}
+function copyAccess(btn) {
+  const f = btn.form.elements;
+  if (!f.login.value || !f.password.value) return toast('Сначала заполните логин и пароль');
+  navigator.clipboard.writeText(`${location.origin}\nЛогин: ${f.login.value.trim().toLowerCase()}\nПароль: ${f.password.value}`).then(() => toast('Логин и пароль скопированы'));
+}{% endif %}
 function toggleMenu() { document.body.classList.toggle('menu-open'); }
 function toggleColl(key) {
   const el = document.getElementById(key);

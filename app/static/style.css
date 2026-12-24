@@ -305,7 +305,6 @@ button.ct.done::after{content:"✓";position:absolute;right:-6px;bottom:-5px;wid
 .team-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;margin-bottom:16px}
 .member{margin:0;color:var(--text);display:block}.member:hover{border-color:var(--accent);text-decoration:none}
 .member .stats{margin:10px 0}.member.off{opacity:.6}
-.invite{border-color:var(--ok)}.invite input{min-width:0}
 .line{padding:7px 0;border-bottom:1px solid var(--border);gap:8px}.line:last-child{border-bottom:0}
 .owner-row{margin-top:4px}.owner-row select{max-width:100%}
 .chat-msg{margin-top:10px;padding:8px 12px;border-radius:10px;background:var(--bg);white-space:pre-line;overflow-wrap:anywhere}
@@ -380,3 +379,9 @@ button:disabled{opacity:.5;cursor:default}
 .foot-row{display:flex;align-items:center;justify-content:space-between;margin-top:4px}.foot-row .theme-toggle{margin:0}
 nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;width:44px;height:40px;padding:0;margin:0}
 .foot-row .phone{margin-left:auto!important}
+.member-wrap{position:relative}.member-wrap .member{height:100%;padding-right:56px}.member-wrap .menu{position:absolute;top:8px;right:8px}
+.menu{position:relative}.menu>summary{display:flex;align-items:center;justify-content:center;border-radius:8px;cursor:pointer;list-style:none;color:var(--text)}
+.menu>summary::-webkit-details-marker,.menu>summary::before{display:none}.menu>summary:hover,.menu[open]>summary{background:var(--bg)}
+.menu-box{position:absolute;right:0;top:44px;z-index:20;min-width:180px;padding:6px;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.menu-box button{width:100%;min-height:40px;border:0;background:none;text-align:left}.menu-box button:hover{background:var(--bg)}.menu-box .danger{color:var(--bad)}
+.menu-box a{display:flex;align-items:center;min-height:40px;padding:0 12px;border-radius:8px;color:var(--text)}.menu-box a:hover{background:var(--bg);text-decoration:none}

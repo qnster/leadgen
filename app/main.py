@@ -109,6 +109,7 @@ from . import team as team_mod  # noqa: E402
 templates.env.globals.update(ROLES=team_mod.ROLES, MANAGER_STATUSES=team_mod.MANAGER_STATUSES,
                              STAGES=campaigns_mod.STAGES, stage_of=campaigns_mod.stage_of)
 templates.env.globals.update(TEXT_KINDS=texts_mod.KINDS)
+templates.env.globals.update(MIN_PASSWORD=team_mod.MIN_PASSWORD)
 from . import i18n  # noqa: E402
 templates.env.globals.update(_=i18n._, hint=i18n.hint, lang_of=i18n.lang_of, LANGS=i18n.LANGS, NOT_STARTED=campaigns_mod.NOT_STARTED)
 templates.env.globals.update(STATUS_LABELS=STATUS_LABELS, SIGNAL_LABELS=SIGNAL_LABELS,
@@ -221,29 +222,6 @@ def login(request: Request, password: str = Form(...), login: str = Form(""), db
     team_mod.failed(key)
     return templates.TemplateResponse(request, "login.html", {"login": login, "error": "Неверный логин или пароль"},
                                       status_code=401)
-
-
-@app.get("/invite/{token}", response_class=HTMLResponse)
-def invite_page(request: Request, token: str, db: Session = Depends(get_db)):
-    u = team_mod.by_invite(db, token)
-    return templates.TemplateResponse(request, "invite.html", {"u": u, "error": None, "min": team_mod.MIN_PASSWORD},
-                                      status_code=200 if u else 404,
-                                      headers={"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
-
-
-@app.post("/invite/{token}", response_class=HTMLResponse)
-def invite_accept(request: Request, token: str, password: str = Form(...), again: str = Form(...),
-                  db: Session = Depends(get_db)):
-    u = team_mod.by_invite(db, token)
-    error = None if not u else (f"Нужно не меньше {team_mod.MIN_PASSWORD} символов" if len(password) < team_mod.MIN_PASSWORD
-                                else "Пароли не совпадают" if password != again else None)
-    if not u or error or len(password) > 200:
-        return templates.TemplateResponse(request, "invite.html", {"u": u, "error": error or "Слишком длинный пароль",
-                                                                   "min": team_mod.MIN_PASSWORD}, status_code=400)
-    team_mod.accept_invite(u, password)
-    db.commit()
-    team_mod.sign_in(request.session, u)
-    return back(request, "/install", "Пароль сохранён, вы вошли")
 
 
 @app.get("/logout")
@@ -950,26 +928,52 @@ def team_page(request: Request, db: Session = Depends(get_db)):
     free = dict(db.execute(select(Company.campaign, func.count()).where(
         Company.owner_id.is_(None), Company.is_demo.is_(False), Company.status.notin_(team_mod.CLOSED))
         .group_by(Company.campaign)).all())
-    return render(request, db, "team.html", users=users, stats=team_mod.stats(db, [u.id for u in users]), free=free,
-                  invite=request.session.pop("invite", None))
+    return render(request, db, "team.html", users=users, stats=team_mod.stats(db, [u.id for u in users]), free=free)
+
+
+def _password_error(password: str) -> str | None:
+    return f"Пароль: от {team_mod.MIN_PASSWORD} до 200 символов" if not team_mod.MIN_PASSWORD <= len(password) <= 200 else None
+
+
+def _login_error(db: Session, login: str, uid: int | None = None) -> str | None:
+    from .models import User
+    if not team_mod.valid_login(login):
+        return "Логин: латиницей, от 3 символов, без пробелов"
+    taken = db.scalar(select(User.id).where(User.login == login))
+    return f"Логин {login} уже занят" if taken and taken != uid else None
 
 
 @app.post("/team/add", dependencies=[Depends(auth)])
-def team_add(request: Request, name: str = Form(...), login: str = Form(...), role: str = Form("manager"),
-             db: Session = Depends(get_db)):
-    import re as _re
+def team_add(request: Request, name: str = Form(...), login: str = Form(...), password: str = Form(...),
+             role: str = Form("manager"), db: Session = Depends(get_db)):
     from .models import User
     name, login = name.strip()[:80], login.strip().lower()
-    if not name or role not in team_mod.ROLES or not _re.fullmatch(r"[a-z0-9._+@-]{3,120}", login):
-        return back(request, "/team", "Не добавлено: логин латиницей, от 3 символов, без пробелов")
-    if db.scalar(select(User.id).where(User.login == login)):
-        return back(request, "/team", f"Логин {login} уже занят")
+    error = "Укажите имя" if not name or role not in team_mod.ROLES else _login_error(db, login) or _password_error(password)
+    if error:
+        return back(request, "/team", f"Не добавлено. {error}")
     u = User(name=name, login=login, role=role, active=True, session_ver=0)
-    token = team_mod.new_invite(u)
+    team_mod.set_password(u, password)
     db.add(u)
     db.commit()
-    request.session["invite"] = {"uid": u.id, "name": name, "token": token}
-    return back(request, "/team", f"{name}: добавлен(а)")
+    return back(request, "/team", f"{name}: добавлен(а), можно входить")
+
+
+@app.post("/team/{uid}/access", dependencies=[Depends(auth)])
+def team_access(request: Request, uid: int, login: str = Form(...), password: str = Form(""), db: Session = Depends(get_db)):
+    """Логин и пароль меняет только суперадмин. Пустой пароль — оставить прежний."""
+    u, login = _member(db, uid), login.strip().lower()
+    if not u:
+        return back(request, "/team", "Сотрудник не найден")
+    error = _login_error(db, login, uid) or (_password_error(password) if password else None)
+    if error:
+        return back(request, f"/team/{uid}#access", f"Не сохранено. {error}")
+    u.login = login
+    if password:
+        team_mod.set_password(u, password)
+    db.commit()
+    if password and request.state.real.id == uid:             # сменил свой пароль: из этого окна не выкидываем
+        request.session["ver"] = u.session_ver
+    return back(request, f"/team/{uid}", f"{u.name}: логин и пароль сохранены" if password else f"{u.name}: логин сохранён")
 
 
 @app.post("/team/assign-campaign", dependencies=[Depends(auth)])
@@ -997,15 +1001,15 @@ def team_member(request: Request, uid: int, period: str = "30", db: Session = De
                        .order_by(Company.score.desc().nullslast()).limit(300)).all()
     return render(request, db, "member.html", u=u, period=period, periods=team_mod.PERIODS, leads=leads,
                   s=team_mod.stats(db, [uid], None if period == "all" else int(period))[uid],
-                  activity=team_mod.activity(db, uid), invite=request.session.pop("invite", None))
+                  activity=team_mod.activity(db, uid))
 
 
 @app.post("/team/{uid}/{action}", dependencies=[Depends(auth)])
-def team_action(request: Request, uid: int, action: str, value: str = Form(""), db: Session = Depends(get_db)):
-    u, url = _member(db, uid), f"/team/{uid}"
+def team_action(request: Request, uid: int, action: str, value: str = Form(""), next: str = Form(""), db: Session = Depends(get_db)):
+    u, url = _member(db, uid), "/team" if next == "/team" else f"/team/{uid}"
     if not u:
         return back(request, "/team", "Сотрудник не найден")
-    if action in ("role", "active") and request.state.real.id == uid:
+    if action in ("role", "active", "delete") and request.state.real.id == uid:
         return back(request, url, "Свои права и доступ менять нельзя: попросите другого суперадмина")
     if action == "view-as":
         if not u.active or u.role != "manager":
@@ -1013,16 +1017,15 @@ def team_action(request: Request, uid: int, action: str, value: str = Form(""), 
         request.session["view_as"] = uid
         request.session.pop("campaign", None)
         return back(request, "/")
+    if action == "delete":
+        name, n = u.name, team_mod.delete_user(db, u)
+        return back(request, "/team", f"{name}: удалён. Его лиды теперь без менеджера: {n}" if n else f"{name}: удалён")
     if action == "role" and value in team_mod.ROLES:
         u.role, msg = value, f"{u.name}: {team_mod.ROLES[value].lower()}"
     elif action == "active":
         u.active = value == "1"
         u.session_ver = (u.session_ver or 0) + 1              # сразу выкидываем со всех устройств
-        u.invite_hash = u.invite_until = None
-        msg = f"{u.name}: доступ " + ("включён" if u.active else "отключён, все входы закрыты")
-    elif action == "invite" and u.active:
-        request.session["invite"] = {"uid": u.id, "name": u.name, "token": team_mod.new_invite(u)}
-        msg = "Новая ссылка готова, прежняя больше не работает"
+        msg = f"{u.name}: " + ("разблокирован" if u.active else "заблокирован, все входы закрыты")
     elif action == "transfer":
         to = _member(db, int(value)) if value.isdigit() else None
         if value and (not to or not to.active):

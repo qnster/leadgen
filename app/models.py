@@ -330,8 +330,6 @@ class User(Base):
     login = Column(String(120), unique=True, nullable=False)
     role = Column(String(20), default="manager", nullable=False)   # manager / superadmin
     password_hash = Column(String(200))
-    invite_hash = Column(String(64), index=True)
-    invite_until = Column(DateTime)
     session_ver = Column(Integer, default=0)                       # растёт — все прежние входы недействительны
     active = Column(Boolean, default=True, nullable=False)
     seen_at = Column(DateTime)

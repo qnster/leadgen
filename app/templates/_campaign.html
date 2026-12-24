@@ -43,7 +43,7 @@
       <div class="small muted">{{ [d.city, _('{n} чел.', n=_(d.size)) if d.size else _('размер неизвестен')]|select|join(' · ') }}</div>
       {% if is_admin and team %}<form method="post" action="/leads/{{ c.id }}/assign" class="owner-row small"><input type="hidden" name="next" value="{{ next }}">
         {{ user_avatar(c.owner_id, owner_names.get(c.owner_id)) }}<select name="user" onchange="this.form.submit()" aria-label="{{ _('Ответственный') }}"><option value="">{{ _('Не назначен') }}</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
-        {% if c.owner_id and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} {{ _('(отключён)') }}</option>{% endif %}</select></form>{% endif %}
+        {% if c.owner_id and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} {{ _('(заблокирован)') }}</option>{% endif %}</select></form>{% endif %}
       {% if repeat %}<span class="pill warn">{{ _('пора повторить · писали') }} {{ repeat.strftime('%d.%m') }}</span>{% endif %}
       {% if d.reject %}<div class="small bad-text">{{ _('Отсеяли:') }} {{ _(d.reject) }}</div>{% endif %}
       {% if d.court_url %}<div class="small bad-text">{{ _('Возможна защита от кредиторов:') }} <a href="{{ d.court_url }}" target="_blank" rel="noopener">{{ _('проверить ↗') }}</a></div>{% endif %}
