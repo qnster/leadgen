@@ -345,9 +345,22 @@ class LeadNote(Base):
     user_id = Column(Integer)
     uid = Column(String(40))                 # номер с телефона: повторная отправка не создаёт вторую заметку
     hidden_at = Column(DateTime)             # автор удалил у себя; на сервере заметка остаётся
-    audio_secs = Column(Integer)             # есть голосовая запись, сама она в note_audio
+    audio_secs = Column(Integer)             # есть голосовая запись, сама она в note_audio_part (старые — в note_audio)
+    audio_mime = Column(String(40))
+    audio_state = Column(String(10))         # запись прервалась: full — нет места, error и cut — сбой
     created_at = Column(DateTime, default=utcnow, index=True)
     company = relationship("Company", back_populates="notes")
+
+
+class NoteAudioPart(Base):
+    """Кусок голосовой записи. Длинная запись приходит частями, часто ещё до того, как закончилась."""
+    __tablename__ = "note_audio_part"
+    __table_args__ = (UniqueConstraint("note_uid", "start"),)
+    id = Column(Integer, primary_key=True)
+    note_uid = Column(String(40), index=True, nullable=False)
+    start = Column(Integer, nullable=False)          # номер первого 5-секундного кусочка
+    count = Column(Integer, nullable=False)
+    data = Column(LargeBinary, nullable=False)
 
 
 class NoteAudio(Base):

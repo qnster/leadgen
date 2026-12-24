@@ -1,15 +1,3 @@
-{# Переключатель кампаний: одинаковый на дашборде и в лидах, выбор запоминается #}
-{% macro camp_switch(cur, switch, action, form='') -%}
-{% set one = campaign_of(cur) or (campaign_of(switch[0].id) if switch|length == 1) %}
-<label class="camp-switch"><span class="camp-icon" aria-hidden="true">{{ (one.icon or '📣') if one else '🗂️' }}</span>
-  <span class="camp-pick"><small>{{ _('Кампания') }}</small>
-  {% if form %}<select name="campaign" form="{{ form }}" aria-label="{{ _('Кампания') }}" onchange="this.form.submit()">
-  {% else %}<select aria-label="{{ _('Кампания') }}" onchange="location.href = '{{ action }}?campaign=' + this.value">{% endif %}
-    <option value="">{{ _('Все кампании ·') }} {{ switch|sum(attribute='n') }}</option>
-    {% for k in switch %}<option value="{{ k.id }}" {{ 'selected' if cur == k.id }}>{{ _(k.name) }} · {{ k.n }}</option>{% endfor %}
-  </select></span></label>
-{%- endmacro %}
-
 {# Статус лида: сохраняется сразу, лид остаётся на экране до обновления страницы #}
 {% macro stage_select(c) -%}
 {% set now = stage_of(c.status) %}
@@ -43,6 +31,7 @@
     <div class="grow">
       <a href="/leads/{{ c.id }}" class="lead-name">{{ c.name or c.domain }}</a>
       <div class="small muted">{{ [d.city, _('{n} чел.', n=_(d.size)) if d.size]|select|join(' · ') }}</div>
+      {% if x.ask and c.status in NOT_STARTED %}<button type="button" class="link-btn small ask" onclick="showPane(this, 'signals')">{{ _('Уточнить: {n}', n=x.ask|length) }}</button>{% endif %}
       {% if is_admin and team %}<form method="post" action="/leads/{{ c.id }}/assign" class="owner-pick"><input type="hidden" name="next" value="{{ next }}">
         {{ user_avatar(c.owner_id, owner_names.get(c.owner_id)) }}<select name="user" onchange="this.form.submit()" title="{{ owner_names.get(c.owner_id, 'Не назначен') }}" aria-label="{{ _('Ответственный') }}"><option value="">{{ _('Не назначен') }}</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
         {% if c.owner_id and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} {{ _('(заблокирован)') }}</option>{% endif %}</select></form>{% endif %}
@@ -91,18 +80,21 @@
       {% if s.detail and s.detail.quote %}<div class="small muted">«{{ s.detail.quote }}»</div>{% endif %}
       {% if s.evidence_url %}<a class="small" href="{{ s.evidence_url }}" target="_blank" rel="noopener">{{ _('Источник ↗') }}</a>{% endif %}</div>
     {% else %}<div class="reason muted">{{ _('Повода написать пока нет.') }}</div>{% endif %}
-    <div class="parts small"><span>{{ _('Повод') }} <b>{{ b.reason|round|int }}</b>/50</span><span>{{ _('Рост') }} <b>{{ b.growth }}</b>/35</span><span>{{ _('Контакт') }} <b>{{ b.contact }}</b>/15</span></div>
+    <div class="parts small">{% for key, p in CAMP_PARTS.items() %}<span>{{ _(p[0]) }} <b>{{ b.parts[key]|round|int }}</b>/{{ p[1] }}</span>{% endfor %}</div>
     {% if d.russia_office %}<div class="small bad-text">{{ _('Есть офис в России: программы для управления бизнесом туда поставлять нельзя.') }}</div>{% endif %}
+    {% set f = x.facts %}{% macro row(label, v, note='', url='') %}<div class="fact"><i class="{{ 'yes' if v is sameas true else 'no' if v is sameas false else '' }}" aria-hidden="true">{{ '✓' if v is sameas true else '–' if v is sameas false else '?' }}</i><span class="grow">{% if url %}<a href="{{ url }}" target="_blank" rel="noopener">{{ label }} ↗</a>{% else %}{{ label }}{% endif %}{% if note %} <small class="muted">{{ note }}</small>{% endif %}</span>{{ caller() if caller }}</div>{% endmacro %}
+    {% macro day(t) %}{{ t[8:10] }}.{{ t[5:7] }}.{{ t[:4] }}{% endmacro %}
     <div class="checks">
-      {% for key, item in CAMP_CHECKS.items() %}{% set v = x.checks.get(key) %}
-      <form method="post" action="/leads/{{ c.id }}/check" class="check-row">
-        <input type="hidden" name="key" value="{{ key }}"><input type="hidden" name="next" value="{{ next }}">
-        <a href="{{ x.links[key] }}" target="_blank" rel="noopener" class="grow">{{ _(item[0]) }} ↗{% if key[4:] in (d.ads_tags or []) %} <small class="muted">{{ _('на сайте есть метка рекламы') }}</small>{% endif %}</a>
-        <button name="value" value="{{ '' if v is sameas true else 'yes' }}" class="tog {{ 'yes' if v is sameas true }}" aria-pressed="{{ 'true' if v is sameas true else 'false' }}">{{ _('есть') }}</button>
-        <button name="value" value="{{ '' if v is sameas false else 'no' }}" class="tog {{ 'no' if v is sameas false }}" aria-pressed="{{ 'true' if v is sameas false else 'false' }}">{{ _('нет') }}</button>
-      </form>{% endfor %}
+      {{ row(_('Нанимают людей'), b.hired > 0, _('вакансий: {n}', n=b.hired) if b.hired else '') }}
+      {% for key, label in CAMP_CHECKS.items() %}{% set v = f[key].v %}
+      {% set note = _('отметили вы') if f[key].by else _('последняя {d}', d=day(f[key].last)) if key == 'ads_google' and f[key].last else _('последний {d}', d=day(f[key].last)) if f[key].last else _('на сайте нет соцсетей') if f[key].none else _('на сайте есть метка рекламы') if v == 'hint' else _('нужно посмотреть') if v is none else '' %}
+      {% if key == 'ads_google' and v is not none and not f[key].by %}{{ row(_(label), v, note, x.links[key]) }}{% else %}{% call row(_(label), v, note, x.links[key]) %}<form method="post" action="/leads/{{ c.id }}/check"><input type="hidden" name="key" value="{{ key }}"><input type="hidden" name="next" value="{{ next }}">
+        <button name="value" value="{{ '' if v is sameas true and f[key].by else 'yes' }}" class="tog {{ 'yes' if v is sameas true }}" aria-pressed="{{ 'true' if v is sameas true else 'false' }}">{{ _('есть') }}</button>
+        <button name="value" value="{{ '' if v is sameas false and f[key].by else 'no' }}" class="tog {{ 'no' if v is sameas false }}" aria-pressed="{{ 'true' if v is sameas false else 'false' }}">{{ _('нет') }}</button></form>{% endcall %}{% endif %}{% endfor %}
+      {{ row(_('Инвестиции в новостях'), f.investment.v, day(f.investment.last) if f.investment.last else '', f.investment.url) }}
+      {{ row(_('Санкции ЕС'), f.sanctions.v, '', '' if f.sanctions.v is not none else x.links.sanctions) }}
+      {{ row(_('Банкротство в новостях'), f.court.v, day(f.court.last) if f.court.last else '', f.court.url or x.links.court) }}
     </div>
-    <div class="small muted">{{ _('Перед письмом:') }} <a href="{{ x.links.court }}" target="_blank" rel="noopener">{{ _('банкротства ↗') }}</a> · <a href="{{ x.links.sanctions }}" target="_blank" rel="noopener">{{ _('санкции ЕС ↗') }}</a></div>
   </div>
 
   <div class="camp-cols">

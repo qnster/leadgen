@@ -2,11 +2,15 @@
 <dialog id="filter-box" class="modal" aria-labelledby="filter-title" onclick="if (event.target === this) this.close()">
 <div class="row"><h2 id="filter-title" style="margin:0" class="grow">{{ _('Фильтры и сортировка') }}</h2><button type="button" class="more-btn" aria-label="{{ _('Закрыть') }}" onclick="this.closest('dialog').close()">×</button></div>
 <form method="get" action="{{ path }}" id="filters" class="filter-grid">
+  {% if is_admin or switch|selectattr('n')|list|length > 1 or cur %}<div class="camp-pick"><select name="campaign" aria-label="{{ _('Кампания') }}">
+    <option value="">{{ _('Все кампании ·') }} {{ switch|sum(attribute='n') }}</option>
+    {% for k in switch %}<option value="{{ k.id }}" {{ 'selected' if cur == k.id }}>{{ (campaign_of(k.id) or {}).icon or '📣' }} {{ _(k.name) }} · {{ k.n }}</option>{% endfor %}</select>
+    {% if is_admin and about %}<button type="button" onclick="aboutCamp()">О кампании</button>{% endif %}</div>{% endif %}
   <input name="q" value="{{ f.q }}" placeholder="{{ _('Поиск по названию или сайту') }}" aria-label="{{ _('Поиск по названию или сайту') }}">
   <select name="stage" aria-label="{{ _('Статус') }}">{% if path != '/' %}<option value="">{{ _('Все в работе') }}</option>{% endif %}{% if f.stage == 'all' %}<option value="all" selected>{{ _('Все статусы') }}</option>{% endif %}{% for key, s in STAGES.items() %}<option value="{{ key }}" {{ 'selected' if f.stage == key }}>{{ STAGE_ICONS[key] }} {{ _(s[0]) }}</option>{% endfor %}</select>
   <select name="sort" aria-label="{{ _('Сортировка') }}">{% for key, label in sorts.items() %}<option value="{{ key }}" {{ 'selected' if f.sort == key }}>{{ _(label) }}</option>{% endfor %}</select>
   {% if is_admin and owner_names|length > 1 %}<select name="owner" aria-label="Ответственный"><option value="">Все сотрудники</option><option value="none" {{ 'selected' if f.owner == 'none' }}>Не назначены</option>{% for i, n in owner_names.items() if i %}<option value="{{ i }}" {{ 'selected' if f.owner == i|string }}>{{ n }}</option>{% endfor %}</select>{% endif %}
-  <div class="row"><button type="submit" class="primary">{{ _('Показать') }}</button><a href="{{ path }}" class="muted">{{ _('сбросить') }}</a></div>
+  <div class="row"><button type="submit" class="primary">{{ _('Показать') }}</button><a href="{{ path }}?campaign=" class="muted">{{ _('сбросить') }}</a></div>
 </form>
 {% if is_admin and path != '/' %}<details class="reqs"><summary>Ещё: страна, сигнал, экспорт, загрузка</summary>
   <div class="filter-grid">
@@ -22,3 +26,4 @@
     <input name="domain" placeholder="домен компании" required><input name="country" placeholder="страна (US)" size="8"><button type="submit">Добавить компанию</button></form>
 </details>{% endif %}
 </dialog>
+{% if is_admin and about %}{% include '_about.html' %}{% endif %}

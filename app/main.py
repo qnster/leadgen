@@ -30,6 +30,8 @@ async def lifespan(app: FastAPI):
         from .scheduler import start
         sched = start()
     _start_turkey_once()
+    if settings.public_base_url.startswith("https") and _checks_due():
+        pipeline.run_async("check_leads")
     yield
     if sched:
         sched.shutdown(wait=False)
@@ -45,6 +47,15 @@ def _start_turkey_once() -> None:
         st = tr_logistics.state(db)
     if not st["finished"] and st["attempts"] < 8 and st.get("stop") != "no_credit":   # без денег ждём кнопку
         pipeline.run_async("collect_tr")
+
+
+def _checks_due() -> bool:
+    """Есть лиды без свежих проверок, и последний раз запускали не меньше 6 часов назад."""
+    from . import checks
+    from .models import RunLog
+    with SessionLocal() as db:
+        last = db.scalar(select(func.max(RunLog.started_at)).where(RunLog.kind == "check_leads"))
+        return (last is None or last < utcnow() - timedelta(hours=6)) and bool(checks.pending(db))
 
 
 def _pick_campaign(request: Request) -> str:
@@ -103,7 +114,7 @@ templates.env.globals.update(explain_score=explain_score, niche_label=niches_mod
 from .people import people_of as _people_of  # noqa: E402
 from . import campaigns as campaigns_mod  # noqa: E402
 templates.env.globals.update(people_of=_people_of, ALL_CAMPAIGNS=campaigns_mod.all_campaigns,
-                             campaign_of=campaigns_mod.get, CAMP_CHECKS=campaigns_mod.CHECKS,
+                             campaign_of=campaigns_mod.get, CAMP_CHECKS=campaigns_mod.CHECKS, CAMP_PARTS=campaigns_mod.PARTS,
                              CONTACT_LABELS=campaigns_mod.CONTACT_LABELS, CONTACT_KINDS=campaigns_mod.CONTACT_KINDS)
 from . import texts as texts_mod  # noqa: E402
 from . import team as team_mod  # noqa: E402
@@ -369,6 +380,8 @@ def cron(kind: str, token: str = ""):
         return JSONResponse({"ok": False}, status_code=403)
     if kind not in pipeline.RUN_KINDS:
         return JSONResponse({"ok": False, "error": "unknown kind"}, status_code=404)
+    if _checks_due() and pipeline.run_async("check_leads"):    # бесплатно, поэтому работает и на паузе
+        return {"ok": True, "started": True, "kind": "check_leads"}
     if pipeline.is_paused():
         return {"ok": True, "started": False, "paused": True}
     return {"ok": True, "started": pipeline.run_async(kind)}
@@ -389,7 +402,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     groups, other = campaigns.fresh(db, cur, *_lead_filter(f), sort=f["sort"])
     ctx = {}
     if admin:
-        ctx = dict(info=[] if cur == "none" else campaigns.dashboard(db, cur), hot=metrics_mod.hot_now(db),
+        ctx = dict(about=campaigns.about(db), hot=metrics_mod.hot_now(db),
                    plan=metrics_mod.plan_today(db), tasks=metrics_mod.task_list(db))
     return render(request, db, "tasks.html", cur=cur, groups=groups, other=other, f=f, sorts=NEW_SORTS,
                   switch=campaigns.switcher(db, Company.status.in_(campaigns.NOT_STARTED)), **ctx)
@@ -478,7 +491,8 @@ def leads(request: Request, country: str = "", signal: str = "", q: str = "",
                       .order_by(*([] if campaign else [Company.campaign.nullslast()]), *order, Company.id.desc())
                       .limit(500)).all()
     countries = sorted({c for (c,) in db.execute(select(Company.country).distinct()).all() if c})
-    return render(request, db, "leads.html", cur=campaign, switch=campaigns.switcher(db, done), rows=rows, countries=countries, total=total, sorts=LEAD_SORTS,
+    about = [] if manager else campaigns.about(db)
+    return render(request, db, "leads.html", about=about, cur=campaign, switch=campaigns.switcher(db, done), rows=rows, countries=countries, total=total, sorts=LEAD_SORTS,
                   f={"stage": stage, "country": country, "signal": signal,
                                     "q": q, "sort": sort, "analyzed": analyzed, "niche": niche,
                                     "campaign": campaign, "owner": owner})
@@ -1084,7 +1098,7 @@ def manifest():
     return JSONResponse({
         "name": "Leads", "short_name": "Leads", "id": "/", "start_url": "/", "scope": "/",
         "display": "standalone", "background_color": "#121417", "theme_color": "#121417",
-        "icons": [{"src": f"/static/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": p}
+        "icons": [{"src": f"/static/logo-{'mask-' if p == 'maskable' else ''}{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": p}
                   for n in (192, 512) for p in ("any", "maskable")]}, media_type="application/manifest+json")
 
 
@@ -1269,49 +1283,95 @@ def lead_tags(request: Request, cid: int, tags: str = Form(""), add: str = Form(
 
 
 AUDIO_TYPES = {"audio/mp4", "audio/webm", "audio/ogg", "audio/aac", "audio/mpeg"}
-AUDIO_MAX = 4 * 1024 * 1024          # 5 минут голоса — около 1,2 МБ
+AUDIO_MAX = 4 * 1024 * 1024          # за один запрос
+AUDIO_STATES = {"full", "error", "cut"}
+
+
+def _note_time(at: float):
+    from datetime import timezone
+    now = utcnow()
+    try:
+        t = datetime.fromtimestamp(at / 1000, timezone.utc).replace(tzinfo=None)
+    except (ValueError, OverflowError, OSError):
+        return now
+    return t if now - timedelta(days=90) < t < now else now
+
+
+def _note_new(db: Session, request: Request, uid: str, lead: int, **fields):
+    """Новая заметка с телефона. None — нельзя. Та же заметка из двух окон создаётся один раз."""
+    from sqlalchemy.exc import IntegrityError
+    from .models import LeadNote
+    if not re.fullmatch(r"[0-9a-f-]{16,40}", uid) or not team_mod.may_note(db, request.state.user, lead):
+        return None
+    n = LeadNote(company_id=lead, uid=uid, user_id=request.state.real.id, **fields)
+    try:
+        db.add(n)
+        db.commit()
+        return n
+    except IntegrityError:
+        db.rollback()
+        return db.scalar(select(LeadNote).where(LeadNote.uid == uid))
+
+
+@app.post("/notes/audio", dependencies=[Depends(auth)])
+def note_audio_part(request: Request, uid: str = Form(...), me: int = Form(...), lead: int = Form(...), at: float = Form(...),
+                    start: int = Form(...), count: int = Form(...), secs: int = Form(0), mime: str = Form(""),
+                    audio: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Очередная часть голосовой записи. Отвечаем, сколько кусочков уже есть: телефон продолжит с этого места."""
+    from sqlalchemy.exc import IntegrityError
+    from .db import db_full
+    from .models import LeadNote, NoteAudioPart
+    if me != request.state.real.id:
+        return JSONResponse({"ok": False}, status_code=409)
+    data = audio.file.read(AUDIO_MAX + 1)
+    if not data or len(data) > AUDIO_MAX or mime not in AUDIO_TYPES or not 0 < count <= 5000:
+        return JSONResponse({"ok": False}, status_code=400)
+    if db_full():
+        return JSONResponse({"ok": False}, status_code=507)
+    n = db.scalar(select(LeadNote).where(LeadNote.uid == uid))
+    if n is None:
+        n = _note_new(db, request, uid, lead, text="", audio_secs=max(1, secs), audio_mime=mime, created_at=_note_time(at))
+    if n is None or n.user_id != me:
+        return JSONResponse({"ok": False}, status_code=403)
+    nid = n.id
+    have = lambda: db.scalar(select(func.coalesce(func.sum(NoteAudioPart.count), 0)).where(NoteAudioPart.note_uid == uid))
+    if start == have():
+        n.audio_secs, n.audio_mime = max(n.audio_secs or 1, min(secs, 11000)), mime
+        db.add(NoteAudioPart(note_uid=uid, start=start, count=count, data=data))
+        try:
+            db.commit()
+        except IntegrityError:                                # эту часть только что принял другой запрос
+            db.rollback()
+    return {"ok": True, "id": nid, "have": have()}
 
 
 @app.post("/notes/sync", dependencies=[Depends(auth)])
 def note_sync(request: Request, uid: str = Form(...), me: int = Form(...), lead: int = Form(...), at: float = Form(...),
-              text: str = Form(""), hidden: str = Form(""), secs: int = Form(0), audio: UploadFile | None = File(None),
-              db: Session = Depends(get_db)):
+              text: str = Form(""), hidden: str = Form(""), secs: int = Form(0), state: str = Form(""),
+              audio: UploadFile | None = File(None), db: Session = Depends(get_db)):
     """Заметка с телефона, в том числе записанная без сети. Можно прислать повторно: вторая не появится."""
-    from datetime import datetime, timezone
-    from sqlalchemy.exc import IntegrityError
     from .models import LeadNote, NoteAudio
-    real = request.state.real
-    if me != real.id:                                         # на телефоне уже вошёл другой сотрудник
+    if me != request.state.real.id:                           # на телефоне уже вошёл другой сотрудник
         return JSONResponse({"ok": False}, status_code=409)
     n = db.scalar(select(LeadNote).where(LeadNote.uid == uid))
     if n is None:
-        if not re.fullmatch(r"[0-9a-f-]{16,40}", uid) or not team_mod.may_note(db, request.state.user, lead):
-            return JSONResponse({"ok": False}, status_code=403)
         data, mime = (audio.file.read(AUDIO_MAX + 1), (audio.content_type or "").split(";")[0]) if audio else (b"", "")
         text = text.strip()[:5000]
         if (data and (len(data) > AUDIO_MAX or mime not in AUDIO_TYPES)) or not (data or text):
             return JSONResponse({"ok": False}, status_code=400)
-        now = utcnow()
-        try:
-            written = datetime.fromtimestamp(at / 1000, timezone.utc).replace(tzinfo=None)
-        except (ValueError, OverflowError, OSError):
-            written = now
-        n = LeadNote(company_id=lead, uid=uid, text=text, user_id=real.id, audio_secs=max(1, min(secs, 600)) if data else None,
-                     created_at=written if now - timedelta(days=90) < written < now else now)
-        try:
-            db.add(n)
-            db.flush()
-            if data:
-                db.add(NoteAudio(note_id=n.id, mime=mime, data=data))
+        n = _note_new(db, request, uid, lead, text=text, created_at=_note_time(at),
+                      audio_secs=max(1, min(secs, 600)) if data else None)
+        if n is not None and data and db.get(NoteAudio, n.id) is None:
+            db.add(NoteAudio(note_id=n.id, mime=mime, data=data))
             db.commit()
-        except IntegrityError:                                # та же заметка пришла одновременно из двух окон
-            db.rollback()
-            n = db.scalar(select(LeadNote).where(LeadNote.uid == uid))
-    if n is None or n.user_id != real.id:
+    if n is None or n.user_id != me:
         return JSONResponse({"ok": False}, status_code=403)
+    if n.audio_mime:                                          # части уже пришли через /notes/audio, запись закончена
+        n.audio_secs = max(1, min(secs or n.audio_secs, 11000))
+        n.audio_state = state if state in AUDIO_STATES else None
     if hidden and not n.hidden_at:
         n.hidden_at = utcnow()
-        db.commit()
+    db.commit()
     return {"ok": True, "id": n.id}
 
 
@@ -1331,12 +1391,21 @@ def note_hide(request: Request, nid: int, me: int = Form(...), db: Session = Dep
 
 @app.get("/notes/{nid}/audio", dependencies=[Depends(auth)])
 def note_audio(nid: int, db: Session = Depends(get_db)):
-    from fastapi.responses import Response
-    from .models import NoteAudio
+    """Запись целиком. Читаем из базы по одной части, чтобы три часа голоса не заняли память сервера."""
+    from fastapi.responses import Response, StreamingResponse
+    from .models import LeadNote, NoteAudio, NoteAudioPart
+    head = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+    n = db.get(LeadNote, nid)
+    parts = db.execute(select(NoteAudioPart.id, func.length(NoteAudioPart.data)).where(NoteAudioPart.note_uid == n.uid)
+                       .order_by(NoteAudioPart.start)).all() if n and n.audio_mime else []
+    if parts:
+        def body():
+            with SessionLocal() as own:
+                for pid, _ in parts:
+                    yield own.scalar(select(NoteAudioPart.data).where(NoteAudioPart.id == pid))
+        return StreamingResponse(body(), media_type=n.audio_mime, headers={**head, "Content-Length": str(sum(x for _, x in parts))})
     a = db.get(NoteAudio, nid)
-    if not a:
-        return Response(status_code=404)
-    return Response(a.data, media_type=a.mime, headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+    return Response(a.data, media_type=a.mime, headers=head) if a else Response(status_code=404)
 
 
 @app.get("/awaiting", response_class=HTMLResponse, dependencies=[Depends(auth)])

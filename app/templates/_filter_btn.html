@@ -1,3 +1,3 @@
 {# Иконка фильтров: открывает окно из _filters.html. Цифра — сколько фильтров включено #}
-{% set on = [f.q, f.owner, f.stage if f.stage != 'linkedin_task' or path != '/', f.sort if f.sort != 'recent', f.country, f.signal, f.niche, f.analyzed, request.query_params.get('tag')]|select|list|length %}
+{% set on = [cur if switch|length > 1, f.q, f.owner, f.stage if f.stage != 'linkedin_task' or path != '/', f.sort if f.sort != 'recent', f.country, f.signal, f.niche, f.analyzed, request.query_params.get('tag')]|select|list|length %}
 <button type="button" class="filter-btn{{ ' on' if on }}" onclick="document.getElementById('filter-box').showModal()" title="{{ _('Фильтры и сортировка') }}" aria-label="{{ _('Фильтры и сортировка') }}{{ ': ' ~ on if on }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>{% if on %}<i>{{ on }}</i>{% endif %}</button>

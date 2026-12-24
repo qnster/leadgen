@@ -519,7 +519,7 @@ def add_sizes(db: Session, leads: list, log) -> int:
     return len(results)
 
 
-def check_sanctions(db: Session, companies: list, log) -> None:
+def check_sanctions(db: Session, companies: list, log) -> bool:
     """Сверка с общим списком ЕС: название целиком (без Ltd. Şti.) внутри строки списка."""
     names = {c: re.sub(r"\b(ltd|sti|a\.? ?s|tic|san|ve|limited|sirketi|anonim)\b\.?", " ", fold(c.name)) for c in companies}
     names = {c: re.sub(r"[^a-z0-9]+", " ", n).strip() for c, n in names.items()}
@@ -535,9 +535,11 @@ def check_sanctions(db: Session, companies: list, log) -> None:
                         reject(c, "Название есть в санкционном списке ЕС")
         db.commit()
         log(f"Санкции ЕС: сверено компаний {len(names)}, строк списка {rows}")
+        return rows > 1000
     except Exception as exc:
         db.rollback()
         log(f"Санкции ЕС не проверены: {exc}")
+        return False
 
 
 def state(db: Session) -> dict:
@@ -624,7 +626,8 @@ def collect(db: Session, log=print, only: list[str] | None = None) -> dict:
                 db.commit()
             except Exception as exc:
                 log(f"{c.domain}: тексты не написаны, {type(exc).__name__}")
-    check_sanctions(db, [c for c in leads if c.status == "linkedin_task"], log)
+    from .. import checks
+    checks.run(db, log)                                    # реклама, соцсети, новости, санкции: без токенов
     codes = list(st["done"].values())
     if not only:
         st["finished"], st["stop"] = not stopped, "budget" if stopped else None

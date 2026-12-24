@@ -29,7 +29,7 @@ MANAGER_ROUTES = {
     ("POST", "/leads/{cid}/status"), ("POST", "/leads/{cid}/check"), ("POST", "/leads/{cid}/contact-sent"),
     ("POST", "/leads/{cid}/contact-add"), ("POST", "/leads/{cid}/log"), ("POST", "/leads/{cid}/awaiting"),
     ("POST", "/leads/{cid}/next"), ("POST", "/leads/{cid}/tags"),
-    ("POST", "/notes/sync"), ("POST", "/notes/{nid}/hide"), ("GET", "/notes/{nid}/audio"),
+    ("POST", "/notes/sync"), ("POST", "/notes/audio"), ("POST", "/notes/{nid}/hide"), ("GET", "/notes/{nid}/audio"),
 }
 MANAGER_STATUSES = list(STAGES)
 

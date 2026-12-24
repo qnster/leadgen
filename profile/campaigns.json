@@ -29,7 +29,7 @@
       "process_hire": 90, "manual_hire": 80, "acquisition": 65, "new_ops_head": 55, "ens_route": 50,
       "new_site": 45, "fleet_growth": 35, "ops_hire": 25, "manual_site": 20
     },
-    "first": 55,
+    "first": 50,
     "second": 35
   }
 ]

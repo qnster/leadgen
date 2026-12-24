@@ -4,13 +4,13 @@
 {% from "_avatar.html" import user_avatar %}
 {% from "_notes.html" import note_btn with context %}
 {% from "_macros.html" import channel_icons, tag_chips with context %}
-{% from "_campaign.html" import camp_switch, stage_select with context %}
+{% from "_campaign.html" import stage_select with context %}
 {% macro sort_link(key, label) -%}
   {%- set args = request.query_params.multi_items()|rejectattr(0, 'equalto', 'sort')|list -%}
   <a href="?{% for k, v in args %}{{ k }}={{ v|urlencode }}&{% endfor %}sort={{ key }}" style="color:inherit">{{ label }}{{ ' ↓' if f.sort == key }}</a>
 {%- endmacro %}
 <div class="row" style="margin-bottom:12px">
-  <h1 style="margin:0">{{ _(STAGES[f.stage][0]) if f.stage in STAGES else _('Все лиды') if f.stage == 'all' else _('В работе') }} <span class="muted">{{ total }}</span></h1><div class="spacer"></div>{{ camp_switch(cur, switch, '/leads', 'filters') }}{% if is_admin %}{% include '_filter_btn.html' %}{% endif %}
+  <h1 style="margin:0">{{ _(STAGES[f.stage][0]) if f.stage in STAGES else _('Все лиды') if f.stage == 'all' else _('В работе') }} <span class="muted">{{ total }}</span></h1><div class="spacer"></div>{% if is_admin %}{% include '_filter_btn.html' %}{% endif %}
 </div>
 
 {% if due %}<p style="margin:0 0 12px"><a class="pill {{ 'accent' if request.query_params.get('due') else 'warn' }}" href="/leads{{ '' if request.query_params.get('due') else '?due=1' }}">{{ _('Требуют внимания ·') }} {{ due|length }}{{ ' ×' if request.query_params.get('due') }}</a></p>{% endif %}

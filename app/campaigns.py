@@ -1,13 +1,13 @@
 """Кампании: поиск под конкретный рынок со своими требованиями и своей силой сигналов.
 
-Сила (0–100) = повод написать сейчас (до 50) + деньги и рост (до 35) + контакт ЛПРа (до 15).
+Сила (0–100) складывается из частей PARTS: запрос, найм, реклама, инвестиции, соцсети, контакт.
 Описание кампании, веса поводов и пороги — в profile/campaigns.json.
 
 Данные лида кампании лежат в audit["camp"]: city, size, role, role_ru, question, question_ru, russia_office,
 about = {does, markets, head, area}, contacts = [{kind, value, name, role, level: lpr/company, source}],
 sent = {id контакта: дата}, texts = [{kind, tr, ru, next_tr, next_ru}] (см. texts.py),
-checks = {ads_google, ads_meta, social_active: true/false; contact: personal/named/generic/none}.
-Чего нет в checks — «не проверено» и баллов не даёт.
+facts — автоматические проверки (checks.py), checks — ответы человека: {ads_google, ads_meta, social_active: true/false;
+contact: personal/named/generic/none}. Неизвестное баллов не даёт.
 """
 import hashlib
 import json
@@ -58,11 +58,14 @@ def set_status(db: Session, c: Company, status: str) -> None:
 VACANCY = ("process_hire", "manual_hire", "ops_hire")
 NO_DECAY = ("ens_route", "manual_site")                 # правило и вид сайта не устаревают
 RELIABILITY = {"origin": 1.0, "retold": 0.8, "headline": 0.5, "undated": 0.5}
-CONTACT_POINTS = {"personal": 15, "named": 8, "generic": 4, "none": 0}
+# Сила (0–100): часть → (название, максимум). Главное — подтверждённый запрос и найм
+PARTS = {"demand": ("Запрос", 40), "hiring": ("Найм", 20), "ads": ("Реклама", 12), "invest": ("Инвестиции", 12),
+         "social": ("Соцсети", 8), "contact": ("Контакт", 8)}
+CONTACT_POINTS = {"personal": 8, "named": 5, "generic": 2, "none": 0}
 CONTACT_LABELS = {"personal": "личный LinkedIn или мессенджер", "named": "имя и должность на сайте",
                   "generic": "только общий телефон или почта", "none": "не нашли"}
-CHECKS = {"ads_google": ("Реклама в Google", 4), "ads_meta": ("Реклама в Facebook или Instagram", 4),
-          "social_active": ("Посты в соцсетях за 30 дней", 3)}
+CHECKS = {"ads_google": "Реклама в Google", "ads_meta": "Реклама в Facebook или Instagram",
+          "social_active": "Посты в соцсетях за 30 дней"}      # это может отметить и человек
 
 
 @lru_cache
@@ -101,11 +104,28 @@ def _reasons(company: Company, camp: dict) -> list[tuple[float, object]]:
     return sorted(out, key=lambda x: -x[0])
 
 
+def facts(company: Company) -> dict:
+    """Проверки лида: {ключ: {v, by, ...}}. Ответ человека важнее автоматического. v: true, false, "hint" или None."""
+    d = data(company)
+    auto, mine = d.get("facts") or {}, d.get("checks") or {}
+    out = {k: dict(auto.get(k) or {"v": None}) for k in ("ads_meta", "ads_google", "social_active", "investment", "court", "sanctions")}
+    for k in CHECKS:
+        if isinstance(mine.get(k), bool):
+            out[k] = {"v": mine[k], "by": "me"}
+    return out
+
+
+def unknown(company: Company) -> list[str]:
+    """Что программа не смогла узнать сама: спрашиваем человека."""
+    f = facts(company)
+    return [k for k in CHECKS if f[k]["v"] in (None, "hint")]
+
+
 def breakdown(company: Company) -> dict:
-    """Из чего сложилась сила: баллы по частям и строки-объяснения."""
-    camp = get(company.campaign)
+    """Из чего сложилась сила: баллы по частям (PARTS) и строки-объяснения."""
+    camp, f = get(company.campaign), facts(company)
     reasons = _reasons(company, camp)
-    reason, lines = 0.0, []
+    parts, lines = dict.fromkeys(PARTS, 0), []
     if reasons:
         top, s = reasons[0]
         bonus = 0
@@ -114,30 +134,32 @@ def breakdown(company: Company) -> dict:
             bonus += 10
         if any(x.type != s.type for _, x in reasons[1:]):
             bonus += 10
-        reason = min(100, top + bonus) / 2
-        lines.append((SIGNAL_LABELS.get(s.type, s.type), round(reason)))
-    growth = 0
+        parts["demand"] = round(min(100, top + bonus) / 100 * PARTS["demand"][1], 1)
+        lines.append((SIGNAL_LABELS.get(s.type, s.type), round(parts["demand"])))
     hired = max([int((s.detail or {}).get("count") or 0) for s in company.signals
                  if s.type == "hiring_any" and _freshness(s) > 0] or [0])
+    if not hired and any(s.type in VACANCY for _, s in reasons):   # повод сам и есть вакансия
+        hired = 1
     if hired:
-        pts = 12 if hired >= 6 else 8 if hired >= 3 else 4
-        growth += pts
-        lines.append((f"Нанимают, вакансий: {hired}", pts))
+        parts["hiring"] = 20 if hired >= 6 else 15 if hired >= 3 else 10
+        lines.append((f"Нанимают, вакансий: {hired}", parts["hiring"]))
+    meta, google = f["ads_meta"]["v"], f["ads_google"]["v"]
+    parts["ads"] = 12 if meta is True else 8 if google is True else 4 if meta == "hint" else 0
+    if parts["ads"]:
+        lines.append(("Реклама в Facebook или Instagram" if meta is True else "Реклама в Google" if google is True
+                      else "На сайте есть рекламная метка Facebook", parts["ads"]))
     ages = [_age(s) for s in company.signals if s.type == "investment" and (s.detail or {}).get("verified")]
     if ages and min(ages) <= 365:
-        pts = 12 if min(ages) <= 183 else 6
-        growth += pts
-        lines.append(("Инвестиции", pts))
-    checks = data(company).get("checks") or {}
-    for key, (label, pts) in CHECKS.items():
-        if checks.get(key):
-            growth += pts
-            lines.append((label, pts))
-    contact = CONTACT_POINTS.get(checks.get("contact"), 0)
-    if contact:
-        lines.append(("Контакт ЛПРа: " + CONTACT_LABELS[checks["contact"]], contact))
-    return {"reason": round(reason, 1), "growth": growth, "contact": contact,
-            "total": round(reason + growth + contact, 1), "lines": lines,
+        parts["invest"] = 12 if min(ages) <= 183 else 6
+        lines.append(("Инвестиции", parts["invest"]))
+    if f["social_active"]["v"] is True:
+        parts["social"] = PARTS["social"][1]
+        lines.append(("Посты в соцсетях за 30 дней", parts["social"]))
+    level = (data(company).get("checks") or {}).get("contact")
+    parts["contact"] = CONTACT_POINTS.get(level, 0)
+    if parts["contact"]:
+        lines.append(("Контакт ЛПРа: " + CONTACT_LABELS[level], parts["contact"]))
+    return {"parts": parts, "total": round(sum(parts.values()), 1), "lines": lines, "hired": hired,
             "top": reasons[0][1] if reasons else None, "others": [s for _, s in reasons[1:]]}
 
 
@@ -230,7 +252,7 @@ def search_url(company: Company) -> str:
 def card(company: Company) -> dict:
     rows = contacts(company)
     return {"c": company, "d": data(company), "b": breakdown(company), "links": _links(company), "search": search_url(company),
-            "checks": data(company).get("checks") or {}, "contacts": rows, "texts": variants(company)}
+            "facts": facts(company), "ask": unknown(company), "contacts": rows, "texts": variants(company)}
 
 
 REPEAT_DAYS = 7
@@ -301,6 +323,11 @@ def scan_progress(db: Session, cid: str) -> dict | None:
         return None
     v = row.value
     return {"checked": len(v.get("done") or {}), "total": v.get("total") or 0, "finished": bool(v.get("finished")), "stop": v.get("stop")}
+
+
+def about(db: Session) -> list[dict]:
+    """Для окна «О кампании»: описание и ход поиска."""
+    return [{"camp": k, "scan": scan_progress(db, k["id"])} for k in all_campaigns()]
 
 
 def dashboard(db: Session, only: str = "") -> list[dict]:

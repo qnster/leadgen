@@ -97,6 +97,10 @@ class Settings:
         self.ig_daily_limit = int(os.getenv("IG_DAILY_LIMIT", "10"))
         self.fb_daily_limit = int(os.getenv("FB_DAILY_LIMIT", "10"))
         self.google_places_key = os.getenv("GOOGLE_PLACES_API_KEY", "")
+        # Даты постов в Instagram через официальный API: id своего бизнес-аккаунта и ключ
+        self.ig_user_id = os.getenv("IG_USER_ID", "")
+        self.ig_token = os.getenv("IG_TOKEN", "")
+        self.db_limit_mb = int(os.getenv("DB_LIMIT_MB", "430"))
 
         # Уведомления о горячих лидах: бот от @BotFather (бесплатно); chat id подхватывается в «Настройках»
         self.tg_notify_bot_token = os.getenv("TG_NOTIFY_BOT_TOKEN", "")

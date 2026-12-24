@@ -79,11 +79,35 @@ _TABLE = """
 Открыть {name} | Open {name} | Aç: {name}
 Позвонил | Called | Arandı
 Отправлено | Sent | Gönderildi
+Запрос | Request | Talep
+Найм | Hiring | İşe alım
+Реклама | Ads | Reklam
+Инвестиции | Investment | Yatırım
+Соцсети | Social media | Sosyal medya
+вакансий: {n} | open jobs: {n} | açık ilan: {n}
+последняя {d} | last seen {d} | son görülme {d}
+последний {d} | last post {d} | son paylaşım {d}
+отметили вы | marked by you | siz işaretlediniz
+на сайте нет соцсетей | no social media on the website | sitede sosyal medya yok
+нужно посмотреть | needs a look | bakılması gerekiyor
+Инвестиции в новостях | Investment in the news | Haberlerde yatırım
+Санкции ЕС | EU sanctions | AB yaptırımları
+Банкротство в новостях | Bankruptcy in the news | Haberlerde iflas
+Уточнить: {n} | To check: {n} | Kontrol edilecek: {n}
+В телефоне закончилось место. Удалите лишнее и попробуйте снова. | Your phone is out of space. Delete something and try again. | Telefonda yer kalmadı. Yer açıp tekrar deneyin.
+Не получилось начать запись. Попробуйте ещё раз. | Could not start recording. Please try again. | Kayıt başlatılamadı. Tekrar deneyin.
+Закончилось место в телефоне. Записанное сохранено: {t}. Освободите место, чтобы записывать дальше. | Your phone ran out of space. Saved so far: {t}. Free up space to keep recording. | Telefonda yer kalmadı. Kaydedilen süre: {t}. Devam etmek için yer açın.
+Запись прервалась из-за ошибки. Всё, что успело записаться, сохранено. | Recording stopped because of an error. Everything recorded so far is saved. | Kayıt bir hata nedeniyle durdu. O ana kadar kaydedilenler saklandı.
+Достигнут предел в 3 часа. Запись сохранена. | The 3-hour limit is reached. The recording is saved. | 3 saatlik sınıra ulaşıldı. Kayıt saklandı.
+Микрофон занят или приложение свёрнуто: звук сейчас не пишется | The microphone is busy or the app is in the background: sound is not being recorded | Mikrofon meşgul veya uygulama arka planda: şu anda ses kaydedilmiyor
+Сначала нажмите «Готово» | Press Done first | Önce Tamam'a basın
+Удалить эту запись? | Delete this recording? | Bu kayıt silinsin mi?
+прервана: закончилось место | cut off: no space left | kesildi: yer kalmadı
+прервана из-за ошибки | cut off by an error | hata nedeniyle kesildi
+на сервере нет места, запись в телефоне | server is full, kept on this device | sunucuda yer yok, kayıt cihazda
 Надиктовать | Record voice | Sesli kaydet
 Готово | Done | Tamam
 Отмена | Cancel | İptal
-Сохранено на телефоне. Отправится, когда появится сеть | Saved on this device. It will be sent when you are online | Cihazda kaydedildi. İnternet gelince gönderilecek
-ждёт сети | waiting to send | gönderilmeyi bekliyor
 не отправлена: лид уже не ваш | not sent: this lead is no longer yours | gönderilmedi: bu aday artık sizde değil
 удалена у сотрудника | deleted by the employee | çalışan sildi
 Удалить у себя | Delete for me | Benden sil
@@ -91,7 +115,6 @@ _TABLE = """
 Без сети эту запись не послушать | This recording needs an internet connection | Bu kaydı dinlemek için internet gerekli
 Запись голоса здесь не работает | Voice recording does not work here | Ses kaydı burada çalışmıyor
 Разрешите доступ к микрофону | Allow access to the microphone | Mikrofon erişimine izin verin
-Не сохранилось: в телефоне нет места | Not saved: no space left on the device | Kaydedilmedi: cihazda yer yok
 Нет сети. Заметки сохранятся на телефоне и отправятся сами. | You are offline. Notes are kept on this device and sent automatically. | İnternet yok. Notlar cihazda saklanır ve kendiliğinden gönderilir.
 Заметка | Note | Not
 Напишите заметку | Write a note | Not yazın
@@ -138,15 +161,10 @@ _TABLE = """
 дата не указана | no date given | tarih belirtilmemiş
 Источник ↗ | Source ↗ | Kaynak ↗
 Повода написать пока нет. | No reason to write yet. | Henüz yazmak için bir neden yok.
-Повод | Reason | Neden
-Рост | Growth | Büyüme
 Контакт | Contact | İletişim
 Есть офис в России: программы для управления бизнесом туда поставлять нельзя. | Has an office in Russia: business management software must not be supplied there. | Rusya'da ofisi var: oraya işletme yönetim yazılımı sağlanamaz.
 есть | yes | var
 нет | no | yok
-Перед письмом: | Before writing: | Yazmadan önce:
-банкротства ↗ | bankruptcies ↗ | iflas kayıtları ↗
-санкции ЕС ↗ | EU sanctions ↗ | AB yaptırımları ↗
 Действия | Actions | İşlemler
 Ответили | Replied | Yanıt verdi
 Контакты | Contacts | İletişim
