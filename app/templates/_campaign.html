@@ -19,7 +19,7 @@
   {% if sent %}<div class="ct-cta"><span class="sent-mark">✓ Отправлено {{ k.sent[8:10] }}.{{ k.sent[5:7] }}</span>
     <form method="post" action="/leads/{{ c.id }}/contact-sent"><input type="hidden" name="contact" value="{{ k.id }}"><input type="hidden" name="next" value="{{ next }}"><button name="on" value="0" class="link-btn">отменить</button></form></div>
   {% else %}<div class="ct-cta">
-    <a class="btn primary step-open" href="{{ k.url }}" {% if k.kind not in ('phone', 'email') %}target="_blank" rel="noopener"{% endif %} onclick="openContact(this)">{{ 'Позвонить' if k.kind == 'phone' else ('Скопировать и ' if t else '') ~ ('найти в LinkedIn' if k.search else 'написать письмо' if k.kind == 'email' else 'открыть ' ~ kind.label) }}{{ ' ↗' if k.kind not in ('phone', 'email') }}</a>
+    <a class="btn primary step-open" href="{{ k.url }}" {% if k.kind not in ('phone', 'email') %}target="_blank" rel="noopener"{% endif %} onclick="openContact(this)">{{ 'Позвонить' if k.kind == 'phone' else ('Скопировать и ' if t else '') ~ ('найти в LinkedIn' if k.search else 'написать письмо' if k.kind == 'email' else 'открыть ' ~ kind.label) }}{{ ' ↗' if k.kind not in ('phone', 'email') }}</a>
     <form method="post" action="/leads/{{ c.id }}/contact-sent" class="step-sent" onsubmit="takeText(this)"><input type="hidden" name="contact" value="{{ k.id }}"><input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="text">
       <button name="on" value="1" class="btn-sent">✓ {{ 'Позвонил' if k.kind == 'phone' else 'Отправлено' }}</button></form>
     {% if t %}<button type="button" class="icon-btn" title="Скопировать текст" aria-label="Скопировать текст" onclick="copyMsg(this)">⧉</button>{% endif %}

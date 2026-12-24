@@ -321,3 +321,4 @@ button.ct.done::after{content:"✓";position:absolute;right:-6px;bottom:-5px;wid
 .pick{display:block;width:100%;text-align:left;margin-top:6px;white-space:normal}.pick b{display:block}
 .pick.yes{border-color:var(--ok)}
 .ct-panel .again{display:none}.ct-panel.opened .again{display:inline}
+.ct-cta .step-open{flex:1 1 180px;max-width:max-content}.ct-cta .icon-btn{flex-shrink:0}
