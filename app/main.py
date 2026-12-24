@@ -92,12 +92,12 @@ app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, max_age=14
 app.mount("/static", StaticFiles(directory=BASE_DIR / "app" / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "app" / "templates")
 from . import niches as niches_mod  # noqa: E402
-from .scoring import QUALITY, explain as explain_score  # noqa: E402
+from .scoring import explain as explain_score  # noqa: E402
 
 from . import channels as channels_mod  # noqa: E402
 from .models import TAG_SUGGESTIONS  # noqa: E402
 
-templates.env.globals.update(QUALITY=QUALITY, explain_score=explain_score, niche_label=niches_mod.label,
+templates.env.globals.update(explain_score=explain_score, niche_label=niches_mod.label,
                              NICHES=niches_mod.all_niches, CHANNELS=channels_mod.CHANNELS,
                              channels_of=channels_mod.available, TAG_SUGGESTIONS=TAG_SUGGESTIONS)
 from .people import people_of as _people_of  # noqa: E402
@@ -384,7 +384,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     if p.get("stage") and p["stage"] != "linkedin_task":
         return RedirectResponse(f"/leads?{p}", status_code=303)
     cur, admin = _pick_campaign(request), request.state.user.role == "superadmin"
-    f = {"q": p.get("q", ""), "tier": p.get("tier", ""), "sort": p.get("sort", ""), "stage": "linkedin_task",
+    f = {"q": p.get("q", ""), "sort": p.get("sort", ""), "stage": "linkedin_task",
          "owner": p.get("owner", "") if admin else ""}
     groups, other = campaigns.fresh(db, cur, *_lead_filter(f), sort=f["sort"])
     ctx = {}
@@ -412,15 +412,13 @@ def _lead_filter(f: dict) -> list:
     out = []
     if f["q"]:
         out.append(or_(Company.domain.ilike(f"%{f['q']}%"), Company.name.ilike(f"%{f['q']}%")))
-    if f["tier"]:
-        out.append(Company.tier == f["tier"])
     if f["owner"] == "none" or f["owner"].isdigit():
         out.append(Company.owner_id.is_(None) if f["owner"] == "none" else Company.owner_id == int(f["owner"]))
     return out
 
 
 @app.get("/leads", response_class=HTMLResponse, dependencies=[Depends(auth)])
-def leads(request: Request, tier: str = "", country: str = "", signal: str = "", q: str = "",
+def leads(request: Request, country: str = "", signal: str = "", q: str = "",
           sort: str = "", analyzed: str = "", niche: str = "", db: Session = Depends(get_db)):
     statuses = [s for s in request.query_params.getlist("status") if s]
     stmt = select(Company).where(Company.is_demo.is_(False)) if not request.query_params.get("demo") else select(Company)
@@ -460,7 +458,7 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
     owner = request.query_params.get("owner", "")
     if tag:
         stmt = stmt.where(Company.tags.ilike(f"%{tag}%"))
-    stmt = stmt.where(*_lead_filter({"q": q, "tier": tier, "owner": owner}))
+    stmt = stmt.where(*_lead_filter({"q": q, "owner": owner}))
     quality = case({"A": 0, "B": 1, "C": 2}, value=Company.tier, else_=3)
     order = {
         "quality": [quality, Company.fit.is_(None), Company.score.desc().nullslast()],
@@ -481,7 +479,7 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
                       .limit(500)).all()
     countries = sorted({c for (c,) in db.execute(select(Company.country).distinct()).all() if c})
     return render(request, db, "leads.html", cur=campaign, switch=campaigns.switcher(db, done), rows=rows, countries=countries, total=total, sorts=LEAD_SORTS,
-                  f={"stage": stage, "tier": tier, "country": country, "signal": signal,
+                  f={"stage": stage, "country": country, "signal": signal,
                                     "q": q, "sort": sort, "analyzed": analyzed, "niche": niche,
                                     "campaign": campaign, "owner": owner})
 
@@ -1194,7 +1192,7 @@ def leads_csv(request: Request, db: Session = Depends(get_db)):
     from .people import best as best_person
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["company", "domain", "country", "niche", "quality", "score", "status", "tags", "decision_maker",
+    w.writerow(["company", "domain", "country", "niche", "score", "status", "tags", "decision_maker",
                 "title", "linkedin", "emails", "next_step", "next_at", "deal_value", "last_note"])
     statuses = [s for s in request.query_params.getlist("status") if s]
     stmt = select(Company).where(Company.is_demo.is_(False), or_(Company.fit.isnot(None), Company.campaign.isnot(None)))
@@ -1207,7 +1205,7 @@ def leads_csv(request: Request, db: Session = Depends(get_db)):
         stmt = stmt.where(Company.status.in_(campaigns_mod.STAGES[request.query_params["stage"]][1]))
     for c in db.scalars(stmt.order_by(Company.score.desc()).limit(5000)).all():
         p = best_person(c) or {}
-        w.writerow([c.name, c.domain, c.country, niches_mod.label(c.niche), QUALITY.get(c.tier, ""),
+        w.writerow([c.name, c.domain, c.country, niches_mod.label(c.niche),
                     round(c.score or 0), STATUS_LABELS.get(c.status, c.status), c.tags or "", p.get("name") or "",
                     p.get("title") or "", p.get("linkedin") or "", " ".join(ct.email for ct in c.contacts[:3]),
                     c.next_step or "", c.next_at.strftime("%Y-%m-%d") if c.next_at else "",
@@ -1627,7 +1625,7 @@ def notify_connect(request: Request, db: Session = Depends(get_db)):
         return back(request, "/settings", f"Telegram не ответил: {exc}")
     if not chat:
         return back(request, "/settings", "Бот пока не получил сообщений: откройте его в Telegram и нажмите Start")
-    notify.send(db, "Лидогенератор подключён: сюда будут приходить горячие лиды.")
+    notify.send(db, "Лидогенератор подключён: сюда будут приходить новости о лидах.")
     return back(request, "/settings", "Уведомления подключены — проверьте Telegram")
 
 

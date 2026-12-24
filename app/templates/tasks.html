@@ -46,7 +46,7 @@
   {% for x in items %}{{ camp_card(x, '/#lead-' ~ x.c.id) }}{% endfor %}{% endif %}{% endfor %}
 </section>{% endfor %}
 {% if other and not is_admin %}<div class="card"><h2>{{ _('Другие лиды') }}</h2>
-  {% for c in other %}<div class="row line"><a href="/leads/{{ c.id }}" class="grow">{{ c.name or c.domain }}</a><span class="pill">{{ _(QUALITY.get(c.tier, _('не оценён'))) }}</span></div>{% endfor %}</div>{% endif %}
+  {% for c in other %}<div class="row line"><a href="/leads/{{ c.id }}" class="grow">{{ c.name or c.domain }}</a>{% if c.score %}<span class="pill">{{ _('Сила') }} {{ c.score|round|int }}</span>{% endif %}</div>{% endfor %}</div>{% endif %}
 {% if not groups and (is_admin or not other) %}<div class="card empty"><b>{{ _('Новых лидов нет') }}</b><div class="muted">{{ 'Новые компании появятся здесь после поиска или загрузки.' if is_admin else _('Когда вам назначат новых, они появятся здесь.') }}</div></div>{% endif %}
 {% if hot or plan or tasks %}
 <details class="card" id="other" {{ 'open' if hot or plan }}>

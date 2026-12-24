@@ -30,18 +30,15 @@ _TABLE = """
 Требуют внимания · | Need attention · | İlgi bekleyenler ·
 ответили или пора повторить | replied or time to follow up | yanıt verdi veya tekrar yazma zamanı
 Другие лиды | Other leads | Diğer adaylar
-не оценён | not rated | puanlanmadı
 Новых лидов нет | No new leads | Yeni aday yok
 Когда вам назначат новых, они появятся здесь. | Leads assigned to you will appear here. | Size atanan adaylar burada görünür.
 Пишем первым | Contact first | Önce bunlara yazın
 Вторая очередь | Second priority | İkinci öncelik
 Сначала уточнить размер | Check company size first | Önce şirket büyüklüğünü kontrol edin
 Слабый сигнал | Weak signal | Zayıf sinyal
-Любое качество | Any quality | Tüm kaliteler
 Показать | Show | Göster
 сбросить | reset | sıfırla
 Статусы: | Statuses: | Durumlar:
-Качество | Quality | Kalite
 Компания | Company | Şirket
 Страна | Country | Ülke
 Главный сигнал | Main signal | Ana sinyal
@@ -173,9 +170,6 @@ Email | Email | E-posta
 Реклама в Google | Google ads | Google reklamları
 Реклама в Facebook или Instagram | Facebook or Instagram ads | Facebook veya Instagram reklamları
 Посты в соцсетях за 30 дней | Social media posts in the last 30 days | Son 30 günde sosyal medya paylaşımı
-Горячий | Hot | Sıcak
-Тёплый | Warm | Ilık
-Холодный | Cold | Soğuk
 Новая | New | Yeni
 Нужен домен | Domain needed | Alan adı gerekli
 Обогащена | Enriched | Bilgiler tamamlandı
@@ -209,8 +203,6 @@ Email | Email | E-posta
 follow-up | follow-up | takip
 не сейчас | not now | şimdi değil
 партнёр | partner | iş ortağı
-горячий | hot | sıcak
-холодный | cold | soğuk
 нет ЛПР | no decision maker | karar verici yok
 нет контакта | no contact | iletişim yok
 отказ | declined | ret

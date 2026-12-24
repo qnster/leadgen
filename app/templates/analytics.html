@@ -14,7 +14,7 @@
 <div class="card">
   <h2>Ниши</h2>
   <table>
-    <tr><th>Ниша</th><th class="num">Стартовый вес</th><th class="num">Компаний</th><th class="num">Проанализировано</th><th class="num">Средний fit</th><th class="num">Тёплых и горячих</th><th class="num">Контакт</th><th class="num">Успех</th><th class="num">По ответам</th></tr>
+    <tr><th>Ниша</th><th class="num">Стартовый вес</th><th class="num">Компаний</th><th class="num">Проанализировано</th><th class="num">Средний fit</th><th class="num">Сильных</th><th class="num">Контакт</th><th class="num">Успех</th><th class="num">По ответам</th></tr>
     {% for r in niche_rows %}
     <tr><td><a href="/leads?niche={{ r.key if r.key != 'unknown' else '' }}">{{ r.label }}</a></td>
       <td class="num">{{ '%.2f'|format(r.weight) if r.weight is not none else '—' }}</td>

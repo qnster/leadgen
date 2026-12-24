@@ -5,7 +5,7 @@
 {% from "_campaign.html" import camp_card, stage_select with context %}
 <div class="row" style="margin-bottom:12px">
   <h1 style="margin:0">{{ c.name or c.domain }}</h1>
-  {% if c.tier %}<span class="pill {{ 'ok' if c.tier == 'A' else 'accent' if c.tier == 'B' else '' }}">{{ _(QUALITY[c.tier]) }} · {{ c.score|round|int }}</span>{% endif %}
+  {% if c.score and not card %}<span class="pill">{{ _('Сила') }} {{ c.score|round|int }}</span>{% endif %}
   <div class="spacer"></div>
   {% if not camp and is_admin %}<form method="post" action="/leads/{{ c.id }}/process"><button>{{ _('Обработать заново') }}</button></form>{% endif %}
   {% if not card %}{% from "_notes.html" import note_btn with context %}{{ note_btn(c) }}{{ stage_select(c) }}{% endif %}
@@ -32,7 +32,7 @@
     <div class="card">
       {% set why = explain_score(c) %}
       {% if why %}<div class="small" style="margin-bottom:12px;padding:10px;background:var(--bg);border-radius:8px">
-        <b>Почему {{ QUALITY.get(c.tier, '').lower() }}:</b>{% for line in why %}<div>• {{ line }}</div>{% endfor %}</div>{% endif %}
+        <b>Из чего складывается сила:</b>{% for line in why %}<div>• {{ line }}</div>{% endfor %}</div>{% endif %}
       <h2>Бриф</h2>
       <dl class="kv">
         <dt>Сайт</dt><dd><a href="https://{{ c.domain }}" target="_blank" rel="noopener">{{ c.domain }}</a></dd>
@@ -170,7 +170,7 @@
       </dl>
       <p class="small">Страница для клиента: <a href="{{ audit_url }}" target="_blank" rel="noopener">{{ audit_url }}</a>
         {% if settings.prospect_base_url %}<br>Ссылка для писем: {{ settings.prospect_base_url }}/a/{{ c.audit_token }}{% endif %}
-        <br><span class="muted">Когда лид её открывает, вы получаете уведомление, а лид поднимается в «горячие».</span></p>
+        <br><span class="muted">Когда лид её открывает, вы получаете уведомление, а сила лида растёт.</span></p>
     </div>
     <div class="card">
       <h2>Соцсети и мессенджеры</h2>

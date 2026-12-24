@@ -27,7 +27,7 @@
 <div class="card" style="padding:0;overflow-x:auto">
 <table{{ ' class="mgr"'|safe if not is_admin }}>
   <tr>{% if is_admin %}<th><input type="checkbox" aria-label="{{ _('Выбрать всех') }}" onclick="document.querySelectorAll('.sel').forEach(c => c.checked = this.checked); upd()"></th>{% endif %}
-    <th>{{ _('Качество') }}</th><th>{{ sort_link('name', _('Компания')) }}</th>
+    <th>{{ sort_link('name', _('Компания')) }}</th>
     <th>{{ _('Главный сигнал') }}</th><th class="num">{{ sort_link('score', _('Сила')) }}</th><th>{{ sort_link('status', _('Статус')) }}</th>{% if is_admin %}<th>{{ _('Ответственный') }}</th>{% endif %}<th>{{ sort_link('new', _('Добавлена')) }}</th></tr>
   {% set grp = namespace(cur='') %}
   {% for c in rows %}
@@ -36,13 +36,10 @@
   {% set sig = c.primary_signal or ((c.signals|sort(attribute='strength', reverse=true)|first).type if c.signals else None) %}
   <tr>
     {% if is_admin %}<td><input type="checkbox" class="sel" name="ids" aria-label="Выбрать {{ c.name or c.domain }}" value="{{ c.id }}" onchange="upd()"></td>{% endif %}
-    <td>{% if c.tier %}<span class="pill {{ 'ok' if c.tier == 'A' else 'accent' if c.tier == 'B' else '' }}"
-          title="{{ _('Предварительно — по сигналам, AI ещё не анализировал. ') if c.fit is none and not c.campaign }}{{ explain_score(c)|join(' · ') if is_admin }}">{{ _(QUALITY[c.tier]) }}{{ _(' (предв.)') if c.fit is none and not c.campaign }}</span>
-        {% else %}<span class="pill" title="{{ _('Нет сигналов и AI ещё не анализировал') }}">{{ _('не оценён') }}</span>{% endif %}</td>
     <td><a href="/leads/{{ c.id }}" class="lead-name">{{ c.name or c.domain }}</a> {{ tag_chips(c) }}
       <div class="small muted">{{ c.domain }}</div></td>
     <td class="small">{{ _(SIGNAL_LABELS.get(sig, '—')) }}<div class="muted">{{ _('сигналов:') }} {{ c.signals|length }}</div></td>
-    <td class="num">{{ c.score|round|int if c.score else '—' }}</td>
+    <td class="num"{% if is_admin %} title="{{ explain_score(c)|join(' · ') }}"{% endif %}>{{ c.score|round|int if c.score else '—' }}</td>
     <td><div class="stage-cell">{{ note_btn(c) }}{{ stage_select(c) }}</div>{% if due and c.id in due %}<div class="pill warn" style="margin-top:4px">{{ _(due[c.id]) }}</div>{% endif %}{% if c.error %}<div class="small" style="color:var(--bad)">{{ c.error[:60] }}</div>{% endif %}</td>
     {% if is_admin %}<td class="small"><span class="owner-link">{{ user_avatar(c.owner_id, owner_names.get(c.owner_id)) }}{% if team %}<select class="owner" data-id="{{ c.id }}" autocomplete="off" aria-label="Ответственный: {{ c.name or c.domain }}" onchange="setOwner(this)"><option value="">Не назначен</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
         {% if c.owner_id is not none and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} (заблокирован)</option>{% endif %}</select>{% else %}<a href="/team">Добавить</a>{% endif %}</span></td>{% endif %}

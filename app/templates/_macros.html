@@ -44,7 +44,7 @@
       <div class="row" style="gap:8px">
         {% if index %}<span class="muted small">#{{ index }}</span>{% endif %}
         <a href="/leads/{{ c.id }}" class="lead-name">{{ t.brand }}</a>
-        <span class="pill {{ 'ok' if c.tier == 'A' else 'accent' if c.tier == 'B' else '' }}">{{ QUALITY.get(c.tier, '—') }} · {{ (c.score or 0)|round|int }}</span>
+        <span class="pill">Сила {{ (c.score or 0)|round|int }}</span>
         {% if t.all_not_found %}<span class="pill bad">контакты не найдены</span>{% endif %}
         {% if t.done_today %}<span class="pill ok">✓ сделано сегодня</span>
         {% elif t.followup %}<span class="pill warn">пора повторить · писали {{ t.last.strftime('%d.%m') }}</span>

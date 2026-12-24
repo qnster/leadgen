@@ -389,7 +389,7 @@ def daily_digest(db: Session, log=print) -> None:
     views = db.query(Event).filter(Event.kind.in_(["audit_view", "prototype_view"]), Event.created_at >= since).count()
     tasks = db.query(Company).filter(Company.status == "linkedin_task").count()
     text = (f"Лидогенератор, сводка за сутки:\n• ответов: {replies}\n• просмотров аудита/прототипа: {views}\n"
-            f"• горячих лидов в работе: {hot}\n• писем ждут проверки: {drafts}\n• ручных задач: {tasks}")
+            f"• сильных лидов в работе: {hot}\n• писем ждут проверки: {drafts}\n• ручных задач: {tasks}")
     channel = notify.send(db, text + f"\n{settings.public_base_url}")
     log(f"Сводка отправлена: {channel}")
 

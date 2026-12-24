@@ -364,7 +364,7 @@ td select.stage{min-height:34px;font-size:13px;padding-top:4px;padding-bottom:4p
 @media (max-width:900px){.toolbar{display:none}}
 .login .lang{float:right}
 .tabbar a{position:relative}.tabbar .badge{position:absolute;top:4px;left:calc(50% + 8px);font-style:normal}
-@media (max-width:900px){.mgr tr>:nth-child(3),.mgr tr>:nth-child(6){display:none}}
+@media (max-width:900px){.mgr tr>:nth-child(2),.mgr tr>:nth-child(5){display:none}}
 /* назначение лидов менеджерам */
 .lead-head .sel{width:20px;height:20px;margin:0;flex-shrink:0;accent-color:var(--accent);cursor:pointer}
 .lead-head .sel{align-self:center}
@@ -406,7 +406,7 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .tip>summary:hover,.tip[open]>summary{color:var(--accent);border-color:var(--accent)}
 .tip>summary::after{content:"";position:absolute;inset:-9px}
 .msg-field{position:relative}.tip{position:static}.tip>summary{position:relative}.tip .menu-box{right:auto;left:0;top:calc(100% + 6px);width:max-content;max-width:min(340px,75vw);padding:10px 12px;font-size:14px;line-height:1.4}
-.note-btn{border-color:#e3b008}.note-btn svg{fill:#ffd43b;stroke:#6b4e00;stroke-width:1.6}.note-btn:hover,.note-btn.has{border-color:#e3b008;background:#ffd43b40}
+.note-btn{color:#a08a45;border-color:var(--border)}.note-btn:hover{border-color:#a08a45}.note-btn.has svg{fill:#c9ae5a47}
 .note-btn.wait::after{content:"";position:absolute;right:-4px;top:-4px;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--card)}
 .stage-cell{display:flex;gap:8px;align-items:center}
 .note-modal textarea{width:100%;margin:14px 0 10px;font-size:16px;resize:vertical}
