@@ -28,6 +28,7 @@ RUN_KINDS = {
     "collect_hn": "Сигналы: Hacker News (вакансии, запросы на подрядчика)",
     "rescore": "Пересчитать качество лидов",
     "collect_local": "Малый бизнес (карты)",
+    "collect_tr": "Турция: логистические компании (UTİKAD, вакансии, новости)",
     "messenger": "Мессенджеры: диалоги, отправка, ответы",
     "tick": "Текущая работа: мессенджеры, отправка, ответы",
     "cycle": "Обработка новых лидов + мессенджеры, отправка, ответы",
@@ -516,6 +517,9 @@ def run(kind: str) -> int | None:
             stats["tenders_assessed"] = assess_tenders(db, log)
         if kind in ("collect_local", "full"):
             stats["local"] = local_business.collect(db, log)
+        if kind == "collect_tr":
+            from .collectors import tr_logistics
+            stats["tr"] = tr_logistics.collect(db, log)
         if kind == "full" and memory_mb():
             log(f"Память после сбора: {memory_mb()}")
         if kind in ("rescore", "full"):

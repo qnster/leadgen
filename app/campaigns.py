@@ -22,7 +22,7 @@ from .utils import utcnow
 TODO = ("linkedin_task", "manual_review")               # ждут ручной обработки
 VACANCY = ("process_hire", "manual_hire", "ops_hire")
 NO_DECAY = ("ens_route", "manual_site")                 # правило и вид сайта не устаревают
-RELIABILITY = {"origin": 1.0, "retold": 0.8, "headline": 0.5}
+RELIABILITY = {"origin": 1.0, "retold": 0.8, "headline": 0.5, "undated": 0.5}
 CONTACT_POINTS = {"personal": 15, "named": 8, "generic": 4, "none": 0}
 CONTACT_LABELS = {"personal": "личный LinkedIn или мессенджер", "named": "имя и должность на сайте",
                   "generic": "только общий телефон или почта", "none": "не нашли"}
@@ -119,13 +119,16 @@ def apply(company: Company) -> None:
 def _links(company: Company) -> dict:
     name = company.name or company.domain
     role = data(company).get("role") or "Genel Müdür"
+    social = data(company).get("socials") or {}
     return {"linkedin": "https://www.linkedin.com/search/results/people/?keywords=" + quote_plus(f"{name} {role}"),
             "ads_google": f"https://adstransparency.google.com/?region=TR&domain={quote_plus(company.domain)}",
             "ads_meta": "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=TR"
                         f"&search_type=keyword_unordered&q={quote_plus(name)}",
-            "social_active": "https://www.google.com/search?q="
+            "social_active": social.get("linkedin") or social.get("instagram") or social.get("facebook")
+                             or "https://www.google.com/search?q="
                              + quote_plus(f"{name} (site:linkedin.com/company OR site:instagram.com)"),
-            "court": "https://www.ilan.gov.tr/ilan/tum-ilanlar",
+            "size": "https://www.google.com/search?q=" + quote_plus(f"{name} çalışan sayısı"),
+            "court": data(company).get("court_url") or "https://www.ilan.gov.tr/ilan/tum-ilanlar",
             "sanctions": "https://www.sanctionsmap.eu/"}
 
 
@@ -150,18 +153,40 @@ def _repeat(db: Session, mine: list) -> list[dict]:
     return [{**card(c), "sent_at": due[c.id]} for c in leads]
 
 
-def dashboard(db: Session) -> list[dict]:
+def switcher(db: Session) -> list[dict]:
+    """Кампании для переключателя: {id, name, n}. «none» — лиды вне кампаний, если они есть."""
+    n = dict(db.execute(select(Company.campaign, func.count()).where(Company.is_demo.is_(False))
+                        .group_by(Company.campaign)).all())
+    out = [{"id": c["id"], "name": c["name"], "n": n.get(c["id"], 0)} for c in all_campaigns()]
+    rest = sum(v for k, v in n.items() if not get(k))
+    return out + ([{"id": "none", "name": "Без кампании", "n": rest}] if rest else [])
+
+
+def scan_progress(db: Session, cid: str) -> dict | None:
+    from .models import KV
+    row = db.get(KV, f"{cid}_scan")
+    if not row or not row.value:
+        return None
+    v = row.value
+    return {"checked": len(v.get("done") or {}), "total": v.get("total") or 0, "finished": bool(v.get("finished")), "stop": v.get("stop")}
+
+
+def dashboard(db: Session, only: str = "") -> list[dict]:
     """По каждой кампании: счётчики и лиды на ручную обработку, самые сильные первыми."""
     out = []
     for camp in all_campaigns():
+        if only and camp["id"] != only:
+            continue
         mine = [Company.campaign == camp["id"], Company.is_demo.is_(False)]
         by_status = dict(db.execute(select(Company.status, func.count()).where(*mine).group_by(Company.status)).all())
         rows = db.scalars(select(Company).where(*mine, Company.status.in_(TODO), Company.tier.in_(["A", "B"]))
                           .options(selectinload(Company.signals))
                           .order_by(Company.score.desc(), Company.id).limit(100)).all()
         cards = [card(c) for c in rows]
+        no_size = [x for x in cards if not x["d"].get("size")]     # сначала уточнить размер, потом писать
+        cards = [x for x in cards if x["d"].get("size")]
         watch = db.scalar(select(func.count(Company.id)).where(*mine, Company.status.in_(TODO), Company.tier == "C"))
-        out.append({"camp": camp, "first": [x for x in cards if x["c"].tier == "A"],
+        out.append({"camp": camp, "no_size": no_size, "scan": scan_progress(db, camp["id"]), "first": [x for x in cards if x["c"].tier == "A"],
                     "second": [x for x in cards if x["c"].tier == "B"], "total": sum(by_status.values()),
                     "repeat": _repeat(db, mine),
                     "watch": watch, "awaiting": by_status.get("awaiting", 0) + by_status.get("contacted", 0),

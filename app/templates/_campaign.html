@@ -1,3 +1,13 @@
+{# Переключатель кампаний: одинаковый на дашборде и в лидах, выбор запоминается #}
+{% macro camp_switch(cur, switch, action, form='') -%}
+<label class="camp-switch" title="Кампания"><span aria-hidden="true">🗂</span>
+  {% if form %}<select name="campaign" form="{{ form }}" aria-label="Кампания" onchange="this.form.submit()">
+  {% else %}<select aria-label="Кампания" onchange="location.href = '{{ action }}?campaign=' + this.value">{% endif %}
+    <option value="">Все кампании · {{ switch|sum(attribute='n') }}</option>
+    {% for k in switch %}<option value="{{ k.id }}" {{ 'selected' if cur == k.id }}>{{ k.name }} · {{ k.n }}</option>{% endfor %}
+  </select></label>
+{%- endmacro %}
+
 {# Лид кампании: сила, повод, что написать и ручные проверки #}
 {% macro camp_card(x, next, index=None, open=False, repeat=None) -%}
 {% set c = x.c %}{% set d = x.d %}{% set b = x.b %}{% set s = b.top %}
@@ -5,14 +15,15 @@
   <div class="lead-head">
     <div class="strength {{ c.tier or 'C' }}" title="Сила сигналов, максимум 100"><b>{{ b.total|round|int }}</b><span>сила</span></div>
     <div class="grow">
+      {% if d.reject %}<div class="small bad-text">Отсеяли: {{ d.reject }}</div>{% endif %}
       <div class="row" style="gap:8px">
         {% if index %}<span class="muted small">#{{ index }}</span>{% endif %}
         <a href="/leads/{{ c.id }}" class="lead-name">{{ c.name or c.domain }}</a>
         {% if repeat %}<span class="pill warn">пора повторить · писали {{ repeat.strftime('%d.%m') }}</span>{% endif %}
         {% if d.russia_office %}<span class="pill warn" title="Программы для управления бизнесом нельзя поставлять юрлицам в России">есть офис в России</span>{% endif %}
       </div>
-      <div class="small muted">{{ [d.city, (d.size ~ ' чел.') if d.size else 'размер не проверен']|select|join(' · ') }} · <a href="https://{{ c.domain }}" target="_blank" rel="noopener">{{ c.domain }}</a></div>
-      {% if s %}<div class="reason"><b>{{ SIGNAL_LABELS.get(s.type, s.type) }}</b>{% if s.detected_at %} <span class="muted small">· {{ s.detected_at.strftime('%d.%m.%Y') }}</span>{% endif %}
+      <div class="small muted">{{ [d.city, (d.size ~ ' чел.') if d.size else 'размер неизвестен']|select|join(' · ') }} · <a href="https://{{ c.domain }}" target="_blank" rel="noopener">{{ c.domain }}</a></div>
+      {% if s %}<div class="reason"><b>{{ SIGNAL_LABELS.get(s.type, s.type) }}</b><span class="muted small"> · {{ 'дата не указана' if s.detail and s.detail.undated else s.detected_at.strftime('%d.%m.%Y') if s.detected_at }}</span>
         {% if s.detail and s.detail.quote_ru %}<div>{{ s.detail.quote_ru }}</div>{% endif %}
         {% if s.detail and s.detail.quote %}<div class="small muted">«{{ s.detail.quote }}»</div>{% endif %}
         {% if s.evidence_url %}<a class="small" href="{{ s.evidence_url }}" target="_blank" rel="noopener">Источник ↗</a>{% endif %}</div>
@@ -23,6 +34,13 @@
     </div>
   </div>
 
+  {% if d.court_url %}<div class="camp-more small bad-text">Возможна защита от кредиторов: <a href="{{ d.court_url }}" target="_blank" rel="noopener">проверить ↗</a></div>{% endif %}
+  {% if not d.size and c.status in ('linkedin_task', 'manual_review') %}
+  <form method="post" action="/leads/{{ c.id }}/check" class="camp-more size-row">
+    <input type="hidden" name="key" value="size">
+    <a href="{{ x.links.size }}" target="_blank" rel="noopener">Сколько сотрудников? ↗</a>{% if d.socials and d.socials.linkedin %}<a href="{{ d.socials.linkedin }}" target="_blank" rel="noopener">LinkedIn ↗</a>{% endif %}
+    <button name="value" value="ok" class="tog">50–300</button><button name="value" value="small" class="tog">меньше</button><button name="value" value="big" class="tog">больше</button>
+  </form>{% endif %}
   <details class="camp-more" {{ 'open' if open }}>
     <summary>Обработать: проверить и написать</summary>
     <div class="camp-work">

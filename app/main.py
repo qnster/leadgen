@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, func, or_, select, true
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -28,9 +28,34 @@ async def lifespan(app: FastAPI):
     if settings.enable_scheduler:
         from .scheduler import start
         sched = start()
+    _start_turkey_once()
     yield
     if sched:
         sched.shutdown(wait=False)
+
+
+def _start_turkey_once() -> None:
+    """Первый поиск по Турции запускается сам на сервере и продолжается после перезапуска. Больше сам не стартует."""
+    import os
+    from .collectors import tr_logistics
+    if not os.getenv("RENDER") or not settings.ai_enabled:
+        return
+    with SessionLocal() as db:
+        st = tr_logistics.state(db)
+    if not st["finished"] and st["attempts"] < 8:
+        pipeline.run_async("collect_tr")
+
+
+def _pick_campaign(request: Request) -> str:
+    """Выбранная кампания: из адреса, иначе та, что выбрали в прошлый раз (общая для дашборда и лидов)."""
+    from . import campaigns
+    v = request.query_params.get("campaign")
+    if v is None:
+        v = request.session.get("campaign", "")
+    if v != "none" and not campaigns.get(v):
+        v = ""
+    request.session["campaign"] = v
+    return v
 
 
 def _close_interrupted_runs() -> None:
@@ -149,6 +174,14 @@ def healthz():
     return {"ok": True}
 
 
+def _campaign_counts(db: Session) -> dict:
+    """Только количества, без названий компаний."""
+    from . import campaigns
+    return {g["camp"]["id"]: {"scan": g["scan"], "total": g["total"], "first": len(g["first"]), "second": len(g["second"]),
+                              "no_size": len(g["no_size"]), "watch": g["watch"], "rejected": g["rejected"]}
+            for g in campaigns.dashboard(db)}
+
+
 @app.get("/version")
 def version(db: Session = Depends(get_db)):
     """Какая версия на сервере и сработал ли архив. Без данных о лидах."""
@@ -159,7 +192,7 @@ def version(db: Session = Depends(get_db)):
     old = db.scalar(select(func.count(Company.id)).where(Company.created_at < datetime.fromisoformat(row.value["at"]))) \
         if row else None
     return {"commit": os.getenv("RENDER_GIT_COMMIT", "")[:7], "archived": bool(row), "old_leads_hidden": old == 0,
-            "paused": pipeline.is_paused(), "running": pipeline._lock.locked()}
+            "paused": pipeline.is_paused(), "running": pipeline._lock.locked(), "campaigns": _campaign_counts(db)}
 
 
 _INBOUND_HITS: dict[str, list[float]] = {}
@@ -284,7 +317,10 @@ def cron(kind: str, token: str = ""):
 @app.get("/", response_class=HTMLResponse, dependencies=[Depends(auth)])
 def dashboard(request: Request, db: Session = Depends(get_db)):
     from . import campaigns
-    return render(request, db, "dashboard.html", campaigns=campaigns.dashboard(db), hot=metrics_mod.hot_now(db), tasks=metrics_mod.task_list(db),
+    cur = _pick_campaign(request)
+    return render(request, db, "dashboard.html", cur=cur, switch=campaigns.switcher(db),
+                  campaigns=[] if cur == "none" else campaigns.dashboard(db, cur),
+                  hot=metrics_mod.hot_now(db), tasks=metrics_mod.task_list(db),
                   research=metrics_mod.dm_research(db), plan=metrics_mod.plan_today(db),
                   sent_today=metrics_mod.manual_sent_today(db))
 
@@ -317,9 +353,10 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
         stmt = stmt.where(Company.country == country.upper())
     if signal:
         stmt = stmt.where(Company.primary_signal == signal)
-    campaign = request.query_params.get("campaign", "")
-    if campaign:
-        stmt = stmt.where(Company.campaign == campaign)
+    from . import campaigns
+    campaign = _pick_campaign(request)
+    in_camp = Company.campaign.is_(None) if campaign == "none" else Company.campaign == campaign if campaign else true()
+    stmt = stmt.where(in_camp)
     if niche:
         stmt = stmt.where(Company.niche == niche)
     tag = request.query_params.get("tag", "")
@@ -342,11 +379,12 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
     configure_mappers()
     rows = db.scalars(stmt.options(selectinload(Company.socials), selectinload(Company.contacts),
                                    selectinload(Company.signals))
-                      .order_by(*order, Company.id.desc()).limit(500)).all()
+                      .order_by(*([] if campaign else [Company.campaign.nullslast()]), *order, Company.id.desc())
+                      .limit(500)).all()
     countries = sorted({c for (c,) in db.execute(select(Company.country).distinct()).all() if c})
-    counts = dict(db.execute(select(Company.status, func.count()).where(Company.is_demo.is_(False))
+    counts = dict(db.execute(select(Company.status, func.count()).where(Company.is_demo.is_(False), in_camp)
                              .group_by(Company.status)).all())
-    return render(request, db, "leads.html", rows=rows, countries=countries, total=total, sorts=LEAD_SORTS,
+    return render(request, db, "leads.html", cur=campaign, switch=campaigns.switcher(db), rows=rows, countries=countries, total=total, sorts=LEAD_SORTS,
                   counts=counts, f={"statuses": statuses, "tier": tier, "country": country, "signal": signal,
                                     "q": q, "sort": sort, "analyzed": analyzed, "niche": niche,
                                     "campaign": campaign})
@@ -638,6 +676,16 @@ def lead_check(request: Request, cid: int, key: str = Form(...), value: str = Fo
         return back(request, "/", "Лид не найден")
     if key in campaigns.CHECKS and value in ("yes", "no", ""):
         val = {"yes": True, "no": False}.get(value)
+    elif key == "size" and value in ("ok", "small", "big"):
+        audit = dict(c.audit or {})
+        audit["camp"] = {**(audit.get("camp") or {}), "size": {"ok": "50–300", "small": "меньше 50", "big": "больше 300"}[value],
+                         "size_mid": {"ok": 150, "small": 20, "big": 1000}[value]}
+        c.audit = audit
+        if value != "ok":
+            from .collectors.tr_logistics import reject
+            reject(c, f"Размер вне 50–300: {audit['camp']['size']} чел.")
+        db.commit()
+        return back(request, "/", f"{c.name}: " + ("размер подходит, лид в очереди" if value == "ok" else "отсеяли по размеру"))
     elif key == "contact" and (value in campaigns.CONTACT_POINTS or not value):
         val = value or None
     else:
@@ -758,7 +806,10 @@ def leads_csv(request: Request, db: Session = Depends(get_db)):
     w.writerow(["company", "domain", "country", "niche", "quality", "score", "status", "tags", "decision_maker",
                 "title", "linkedin", "emails", "next_step", "next_at", "deal_value", "last_note"])
     statuses = [s for s in request.query_params.getlist("status") if s]
-    stmt = select(Company).where(Company.is_demo.is_(False), Company.fit.isnot(None))
+    stmt = select(Company).where(Company.is_demo.is_(False), or_(Company.fit.isnot(None), Company.campaign.isnot(None)))
+    cur = _pick_campaign(request)
+    if cur:
+        stmt = stmt.where(Company.campaign.is_(None) if cur == "none" else Company.campaign == cur)
     if statuses:
         stmt = stmt.where(Company.status.in_(statuses))
     for c in db.scalars(stmt.order_by(Company.score.desc()).limit(5000)).all():
@@ -925,6 +976,28 @@ def api_sender(name: str, title: str = "", token: str = "", db: Session = Depend
     return JSONResponse({"ok": True, "sender": value, "rewrite_started": pipeline.run_async("rewrite")})
 
 
+@app.post("/leads/import", dependencies=[Depends(auth)])
+async def leads_import(request: Request, db: Session = Depends(get_db)):
+    """Загрузка файла с лидами (JSON) из админки. Лиды, которые уже есть, не меняет."""
+    import json as jsonlib
+    from . import scoring
+    from .transfer import import_companies
+    form = await request.form()
+    try:
+        items = jsonlib.loads((await form["file"].read()).decode("utf-8-sig"))
+        assert isinstance(items, list) and all(isinstance(i, dict) for i in items)
+    except Exception:
+        return back(request, "/leads", "Не получилось прочитать файл: нужен файл .json с лидами")
+    st = import_companies(db, items)
+    db.commit()
+    for c in db.scalars(select(Company).where(Company.domain.in_([(i.get("domain") or "").lower() for i in items]),
+                                              Company.campaign.isnot(None))):
+        db.refresh(c, ["signals"])
+        scoring.apply(c)
+    db.commit()
+    return back(request, "/", f"Загружено лидов: {st['created'] + st['updated']}, пропущено: {st['skipped']}")
+
+
 @app.post("/api/import-leads")
 async def cron_import(request: Request, token: str = "", db: Session = Depends(get_db)):
     """Перенос уже проанализированных лидов (с компьютера на сервер). Защищён CRON_TOKEN."""
@@ -1072,7 +1145,7 @@ def run_start(request: Request, kind: str):
     if kind not in pipeline.RUN_KINDS:
         return back(request, "/runs")
     ok = pipeline.run_async(kind)
-    return back(request, "/runs", "Задача запущена" if ok else "Уже выполняется другая задача")
+    return back(request, "/" if kind == "collect_tr" else "/runs", "Задача запущена" if ok else "Уже выполняется другая задача")
 
 
 @app.get("/settings", response_class=HTMLResponse, dependencies=[Depends(auth)])

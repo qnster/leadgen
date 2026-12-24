@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from .models import Company, Contact, Signal, Social
 
 FIELDS = ["name", "country", "source", "status", "fit", "fit_reason", "score", "tier", "primary_signal", "brief",
-          "channel", "compliance_note", "audit", "page_text", "niche"]
+          "channel", "compliance_note", "audit", "page_text", "niche", "campaign"]
 
 
 def _dt(v):

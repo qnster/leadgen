@@ -249,3 +249,11 @@ button.tog.no{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
   button.tog{min-height:38px;padding:6px 14px}
   .camp-actions form.inline{flex:1 1 40%}.camp-actions button{width:100%;min-height:42px}
 }
+
+.camp-switch{display:inline-flex;align-items:center;gap:6px}
+.camp-switch select{font-weight:600;max-width:min(100%,360px)}
+.camp-bar{margin-bottom:12px}
+.size-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.size-queue{margin-top:18px}
+tr.group td{background:var(--bg);font-weight:600}
+.scan-stop{gap:8px 12px;margin:0 0 10px;color:var(--warn)}

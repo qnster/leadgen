@@ -2,12 +2,12 @@
 {% block title %}Дашборд{% endblock %}
 {% block content %}
 {% from "_macros.html" import task_card with context %}
-{% from "_campaign.html" import camp_card with context %}
+{% from "_campaign.html" import camp_card, camp_switch with context %}
+<div class="row camp-bar">{{ camp_switch(cur, switch, '/') }}</div>
 
 {% for g in campaigns %}{% set k = g.camp %}
 <section class="campaign" id="camp-{{ k.id }}">
   <div class="card">
-    <div class="small muted">Кампания</div>
     <h1 style="margin:0 0 4px">{{ k.name }}</h1>
     <p style="margin:0 0 12px">{{ k.about }}</p>
     <div class="stats">
@@ -18,6 +18,12 @@
       <a href="/leads?campaign={{ k.id }}&tier=C"><b>{{ g.watch }}</b> наблюдаем</a>
       <a href="/leads?campaign={{ k.id }}&status=disqualified"><b>{{ g.rejected }}</b> отсеяли</a>
     </div>
+    {% if g.scan and not g.scan.finished and not running %}<form method="post" action="/runs/collect_tr" class="row small scan-stop">
+      <span>{{ 'Поиск остановлен: на счёте Anthropic закончились деньги.' if g.scan.stop == 'no_credit' else 'Поиск остановлен: достигнут лимит расхода на один запуск.' if g.scan.stop == 'budget' else 'Поиск прерван.' }}
+        Проверено {{ g.scan.checked }} из {{ g.scan.total }}.{% if g.scan.stop == 'no_credit' %} <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener">Пополнить ↗</a>{% endif %}</span>
+      <button>Продолжить поиск</button></form>
+    {% elif g.scan and not g.scan.finished %}<p class="small" style="margin:0 0 8px">Идёт поиск: проверено {{ g.scan.checked }} из {{ g.scan.total }} компаний. Обновите страницу позже.</p>
+    {% elif g.scan %}<p class="small muted" style="margin:0 0 8px">Проверено {{ g.scan.checked }} компаний из списка UTİKAD.</p>{% endif %}
     <details class="reqs">
       <summary>Требования и фильтры</summary>
       <div class="req-grid">
@@ -38,7 +44,10 @@
   {% for title, items in [('Пишем первым', g.first), ('Пора повторить', g.repeat), ('Вторая очередь', g.second)] %}{% if items %}
   <h3 class="queue">{{ title }} <span class="muted">{{ items|length }}</span></h3>
   {% for x in items %}{% set ns.n = ns.n + 1 %}{{ camp_card(x, '/#lead-' ~ x.c.id, ns.n, open=(ns.n == 1), repeat=x.sent_at) }}{% endfor %}{% endif %}{% endfor %}
-  {% if not g.first and not g.second and not g.repeat %}
+  {% if g.no_size %}<details class="size-queue" {{ 'open' if not g.first and not g.second }}><summary><b>Сначала уточнить размер</b> <span class="muted">{{ g.no_size|length }}</span></summary>
+  <p class="small muted">Повод есть, но число сотрудников не нашлось. Нажмите «50–300», и лид перейдёт в очередь.</p>
+  {% for x in g.no_size %}{{ camp_card(x, '/#camp-' ~ k.id) }}{% endfor %}</details>{% endif %}
+  {% if not g.first and not g.second and not g.repeat and not g.no_size %}
   <div class="card empty"><b>{{ 'Лидов пока нет' if not g.total else 'Всё обработано' }}</b>
     <div class="muted">{{ 'Поиск по этой кампании ещё не запускали. Найденные компании появятся здесь.' if not g.total else 'Новые компании появятся здесь после следующего поиска.' }}</div></div>{% endif %}
 </section>
