@@ -226,6 +226,8 @@ follow-up | follow-up | takip
 меньше 50 | fewer than 50 | 50'den az
 меньше 30 | fewer than 30 | 30'dan az
 меньше 20 | fewer than 20 | 20'den az
+Турция, производители оборудования | Turkey, equipment manufacturers | Türkiye, ekipman üreticileri
+Делает или экспортирует оборудование, запчасти, электротехнику | Makes or exports equipment, spare parts or electrical goods | Ekipman, yedek parça veya elektrik ürünleri üretir ya da ihraç eder
 Турция, импортёры и дистрибьюторы | Turkey, importers and distributors | Türkiye, ithalatçılar ve distribütörler
 Свой отдел логистики, склада или внешней торговли | Own logistics, warehouse or foreign trade department | Kendi lojistik, depo veya dış ticaret departmanı
 больше 400 | more than 400 | 400'den fazla
