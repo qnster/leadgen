@@ -14,7 +14,7 @@
   <button type="button" class="menu-btn" onclick="toggleMenu()" aria-label="{{ _('Меню') }}">☰</button>
   <div class="spacer"></div>
   {% if running %}<span class="pill accent">{{ _('идёт запуск') }}</span>{% endif %}
-  {% if real and not is_admin %}{% include '_lang.html' %}{% endif %}
+  {% if real and not is_admin %}{% if sorts is defined %}{% include '_filter_btn.html' %}{% endif %}{% include '_lang.html' %}{% endif %}
 </header>
 <div class="nav-backdrop" onclick="toggleMenu()"></div>
 <div class="layout">
@@ -47,7 +47,7 @@
   </nav>
   <main>
     {% if real %}<div id="offline-bar" class="offline-bar" role="status" hidden>{{ _('Нет сети. Заметки сохранятся на телефоне и отправятся сами.') }}</div>{% endif %}
-    {% if real and not is_admin %}<div class="toolbar">{% include '_lang.html' %}</div>{% endif %}
+    {% if real and not is_admin %}<div class="toolbar">{% if sorts is defined %}{% include '_filter_btn.html' %}{% endif %}{% include '_lang.html' %}</div>{% endif %}
     {% if viewing %}<form method="post" action="/view-as/stop" class="viewing"><span>{{ _('Вы смотрите как {name}. Ваши действия записываются на вас.', name=me.name) }}</span><button>{{ _('Вернуться к себе') }}</button></form>{% endif %}
     {% if path in ('/settings', '/review', '/messengers', '/runs') %}
     {% if settings.dry_run %}<div class="banner">{{ _('DRY RUN: письма помечаются отправленными, но реально не уходят. Выключается в .env (DRY_RUN=false).') }}</div>{% endif %}

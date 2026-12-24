@@ -6,6 +6,7 @@
 <div class="row page-head{{ ' mgr' if not is_admin }}"><h1>{{ _('Новые лиды') }} <span class="muted">{{ new_n }}</span></h1><div class="spacer"></div>
   {% if is_admin or switch|selectattr('n')|list|length > 1 or cur %}{{ camp_switch(cur, switch, '/') }}{% endif %}
   {% if info %}<button type="button" class="about-btn" aria-expanded="false" aria-controls="about-camp" onclick="const b = document.getElementById('about-camp'); b.hidden = !b.hidden; this.setAttribute('aria-expanded', String(!b.hidden))">О кампании</button>{% endif %}
+  {% if is_admin %}{% include '_filter_btn.html' %}{% endif %}
   {% if is_admin and groups %}{% if team %}<button type="button" class="primary head-btn" id="assign-open" onclick="openAssign()">Назначить</button>{% else %}<a class="btn primary head-btn" href="/team">Добавить менеджера</a>{% endif %}{% endif %}</div>
 {% if info %}<div id="about-camp" hidden>{% for g in info %}{% set k = g.camp %}
 <div class="card reqs"><h2>{{ k.icon or '📣' }} {{ k.name }}</h2>

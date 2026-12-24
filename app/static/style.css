@@ -349,7 +349,10 @@ td select.stage{min-height:34px;font-size:13px;padding-top:4px;padding-bottom:4p
 .ct-open>*{transition:opacity .15s}.ct-item:has(.ct-check input:checked) .ct-open{border-style:dashed}.ct-item:has(.ct-check input:checked) .ct-open>:not(.ct-check){opacity:.4;filter:grayscale(1)}
 .ct-open .ct-check{margin-right:4px}.ct-open .ct-copy{margin-right:-6px}
 .btn-again{margin-top:10px;min-height:44px;background:var(--ok);border-color:var(--ok);color:var(--card);font-weight:600}
-.filters>summary{cursor:pointer}.filters>summary{color:var(--accent)}
+.filter-btn{position:relative;flex-shrink:0;align-self:flex-end;width:40px;height:40px;min-height:40px;padding:9px;background:var(--card)}.filter-btn svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.filter-btn:hover,.filter-btn.on{color:var(--accent);border-color:var(--accent)}.filter-btn i{position:absolute;right:-7px;top:-7px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--accent);color:var(--card);font:600 11px/18px system-ui;text-align:center}
+.toolbar .filter-btn,.topbar .filter-btn{align-self:center}
+#filter-box .filter-grid{grid-template-columns:1fr;margin-top:14px}#filter-box .filter-grid>*{width:100%;max-width:none;margin:0}#filter-box .filter-grid button{flex:1;min-height:44px}
 .filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px;margin:12px 0 4px;align-items:center}
 .filter-grid>*{min-width:0;width:100%}
 #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);max-width:90vw;padding:10px 16px;border-radius:10px;background:var(--text);color:var(--card);opacity:0;pointer-events:none;transition:.2s;z-index:100}
