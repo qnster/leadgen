@@ -1,5 +1,6 @@
 import secrets
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -143,6 +144,19 @@ def logout(request: Request):
 @app.get("/healthz")
 def healthz():
     return {"ok": True}
+
+
+@app.get("/version")
+def version(db: Session = Depends(get_db)):
+    """Какая версия на сервере и сработал ли архив. Без данных о лидах."""
+    import os
+    from .db import ARCHIVE_KEY
+    from .models import KV
+    row = db.get(KV, ARCHIVE_KEY)
+    old = db.scalar(select(func.count(Company.id)).where(Company.created_at < datetime.fromisoformat(row.value["at"]))) \
+        if row else None
+    return {"commit": os.getenv("RENDER_GIT_COMMIT", "")[:7], "archived": bool(row), "old_leads_hidden": old == 0,
+            "paused": pipeline.is_paused(), "running": pipeline._lock.locked()}
 
 
 _INBOUND_HITS: dict[str, list[float]] = {}
