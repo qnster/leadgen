@@ -35,6 +35,8 @@ STAGES = {
     "ignored": ("Игнор или ошибка", ("ignored",)),
     "archived": ("Архив", ("archived", "disqualified", "nurture")),
 }
+STAGE_ICONS = {"linkedin_task": "✨", "awaiting": "📨", "replied": "💬", "meeting": "📅", "lost": "❌", "ignored": "🔕",
+               "archived": "🗄️"}
 ARCHIVE = STAGES["archived"][1]
 _STAGE = {s: key for key, (_, group) in STAGES.items() for s in group}
 

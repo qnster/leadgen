@@ -19,7 +19,6 @@
 <div class="nav-backdrop" onclick="toggleMenu()"></div>
 <div class="layout">
   <nav class="side" id="side">
-    <div class="brand">{{ _('Лидогенератор') }}</div>
     {# у менеджера две вкладки: новые и в работе; открытый лид подсвечивает ту, где он лежит #}
     {% set on_new = path == '/' or (path.startswith('/leads/') and c is defined and c.status in NOT_STARTED) %}
     <a href="/" class="{{ 'active' if on_new }}">{{ _('Новые') }}{% if new_n %} <span class="badge">{{ new_n }}</span>{% endif %}</a>

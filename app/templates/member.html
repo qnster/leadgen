@@ -18,7 +18,7 @@
 
 <div class="grid half">
   <div class="card"><h2>Лиды <span class="muted">{{ s.assigned }}</span></h2>
-    {% for c in leads %}<div class="row line"><a href="/leads/{{ c.id }}" class="grow">{{ c.name or c.domain }}</a><span class="pill">{{ STAGES[stage_of(c.status)][0] }}</span></div>
+    {% for c in leads %}<div class="row line"><a href="/leads/{{ c.id }}" class="grow">{{ c.name or c.domain }}</a><span class="pill">{{ STAGE_ICONS[stage_of(c.status)] }} {{ STAGES[stage_of(c.status)][0] }}</span></div>
     {% else %}<p class="muted">Лиды ещё не назначены.</p>{% endfor %}</div>
   <div class="card"><h2>Последние действия</h2>
     {% for a in activity %}<div class="line small"><span class="muted">{{ a.at.strftime('%d.%m %H:%M') }}</span> <a href="/leads/{{ a.cid }}">{{ a.name }}</a>: {{ a.what }}</div>

@@ -5,7 +5,8 @@
 {% from "_campaign.html" import camp_card, camp_switch with context %}
 <div class="row" style="margin-bottom:12px"><h1 style="margin:0">{{ _('Новые лиды') }} <span class="muted">{{ new_n }}</span></h1><div class="spacer"></div>
   {% if is_admin or switch|selectattr('n')|list|length > 1 or cur %}{{ camp_switch(cur, switch, '/') }}{% endif %}
-  {% if info %}<button type="button" class="about-btn" aria-expanded="false" aria-controls="about-camp" onclick="const b = document.getElementById('about-camp'); b.hidden = !b.hidden; this.setAttribute('aria-expanded', String(!b.hidden))">О кампании</button>{% endif %}</div>
+  {% if info %}<button type="button" class="about-btn" aria-expanded="false" aria-controls="about-camp" onclick="const b = document.getElementById('about-camp'); b.hidden = !b.hidden; this.setAttribute('aria-expanded', String(!b.hidden))">О кампании</button>{% endif %}
+  {% if is_admin and groups %}{% if team %}<button type="button" class="primary head-btn" id="assign-open" onclick="openAssign()">Назначить</button>{% else %}<a class="btn primary head-btn" href="/team">Добавить менеджера</a>{% endif %}{% endif %}</div>
 {% if info %}<div id="about-camp" hidden>{% for g in info %}{% set k = g.camp %}
 <div class="card reqs"><h2>{{ k.icon or '📣' }} {{ k.name }}</h2>
     <p style="margin:8px 0">{{ k.about }}</p>
@@ -26,13 +27,17 @@
 </div>{% endfor %}</div>{% endif %}
 {% if due %}<a class="card nudge" href="/leads?due=1&campaign="><b>{{ _('Требуют внимания:') }} {{ due|length }}</b><span class="muted small">{{ _('ответили или пора повторить') }}</span><span class="spacer"></span>→</a>{% endif %}
 {% include "_filters.html" %}
-{% if is_admin and groups %}{% if team %}<form method="post" action="/leads/bulk-assign" id="assign" class="card row assign-bar" onsubmit="return checkAssign()">
-  <label class="pick-all"><input type="checkbox" id="pick-all" autocomplete="off" onchange="pickLeads(this.checked)"><span>Выбрать всех</span></label>
-  <button type="button" class="link-btn" onclick="pickLeads(true, true)">Только без менеджера: <span id="free-n">0</span></button>
-  <div class="spacer"></div>
-  <select name="user" aria-label="Кому назначить" autocomplete="off" required><option value="">Кому назначить</option>{% for u in team %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select>
-  <button type="submit" class="primary" id="assign-btn" disabled>Назначить</button>
-</form>{% else %}<div class="card row assign-bar"><span>Чтобы назначать лидов, добавьте менеджера.</span><div class="spacer"></div><a class="btn primary" href="/team">Добавить менеджера</a></div>{% endif %}{% endif %}
+{% if is_admin and team and groups %}{% from "_avatar.html" import user_avatar %}<dialog id="assign-box" class="modal" aria-labelledby="assign-title" onclick="if (event.target === this) this.close()">
+<form method="post" action="/leads/bulk-assign" id="assign" onsubmit="return checkAssign()">
+  <div class="row"><h2 id="assign-title" style="margin:0">Назначить лидов</h2><div class="spacer"></div><button type="button" class="more-btn" aria-label="Закрыть" onclick="this.closest('dialog').close()">×</button></div>
+  <fieldset><legend>Каких</legend>
+    <label class="opt"><input type="radio" name="scope" value="picked" autocomplete="off"><span>Отмеченных галочками</span><b id="n-picked">0</b></label>
+    <label class="opt"><input type="radio" name="scope" value="free" autocomplete="off"><span>Без менеджера</span><b id="n-free">0</b></label>
+    <label class="opt"><input type="radio" name="scope" value="all" autocomplete="off"><span>Всех в списке</span><b id="n-all">0</b></label></fieldset>
+  <fieldset><legend>Кому</legend>
+    {% for u in team %}<label class="opt"><input type="radio" name="user" value="{{ u.id }}" required autocomplete="off">{{ user_avatar(u.id, u.name) }}<span>{{ u.name }}</span></label>{% endfor %}</fieldset>
+  <button type="submit" class="primary wide">Назначить</button>
+</form></dialog>{% endif %}
 {% if groups %}<p class="small muted how">{{ _('Нажмите на контакт: текст скопируется, чат откроется. Отправили — поставьте галочку и смените статус.') }}</p>{% endif %}
 
 {% for g in groups %}<section class="campaign" id="camp-{{ g.camp.id }}">
@@ -56,18 +61,27 @@
 </details>
 {% endif %}
 {% if is_admin and team and groups %}<script>
-const boxes = [...document.querySelectorAll('.sel')];
+const boxes = [...document.querySelectorAll('.sel')], box = document.getElementById('assign-box'), form = document.getElementById('assign');
+const chosen = scope => boxes.filter(b => scope === 'all' || (scope === 'free' ? !b.dataset.owner : b.checked));
 function showPicked() {
-  const n = boxes.filter(b => b.checked).length, all = document.getElementById('pick-all'), btn = document.getElementById('assign-btn');
-  btn.disabled = !n; btn.textContent = n ? 'Назначить: ' + n : 'Назначить';
-  all.checked = n === boxes.length; all.indeterminate = n > 0 && n < boxes.length;
+  const n = chosen('picked').length;
+  document.getElementById('assign-open').textContent = n ? 'Назначить: ' + n : 'Назначить';
 }
-function pickLeads(on, free) { boxes.forEach(b => { b.checked = on && (!free || !b.dataset.owner); }); showPicked(); }
+function openAssign() {
+  for (const k of ['picked', 'free', 'all']) {
+    const n = chosen(k).length, r = form.querySelector(`[value=${k}]`);
+    document.getElementById('n-' + k).textContent = n; r.disabled = !n;
+  }
+  form.elements.scope.value = ['picked', 'free', 'all'].find(k => chosen(k).length);
+  box.showModal();
+}
 function checkAssign() {
-  const to = document.querySelector('#assign select').value, n = boxes.filter(b => b.checked && b.dataset.owner && b.dataset.owner !== to).length;
-  return !n || confirm('Уже назначены другому: ' + n + '. Передать их?');
+  const list = chosen(form.elements.scope.value), to = form.elements.user.value;
+  const n = list.filter(b => b.dataset.owner && b.dataset.owner !== to).length;
+  if (n && !confirm('Уже назначены другому: ' + n + '. Передать их?')) return false;
+  boxes.forEach(b => { b.checked = list.includes(b); });
+  return true;
 }
-document.getElementById('free-n').textContent = boxes.filter(b => !b.dataset.owner).length;
 boxes.forEach(b => b.addEventListener('change', showPicked)); showPicked();
 </script>{% endif %}
 {% endblock %}

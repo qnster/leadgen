@@ -107,7 +107,7 @@ templates.env.globals.update(people_of=_people_of, ALL_CAMPAIGNS=campaigns_mod.a
 from . import texts as texts_mod  # noqa: E402
 from . import team as team_mod  # noqa: E402
 templates.env.globals.update(ROLES=team_mod.ROLES, MANAGER_STATUSES=team_mod.MANAGER_STATUSES,
-                             STAGES=campaigns_mod.STAGES, stage_of=campaigns_mod.stage_of)
+                             STAGES=campaigns_mod.STAGES, STAGE_ICONS=campaigns_mod.STAGE_ICONS, stage_of=campaigns_mod.stage_of)
 templates.env.globals.update(TEXT_KINDS=texts_mod.KINDS)
 templates.env.globals.update(MIN_PASSWORD=team_mod.MIN_PASSWORD)
 from . import i18n  # noqa: E402

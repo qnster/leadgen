@@ -11,7 +11,6 @@ body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif
 a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 .layout{display:flex;min-height:100vh}
 nav.side{width:220px;flex-shrink:0;background:var(--card);border-right:1px solid var(--border);padding:16px 10px;position:sticky;top:0;height:100vh}
-nav.side .brand{font-weight:600;font-size:16px;padding:4px 10px 14px}
 nav.side a{display:flex;justify-content:space-between;padding:8px 10px;border-radius:8px;color:var(--text)}
 nav.side a:hover{background:var(--bg);text-decoration:none}
 nav.side a.active{background:var(--accent-bg);color:var(--accent);font-weight:500}
@@ -61,7 +60,6 @@ dl.kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;margin:0}dl.kv d
 /* ---- CRM look ---- */
 body{background:var(--bg)}
 nav.side{box-shadow:1px 0 0 var(--border)}
-nav.side .brand{font-size:17px;letter-spacing:-.2px}
 nav.side a{margin:1px 0;font-weight:450}
 .card{box-shadow:var(--shadow);border-color:transparent}
 table.crm td{vertical-align:middle}
@@ -364,13 +362,10 @@ td select.stage{min-height:34px;font-size:13px;padding-top:4px;padding-bottom:4p
 .tabbar a{position:relative}.tabbar .badge{position:absolute;top:4px;left:calc(50% + 8px);font-style:normal}
 @media (max-width:900px){.mgr tr>:nth-child(3),.mgr tr>:nth-child(6){display:none}}
 /* назначение лидов менеджерам */
-.assign-bar{gap:12px;padding:10px 16px}.assign-bar select{width:auto;min-width:170px;margin:0}
-.pick-all{display:flex;align-items:center;gap:8px;min-height:40px;margin:0;cursor:pointer;color:var(--text)}
-.pick-all input,.lead-head .sel{width:20px;height:20px;margin:0;flex-shrink:0;accent-color:var(--accent);cursor:pointer}
+.lead-head .sel{width:20px;height:20px;margin:0;flex-shrink:0;accent-color:var(--accent);cursor:pointer}
 .lead-head .sel{align-self:center}
 .link-btn{border:0;background:none;padding:8px 0;color:var(--accent);cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
-@media (max-width:900px){.assign-bar .spacer{display:none}.assign-bar select{flex:1}}
 .user-ava{width:24px;height:24px;border-radius:50%;color:#fff;font-size:10px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .user-ava.none{border:1.5px dashed var(--muted)}
 .owner-row,.owner-link{display:flex;align-items:center;gap:6px}
@@ -385,3 +380,11 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .menu-box{position:absolute;right:0;top:44px;z-index:20;min-width:180px;padding:6px;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .menu-box button{width:100%;min-height:40px;border:0;background:none;text-align:left}.menu-box button:hover{background:var(--bg)}.menu-box .danger{color:var(--bad)}
 .menu-box a{display:flex;align-items:center;min-height:40px;padding:0 12px;border-radius:8px;color:var(--text)}.menu-box a:hover{background:var(--bg);text-decoration:none}
+.head-btn{align-self:flex-end}
+.modal{width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:20px;overflow:auto;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:14px}
+.modal::backdrop{background:rgba(0,0,0,.55)}
+.modal fieldset{border:0;margin:14px 0 0;padding:0}.modal legend{padding:0 0 4px;color:var(--muted);font-size:13px}
+.modal .opt{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;padding:0 10px;border-radius:8px;cursor:pointer;color:var(--text);font-size:15px}
+.modal .opt:hover{background:var(--bg)}.modal .opt:has(input:checked){background:var(--accent-bg)}.modal .opt:has(input:disabled){opacity:.45;cursor:default}
+.modal .opt input{width:18px;height:18px;margin:0;flex-shrink:0;accent-color:var(--accent)}.modal .opt span:not(.user-ava){flex:1}
+.modal .wide{width:100%;min-height:44px;margin-top:16px}

@@ -13,7 +13,7 @@
 {# Статус лида: сохраняется сразу, лид остаётся на экране до обновления страницы #}
 {% macro stage_select(c) -%}
 {% set now = stage_of(c.status) %}
-<select class="stage s-{{ now }}" data-id="{{ c.id }}" data-now="{{ now }}" autocomplete="off" aria-label="{{ _('Статус') }}" onchange="setStage(this)">{% for key, s in STAGES.items() %}<option value="{{ key }}" {{ 'selected' if key == now }}>{{ _(s[0]) }}</option>{% endfor %}</select>
+<select class="stage s-{{ now }}" data-id="{{ c.id }}" data-now="{{ now }}" autocomplete="off" aria-label="{{ _('Статус') }}" onchange="setStage(this)">{% for key, s in STAGES.items() %}<option value="{{ key }}" {{ 'selected' if key == now }}>{{ STAGE_ICONS[key] }} {{ _(s[0]) }}</option>{% endfor %}</select>
 {%- endmacro %}
 
 {# Контакт: слева кнопка «скопировать текст и открыть», справа галочка «Отправлено» #}

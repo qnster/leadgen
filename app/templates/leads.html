@@ -18,7 +18,7 @@
 <form method="post" action="/leads/bulk-status" id="bulk">
 {% if is_admin %}<div class="card row small" id="bulkbar" hidden style="gap:8px;padding:10px 16px">
   <span class="muted">{{ _('Выбрано:') }} <b id="selcount">0</b></span>
-  <select name="status">{% for key, s in STAGES.items() %}<option value="{{ key }}">{{ s[0] }}</option>{% endfor %}</select>
+  <select name="status">{% for key, s in STAGES.items() %}<option value="{{ key }}">{{ STAGE_ICONS[key] }} {{ s[0] }}</option>{% endfor %}</select>
   <button type="submit">{{ _('Сменить статус выбранным') }}</button>
   {% if team %}<select name="user" aria-label="{{ _('Кому назначить') }}"><option value="-">{{ _('Кому назначить') }}</option>{% for u in team %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}<option value="">{{ _('Снять назначение') }}</option></select>
   <button type="submit" formaction="/leads/bulk-assign">{{ _('Назначить выбранных') }}</button>{% else %}<a href="/team">{{ _('Добавить сотрудников') }}</a>{% endif %}
