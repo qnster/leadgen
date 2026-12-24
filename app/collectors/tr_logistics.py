@@ -503,6 +503,7 @@ def collect(db: Session, log=print, only: list[str] | None = None) -> dict:
     if st["finished"]:                    # повторный запуск — новый круг по всему списку
         st = {"done": {}, "total": 0, "finished": False, "attempts": 0}
     st["attempts"] += 1
+    st["stop"] = None
     spent0, searches = ai.cost_report()[0], 0
     with http_client(40) as client:
         members = parse_members(client.get(MEMBERS_URL).text)

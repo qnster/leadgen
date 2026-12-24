@@ -42,7 +42,7 @@ def _start_turkey_once() -> None:
         return
     with SessionLocal() as db:
         st = tr_logistics.state(db)
-    if not st["finished"] and st["attempts"] < 8:
+    if not st["finished"] and st["attempts"] < 8 and st.get("stop") != "no_credit":   # без денег ждём кнопку
         pipeline.run_async("collect_tr")
 
 
