@@ -247,7 +247,6 @@ follow-up | follow-up | takip
 Все лиды | All leads | Tüm adaylar
 Все статусы | All statuses | Tüm durumlar
 Новый | New | Yeni
-Первое сообщение отправлено | First message sent | İlk mesaj gönderildi
 Ведётся коммуникация | In conversation | Görüşme sürüyor
 Ожидается встреча | Meeting planned | Toplantı bekleniyor
 Получен отказ | Declined | Reddedildi

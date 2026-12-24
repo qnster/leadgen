@@ -28,7 +28,7 @@ NOT_STARTED = ("new", "enriched", "queued", "linkedin_task", "manual_review", "n
 # Статусы, которые видит человек: ключ → (название, какие статусы базы сюда входят)
 STAGES = {
     "linkedin_task": ("Новый", NOT_STARTED),
-    "awaiting": ("Первое сообщение отправлено", ("awaiting", "contacted")),
+    "awaiting": ("Отправлено", ("awaiting", "contacted")),
     "replied": ("Ведётся коммуникация", ("replied", "proposal", "won")),
     "meeting": ("Ожидается встреча", ("meeting",)),
     "lost": ("Получен отказ", ("lost", "unsubscribed")),

@@ -18,7 +18,7 @@ STATUS_LABELS = {
     "linkedin_task": "Новый",
     "queued": "Письмо готовится",
     "contacted": "В контакте",
-    "awaiting": "Первое сообщение отправлено",
+    "awaiting": "Отправлено",
     "replied": "Ведётся коммуникация",
     "nurture": "Не сейчас",
     "meeting": "Ожидается встреча",
