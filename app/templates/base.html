@@ -18,12 +18,28 @@
     <div class="brand">Лидогенератор</div>
     <a href="/" class="{{ 'active' if path == '/' }}">Дашборд</a>
     <a href="/leads" class="{{ 'active' if path.startswith('/leads') }}">Лиды</a>
-    <div class="bottom"><a href="/logout" class="muted">Выйти</a></div>
+    <details class="more" {{ 'open' if path != '/' and not path.startswith('/leads') }}>
+      <summary>Ещё</summary>
+      <a href="/awaiting" class="{{ 'active' if path.startswith('/awaiting') }}">Жду ответа</a>
+      <a href="/sent" class="{{ 'active' if path.startswith('/sent') }}">Отправленные</a>
+      <a href="/replies" class="{{ 'active' if path.startswith('/replies') }}">Ответы</a>
+      <a href="/pipeline" class="{{ 'active' if path.startswith('/pipeline') }}">Воронка</a>
+      <a href="/analytics" class="{{ 'active' if path.startswith('/analytics') }}">Аналитика</a>
+      <a href="/review" class="{{ 'active' if path.startswith('/review') }}">Проверка писем</a>
+      <a href="/messengers" class="{{ 'active' if path.startswith('/messengers') }}">Мессенджеры</a>
+      <a href="/tenders" class="{{ 'active' if path.startswith('/tenders') }}">Тендеры</a>
+      <a href="/suppression" class="{{ 'active' if path.startswith('/suppression') }}">Стоп-лист</a>
+      <a href="/runs" class="{{ 'active' if path.startswith('/runs') }}">Запуски</a>
+      <a href="/settings" class="{{ 'active' if path.startswith('/settings') }}">Настройки</a>
+      <a href="/logout">Выйти</a>
+    </details>
   </nav>
   <main>
+    {% if path in ('/settings', '/review', '/messengers', '/runs') %}
     {% if settings.dry_run %}<div class="banner">DRY RUN: письма помечаются отправленными, но реально не уходят. Выключается в .env (DRY_RUN=false).</div>{% endif %}
     {% if not settings.privacy_url and settings.inline_privacy %}<div class="banner">Уведомление о данных добавлено в подпись писем — письма в UK и ЕС готовятся. Мессенджеры в UK и ЕС ждут ссылку на политику (PRIVACY_URL); полная политика для ответа на запрос — <a href="/privacy" target="_blank">/privacy</a>.</div>
     {% elif not settings.privacy_url %}<div class="banner">Политика конфиденциальности не опубликована: письма и сообщения в UK и ЕС не готовятся автоматически (только ручные задачи в LinkedIn). США, Канада и Австралия работают.</div>{% endif %}
+    {% endif %}
     {% if settings.insecure_password %}<div class="banner">Задайте свой ADMIN_PASSWORD в .env перед публикацией админки в интернете.</div>{% endif %}
     {% if not settings.ai_enabled %}<div class="banner">AI выключен (нет ANTHROPIC_API_KEY): брифы и письма собираются по шаблонам.</div>{% endif %}
     {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
@@ -33,6 +49,7 @@
 <nav class="tabbar">
   <a href="/" class="{{ 'active' if path == '/' }}"><span>▦</span>Дашборд</a>
   <a href="/leads" class="{{ 'active' if path.startswith('/leads') }}"><span>☰</span>Лиды</a>
+  <button type="button" onclick="document.querySelector('.more').open = true; toggleMenu()"><span>⋯</span>Ещё</button>
 </nav>
 <datalist id="tag-suggestions">{% for t in TAG_SUGGESTIONS %}<option value="{{ t }}">{% endfor %}</datalist>
 <script>

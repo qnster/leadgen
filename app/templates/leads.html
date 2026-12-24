@@ -8,17 +8,17 @@
 {%- endmacro %}
 <div class="row" style="margin-bottom:12px">
   <h1 style="margin:0">Лиды <span class="muted">{{ total }}</span></h1><div class="spacer"></div>
-  <form method="post" action="/leads/add" class="row" style="gap:6px">
-    <input name="domain" placeholder="домен компании" required>
-    <input name="country" placeholder="страна (US)" size="8">
-    <button type="submit">Добавить</button>
-  </form>
 </div>
 
 <form class="card" method="get" id="filters">
   <div class="row" style="gap:8px">
     <input name="q" value="{{ f.q }}" placeholder="Поиск по домену или названию">
     <select name="tier"><option value="">Любое качество</option>{% for t in ['A','B','C'] %}<option value="{{ t }}" {{ 'selected' if f.tier == t }}>{{ QUALITY[t] }}</option>{% endfor %}</select>
+    <select name="campaign"><option value="">Все кампании</option>{% for k in ALL_CAMPAIGNS() %}<option value="{{ k.id }}" {{ 'selected' if f.campaign == k.id }}>{{ k.name }}</option>{% endfor %}</select>
+    <button type="submit" class="primary">Показать</button><a href="/leads" class="muted">сбросить</a>
+  </div>
+  <details class="reqs" {{ 'open' if f.analyzed or f.country or f.signal or f.niche or request.query_params.get('tag') }}><summary>Другие фильтры и экспорт</summary>
+  <div class="row" style="gap:8px;margin-top:8px">
     <select name="analyzed"><option value="">AI-анализ: все</option>
       <option value="yes" {{ 'selected' if f.analyzed == 'yes' }}>Проанализированы AI</option>
       <option value="no" {{ 'selected' if f.analyzed == 'no' }}>Ещё не проанализированы</option></select>
@@ -29,9 +29,9 @@
       {% for n in NICHES() %}<option value="{{ n.id }}" {{ 'selected' if f.niche == n.id }}>{{ n.label }}</option>{% endfor %}</select>
     <select name="sort">{% for key, label in sorts.items() %}<option value="{{ key }}" {{ 'selected' if f.sort == key }}>Сортировка: {{ label }}</option>{% endfor %}</select>
     <input name="tag" value="{{ request.query_params.get('tag', '') }}" list="tag-suggestions" placeholder="Тег" size="10">
-    <button type="submit" class="primary">Показать</button><a href="/leads" class="muted">сбросить</a>
     <a class="btn" href="/leads.csv{{ '?' ~ request.query_params if request.query_params }}">Экспорт CSV</a>
   </div>
+  </details>
   <div class="row small" style="gap:6px;margin-top:10px">
     <span class="muted">Статусы:</span>
     {% for key, label in STATUS_LABELS.items() %}{% if counts.get(key) %}
@@ -40,6 +40,14 @@
     {% endif %}{% endfor %}
   </div>
 </form>
+
+<details class="card add-lead"><summary>Добавить компанию вручную</summary>
+  <form method="post" action="/leads/add" class="row" style="gap:6px">
+    <input name="domain" placeholder="домен компании" required>
+    <input name="country" placeholder="страна (US)" size="8">
+    <button type="submit">Добавить</button>
+  </form>
+</details>
 
 <form method="post" action="/leads/bulk-status" id="bulk">
 <div class="card row small" style="gap:8px;padding:10px 16px">
@@ -51,16 +59,16 @@
 <table>
   <tr><th><input type="checkbox" onclick="document.querySelectorAll('.sel').forEach(c => c.checked = this.checked); upd()"></th>
     <th>{{ sort_link('quality', 'Качество') }}</th><th>{{ sort_link('name', 'Компания') }}</th><th>{{ sort_link('country', 'Страна') }}</th>
-    <th>Главный сигнал</th><th class="num">{{ sort_link('score', 'Балл') }}</th><th>Канал</th><th>{{ sort_link('status', 'Статус') }}</th><th>{{ sort_link('new', 'Добавлена') }}</th></tr>
+    <th>Главный сигнал</th><th class="num">{{ sort_link('score', 'Сила') }}</th><th>Канал</th><th>{{ sort_link('status', 'Статус') }}</th><th>{{ sort_link('new', 'Добавлена') }}</th></tr>
   {% for c in rows %}
   {% set sig = c.primary_signal or ((c.signals|sort(attribute='strength', reverse=true)|first).type if c.signals else None) %}
   <tr>
     <td><input type="checkbox" class="sel" name="ids" value="{{ c.id }}" onchange="upd()"></td>
     <td>{% if c.tier %}<span class="pill {{ 'ok' if c.tier == 'A' else 'accent' if c.tier == 'B' else '' }}"
-          title="{{ 'Предварительно — по сигналам, AI ещё не анализировал. ' if c.fit is none }}{{ explain_score(c)|join(' · ') }}">{{ QUALITY[c.tier] }}{{ ' (предв.)' if c.fit is none }}</span>
+          title="{{ 'Предварительно — по сигналам, AI ещё не анализировал. ' if c.fit is none and not c.campaign }}{{ explain_score(c)|join(' · ') }}">{{ QUALITY[c.tier] }}{{ ' (предв.)' if c.fit is none and not c.campaign }}</span>
         {% else %}<span class="pill" title="Нет сигналов и AI ещё не анализировал">не оценён</span>{% endif %}</td>
     <td><a href="/leads/{{ c.id }}" class="lead-name">{{ c.name or c.domain }}</a> {{ tag_chips(c) }}
-      <div class="small muted">{{ c.domain }}</div>{{ channel_icons(channels_of(c)|map(attribute='kind')|list) }}</td>
+      <div class="small muted">{{ c.domain }}{% if campaign_of(c.campaign) %} · {{ campaign_of(c.campaign).name }}{% endif %}</div>{{ channel_icons(channels_of(c)|map(attribute='kind')|list) }}</td>
     <td>{{ c.country or '—' }}</td>
     <td class="small">{{ SIGNAL_LABELS.get(sig, '—') }}<div class="muted">сигналов: {{ c.signals|length }}</div></td>
     <td class="num">{{ c.score|round|int if c.score else '—' }}</td>
@@ -69,7 +77,7 @@
     <td class="small muted">{{ c.created_at.strftime('%d.%m.%Y') }}</td>
   </tr>
   {% else %}
-  <tr><td colspan="9" class="muted">Ничего нет. Запустите сбор сигналов на странице <a href="/runs">Запуски</a> или добавьте домен вручную.</td></tr>
+  <tr><td colspan="9" class="muted">Ничего нет. Запустите сбор сигналов на странице <a href="/runs">Запуски</a> или добавьте компанию вручную.</td></tr>
   {% endfor %}
 </table>
 </div>

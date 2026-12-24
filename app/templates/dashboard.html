@@ -2,79 +2,58 @@
 {% block title %}Дашборд{% endblock %}
 {% block content %}
 {% from "_macros.html" import task_card with context %}
+{% from "_campaign.html" import camp_card with context %}
 
-{% if hot %}
-<div class="card" style="border-color:var(--warn)">
-  <h2>Горячие прямо сейчас — ответьте в течение часа</h2>
-  <table>
-    <tr><th>Компания</th><th>Что случилось</th><th></th></tr>
-    {% for h in hot %}{% set c = h.c %}
-    <tr><td><a href="/leads/{{ c.id }}">{{ c.name }}</a><div class="small muted">{{ c.country or '' }} · {{ niche_label(c.niche) }}</div></td>
-      <td class="small">{{ h.why }}</td><td><a class="btn primary" href="{{ h.link }}">{{ h.action }}</a></td></tr>
-    {% endfor %}
-  </table>
-</div>
-{% endif %}
-
-{% if plan %}
-<div class="card" id="plan" data-coll style="border-color:var(--accent)">
-  <button type="button" class="coll-toggle" onclick="toggleColl('plan')"><span class="arrow">▾</span>
-    <h2 style="margin:0;display:inline">По плану на сегодня</h2> <span class="muted small">{{ plan|length }}</span></button>
-  <div class="coll-body" style="margin-top:8px">
-  <table>
-    {% for c in plan %}<tr><td><a href="/leads/{{ c.id }}" class="lead-name">{{ c.name }}</a></td>
-      <td>{{ c.next_step or 'следующий шаг' }}</td>
-      <td class="small {{ 'bad-text' if c.next_at.date() < now_date }}">{{ c.next_at.strftime('%d.%m') }}{{ ' · просрочено' if c.next_at.date() < now_date }}</td>
-      <td class="small muted">{{ STATUS_LABELS.get(c.status, c.status) }}</td></tr>{% endfor %}
-  </table>
-  </div>
-</div>
-{% endif %}
-
-<div class="card" id="tasks" data-coll>
-  <div class="row" style="margin-bottom:4px">
-    <button type="button" class="coll-toggle" onclick="toggleColl('tasks')"><span class="arrow">▾</span>
-      <h2 style="margin:0;display:inline">Задачи на сегодня</h2> <span class="muted small">{{ tasks|length }}</span></button>
-    <div class="spacer"></div>
-    <span class="pill {{ 'warn' if sent_today >= 15 }}">Отправлено сегодня: {{ sent_today }}</span>
-    <a class="btn" href="/sent">Все отправленные →</a>
-  </div>
-  <div class="coll-body">
-  <p class="small muted">Сначала лиды с WhatsApp и Telegram, потом Facebook и Instagram, LinkedIn, в конце email. «Скопировать и открыть» копирует текст и открывает чат — вставьте и отправьте, затем нажмите «Отправил». LinkedIn — не больше 5 запросов в день.</p>
-  {% for t in tasks %}{{ task_card(t, '/#lead-' ~ t.c.id, loop.index) }}
-  {% else %}<p class="muted">Задач пока нет: новые лиды появятся после поиска по Турции.</p>{% endfor %}
-  </div>
-</div>
-
-{% if research %}
-<div class="card" id="research" data-coll>
-  <button type="button" class="coll-toggle" onclick="toggleColl('research')"><span class="arrow">▾</span>
-    <h2 style="margin:0;display:inline">Найдите ЛПРа: лид сразу попадёт в задачи</h2> <span class="muted small">{{ research|length }}</span></button>
-  <div class="coll-body">
-  <p class="small muted">Лучшие лиды, у которых нет прямого контакта ЛПРа. Найдите человека в LinkedIn или Google (обычно меньше минуты), вставьте ссылку на профиль — сообщения напишутся сами. Не нашли — «Нет ЛПР», лид уйдёт из списка.</p>
-  {% for r in research %}{% set c = r.c %}{% set nxt = '/#research' %}{% set pname = r.person.name if r.person else '' %}
-  <div class="research-row">
-    <div class="row" style="gap:8px">
-      <a href="/leads/{{ c.id }}" class="lead-name">{{ r.brand }}</a>
-      <span class="pill {{ 'ok' if c.tier == 'A' else 'accent' }}">{{ QUALITY.get(c.tier, '—') }} · {{ (c.score or 0)|round|int }}</span>
-      <span class="small muted">{{ c.country or '' }} · {{ niche_label(c.niche) }} · <a href="https://{{ c.domain }}" target="_blank" rel="noopener">{{ c.domain }}</a></span>
+{% for g in campaigns %}{% set k = g.camp %}
+<section class="campaign" id="camp-{{ k.id }}">
+  <div class="card">
+    <div class="small muted">Кампания</div>
+    <h1 style="margin:0 0 4px">{{ k.name }}</h1>
+    <p style="margin:0 0 12px">{{ k.about }}</p>
+    <div class="stats">
+      <a href="/leads?campaign={{ k.id }}"><b>{{ g.total }}</b> всего</a>
+      <span><b>{{ g.first|length + g.second|length }}</b> обработать</span>
+      <a href="/leads?campaign={{ k.id }}&status=awaiting&status=contacted"><b>{{ g.awaiting }}</b> ждём ответа</a>
+      <a href="/leads?campaign={{ k.id }}&status=replied"><b>{{ g.replied }}</b> ответили</a>
+      <a href="/leads?campaign={{ k.id }}&tier=C"><b>{{ g.watch }}</b> наблюдаем</a>
+      <a href="/leads?campaign={{ k.id }}&status=disqualified"><b>{{ g.rejected }}</b> отсеяли</a>
     </div>
-    <div class="small">{% if r.person %}<b>{{ r.person.name }}</b>{{ ' · ' ~ r.person.title if r.person.title }}{{ ' · источник: ' ~ r.person.source if r.person.source }}{% else %}<span class="muted">Имя ЛПРа неизвестно: ищите основателя, CEO или владельца</span>{% endif %}</div>
-    <div class="row small" style="gap:6px;margin-top:4px">
-      <a class="btn" href="{{ r.li }}" target="_blank" rel="noopener">Искать в LinkedIn</a>
-      <a class="btn" href="{{ r.google }}" target="_blank" rel="noopener">Искать в Google</a>
-      <a class="btn" href="{{ r.x }}" target="_blank" rel="noopener">Искать в X</a>
-      <form method="post" action="/leads/{{ c.id }}/no-dm" class="inline"><input type="hidden" name="next" value="/#research"><button class="ghost">Нет ЛПР</button></form>
-    </div>
-    <form method="post" action="/leads/{{ c.id }}/dm-link" class="row dm-form" style="gap:6px;margin-top:6px">
-      <input type="hidden" name="next" value="{{ nxt }}">
-      <input name="url" required placeholder="linkedin.com/in/…, x.com/…, t.me/… или +номер WhatsApp" class="grow">
-      <input name="name" value="{{ pname or '' }}" placeholder="Имя ЛПРа" size="16">
-      <button class="primary">Сохранить</button>
-    </form>
+    <details class="reqs">
+      <summary>Требования и фильтры</summary>
+      <div class="req-grid">
+        {% for title, items in [('Кто подходит', k.requirements), ('Кого отсеиваем', k.excluded), ('Где ищем', k.sources), ('Важно', k.notes)] %}
+        <div><h3>{{ title }}</h3><ul>{% for i in items %}<li>{{ i }}</li>{% endfor %}</ul></div>{% endfor %}
+        <div><h3>Сила сигналов</h3><ul>
+          <li>Повод написать: до 50</li><li>Деньги и рост: до 35</li><li>Контакт ЛПРа: до 15</li>
+          <li>От {{ k.first }} и есть повод: пишем первым</li><li>{{ k.second }} и больше: вторая очередь</li></ul></div>
+        <div><h3>Вес поводов</h3><ul>{% for t, w in k.reasons.items() %}<li>{{ SIGNAL_LABELS[t] }}: {{ w }}</li>{% endfor %}</ul></div>
+      </div>
+    </details>
   </div>
-  {% endfor %}
-  </div>
-</div>
+
+  <div class="row" style="margin:20px 0 8px"><h2 style="margin:0;font-size:18px">Обработать вручную</h2>
+    <span class="muted small">сначала самые сильные сигналы</span><div class="spacer"></div>
+    {% if sent_today %}<span class="pill">Отправлено сегодня: {{ sent_today }}</span>{% endif %}</div>
+  {% set ns = namespace(n=0) %}
+  {% for title, items in [('Пишем первым', g.first), ('Пора повторить', g.repeat), ('Вторая очередь', g.second)] %}{% if items %}
+  <h3 class="queue">{{ title }} <span class="muted">{{ items|length }}</span></h3>
+  {% for x in items %}{% set ns.n = ns.n + 1 %}{{ camp_card(x, '/#lead-' ~ x.c.id, ns.n, open=(ns.n == 1), repeat=x.sent_at) }}{% endfor %}{% endif %}{% endfor %}
+  {% if not g.first and not g.second and not g.repeat %}
+  <div class="card empty"><b>{{ 'Лидов пока нет' if not g.total else 'Всё обработано' }}</b>
+    <div class="muted">{{ 'Поиск по этой кампании ещё не запускали. Найденные компании появятся здесь.' if not g.total else 'Новые компании появятся здесь после следующего поиска.' }}</div></div>{% endif %}
+</section>
+{% endfor %}
+
+{% if hot or plan or tasks %}
+<details class="card" id="other" {{ 'open' if hot or plan }}>
+  <summary><b>Другие лиды и шаги на сегодня</b> <span class="muted small">{{ hot|length + plan|length + tasks|length }}</span></summary>
+  {% if hot or plan %}<table>
+    {% for h in hot %}<tr><td><a href="/leads/{{ h.c.id }}" class="lead-name">{{ h.c.name }}</a></td><td class="small">{{ h.why }}</td>
+      <td><a class="btn" href="{{ h.link }}">{{ h.action }}</a></td></tr>{% endfor %}
+    {% for c in plan %}<tr><td><a href="/leads/{{ c.id }}" class="lead-name">{{ c.name }}</a></td><td>{{ c.next_step or 'следующий шаг' }}</td>
+      <td class="small {{ 'bad-text' if c.next_at.date() < now_date }}">{{ c.next_at.strftime('%d.%m') }}{{ ' · просрочено' if c.next_at.date() < now_date }}</td></tr>{% endfor %}
+  </table>{% endif %}
+  {% for t in tasks %}{{ task_card(t, '/#lead-' ~ t.c.id, loop.index) }}{% endfor %}
+</details>
 {% endif %}
 {% endblock %}

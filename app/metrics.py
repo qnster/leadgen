@@ -307,7 +307,8 @@ def task_list(db: Session, limit: int = 20, only_ids: list[int] | None = None) -
     if only_ids is not None:
         stmt = stmt.where(Company.id.in_(only_ids))
     else:
-        stmt = stmt.where(Company.status.in_(TASK_STATUSES), Company.tier.in_(["A", "B"]))
+        stmt = stmt.where(Company.status.in_(TASK_STATUSES), Company.tier.in_(["A", "B"]),
+                          Company.campaign.is_(None))
     from sqlalchemy.orm import configure_mappers, selectinload
     configure_mappers()
     stmt = stmt.options(selectinload(Company.socials), selectinload(Company.contacts), selectinload(Company.notes))
@@ -389,7 +390,7 @@ def dm_research(db: Session, limit: int = 15) -> list[dict]:
     # «Жду ответа» и «Ответил» уже в переписке — искать ЛПРа там незачем
     statuses = [s for s in TASK_STATUSES if s not in ("awaiting", "replied")]
     rows = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.tier.in_(["A", "B"]),
-                                            Company.status.in_(statuses))
+                                            Company.status.in_(statuses), Company.campaign.is_(None))
                       .options(selectinload(Company.socials), selectinload(Company.contacts),
                                selectinload(Company.signals))
                       .order_by(Company.score.desc().nullslast()).limit(300)).all()

@@ -118,7 +118,7 @@ def find(db: Session, log=print, limit: int = 80) -> dict:
     Новым лидам с найденным контактом сразу пишет сообщения (со скриншотом продукта)."""
     from . import channels
     from .metrics import TASK_STATUSES
-    rows = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.tier.in_(["A", "B"]),
+    rows = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.campaign.is_(None), Company.tier.in_(["A", "B"]),
                                             Company.status.in_(TASK_STATUSES))
                       .order_by(Company.score.desc().nullslast()).limit(1000)).all()
     todo = [c for c in rows if _needs(c)][:limit]

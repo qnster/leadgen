@@ -47,6 +47,18 @@ SIGNAL_LABELS = {
     "agency_partner": "Агентство без своих разработчиков",
     "outdated_tech": "Устаревшая платформа сайта",
     "ssl_expiring": "SSL-сертификат истекает",
+    # кампания «Турция, логистические компании», см. campaigns.py
+    "process_hire": "Ищут человека улучшать процессы",
+    "manual_hire": "Вакансия на ручную работу, которую мы автоматизируем",
+    "acquisition": "Купили другую компанию",
+    "new_ops_head": "Новый директор или глава операций",
+    "ens_route": "Свои машины ходят в ЕС через Болгарию (ENS)",
+    "new_site": "Новый склад или офис",
+    "fleet_growth": "Купили много машин",
+    "ops_hire": "Вакансия без описания процесса",
+    "manual_site": "На сайте видна ручная работа",
+    "hiring_any": "Нанимают людей",
+    "investment": "Получили инвестиции",
 }
 
 TENDER_STATUS = {"new": "Новый", "review": "Смотрим", "bid": "Подаём заявку", "skip": "Пропуск",
@@ -91,6 +103,7 @@ class Company(Base):
     tags = Column(String(500))                     # метки менеджера через запятую
     next_step = Column(String(300))                # следующий шаг по лиду
     next_at = Column(DateTime)                     # когда его сделать
+    campaign = Column(String(40), index=True)      # см. profile/campaigns.json; пусто — лид вне кампаний
     archived_at = Column(DateTime, index=True)     # в архиве: не показываем и не обрабатываем, данные целы
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)

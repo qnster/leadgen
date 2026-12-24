@@ -195,7 +195,8 @@ def process_new(db: Session, log=print, limit: int | None = None) -> dict:
     import gc
     from sqlalchemy.orm import defer, selectinload
     limit = limit or settings.max_companies_per_run
-    pool = db.scalars(select(Company).where(Company.status.in_(["new", "enriched"]), Company.is_demo.is_(False))
+    pool = db.scalars(select(Company).where(Company.status.in_(["new", "enriched"]), Company.is_demo.is_(False),
+                                            Company.campaign.is_(None))
                       .options(defer(Company.page_text), selectinload(Company.signals))
                       .order_by(Company.created_at).limit(2000)).all()
     pool.sort(key=pre_priority, reverse=True)
@@ -319,7 +320,7 @@ def fill_missing_texts(db: Session, log=print, limit: int = 10) -> int:
     from .metrics import TASK_STATUSES
     statuses = [st for st in TASK_STATUSES if st not in ("awaiting", "replied")]
     rows = db.scalars(select(Company).where(Company.status.in_(statuses), Company.tier.in_(["A", "B"]),
-                                            Company.is_demo.is_(False), Company.brief.isnot(None))
+                                            Company.is_demo.is_(False), Company.brief.isnot(None), Company.campaign.is_(None))
                       .order_by(Company.score.desc().nullslast()).limit(300)).all()
     todo = [c for c in rows if not (c.brief or {}).get("msgs") and channels.has_dm(channels.available(c))][:limit]
     n = 0

@@ -63,6 +63,10 @@ def niche_priority(company: Company) -> tuple[float, float, float]:
 
 def explain(company: Company) -> list[str]:
     """Человеческое объяснение балла для карточки лида."""
+    if company.campaign:
+        from . import campaigns
+        if campaigns.get(company.campaign):
+            return [f"{label}: +{pts}" for label, pts in campaigns.breakdown(company)["lines"]]
     s = (company.audit or {}).get("score")
     if not s:
         return []
@@ -88,6 +92,11 @@ IGNORED_SIGNALS = {"yc_startup"}  # источник YC отключён — е�
 
 
 def apply(company: Company) -> None:
+    if company.campaign:                  # у кампаний своя шкала
+        from . import campaigns
+        if campaigns.get(company.campaign):
+            campaigns.apply(company)
+            return
     ai_niche = (company.brief or {}).get("niche")
     if ai_niche and niches.get(ai_niche):
         company.niche = ai_niche          # ниша от AI-анализа надёжнее догадки

@@ -75,7 +75,10 @@ templates.env.globals.update(QUALITY=QUALITY, explain_score=explain_score, niche
                              NICHES=niches_mod.all_niches, CHANNELS=channels_mod.CHANNELS,
                              channels_of=channels_mod.available, TAG_SUGGESTIONS=TAG_SUGGESTIONS)
 from .people import people_of as _people_of  # noqa: E402
-templates.env.globals.update(people_of=_people_of)
+from . import campaigns as campaigns_mod  # noqa: E402
+templates.env.globals.update(people_of=_people_of, ALL_CAMPAIGNS=campaigns_mod.all_campaigns,
+                             campaign_of=campaigns_mod.get, CAMP_CHECKS=campaigns_mod.CHECKS,
+                             CONTACT_LABELS=campaigns_mod.CONTACT_LABELS)
 templates.env.globals.update(STATUS_LABELS=STATUS_LABELS, SIGNAL_LABELS=SIGNAL_LABELS,
                              REPLY_LABELS=REPLY_LABELS, TENDER_STATUS=TENDER_STATUS, CONV_STATUS=CONV_STATUS,
                              settings=settings)
@@ -280,7 +283,8 @@ def cron(kind: str, token: str = ""):
 
 @app.get("/", response_class=HTMLResponse, dependencies=[Depends(auth)])
 def dashboard(request: Request, db: Session = Depends(get_db)):
-    return render(request, db, "dashboard.html", hot=metrics_mod.hot_now(db), tasks=metrics_mod.task_list(db),
+    from . import campaigns
+    return render(request, db, "dashboard.html", campaigns=campaigns.dashboard(db), hot=metrics_mod.hot_now(db), tasks=metrics_mod.task_list(db),
                   research=metrics_mod.dm_research(db), plan=metrics_mod.plan_today(db),
                   sent_today=metrics_mod.manual_sent_today(db))
 
@@ -313,6 +317,9 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
         stmt = stmt.where(Company.country == country.upper())
     if signal:
         stmt = stmt.where(Company.primary_signal == signal)
+    campaign = request.query_params.get("campaign", "")
+    if campaign:
+        stmt = stmt.where(Company.campaign == campaign)
     if niche:
         stmt = stmt.where(Company.niche == niche)
     tag = request.query_params.get("tag", "")
@@ -341,7 +348,8 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
                              .group_by(Company.status)).all())
     return render(request, db, "leads.html", rows=rows, countries=countries, total=total, sorts=LEAD_SORTS,
                   counts=counts, f={"statuses": statuses, "tier": tier, "country": country, "signal": signal,
-                                    "q": q, "sort": sort, "analyzed": analyzed, "niche": niche})
+                                    "q": q, "sort": sort, "analyzed": analyzed, "niche": niche,
+                                    "campaign": campaign})
 
 
 @app.post("/leads/bulk-status", dependencies=[Depends(auth)])
@@ -370,7 +378,10 @@ def lead(request: Request, cid: int, db: Session = Depends(get_db)):
         return back(request, "/leads", "Компания не найдена")
     events = db.scalars(select(Event).where(Event.company_id == cid).order_by(Event.created_at.desc())).all()
     task = (metrics_mod.task_list(db, only_ids=[cid]) or [None])[0]
-    return render(request, db, "lead.html", c=c, events=events, task=task,
+    from . import campaigns
+    camp = campaigns.get(c.campaign)
+    return render(request, db, "lead.html", c=c, events=events, task=task, camp=camp,
+                  card=campaigns.card(c) if camp else None,
                   audit_url=f"{settings.public_base_url}/a/{c.audit_token}")
 
 
@@ -615,6 +626,35 @@ def lead_dm_link(request: Request, cid: int, url: str = Form(...), name: str = F
     except Exception:
         db.rollback()
     return back(request, next or f"/leads/{cid}", f"{c.name}: контакт ЛПРа сохранён, лид в задачах на дашборде")
+
+
+@app.post("/leads/{cid}/check", dependencies=[Depends(auth)])
+def lead_check(request: Request, cid: int, key: str = Form(...), value: str = Form(""), next: str = Form("/"),
+               db: Session = Depends(get_db)):
+    """Ручная проверка лида кампании: реклама, соцсети, контакт ЛПРа. Сила пересчитывается сразу."""
+    from . import campaigns
+    c = db.get(Company, cid)
+    if not c or not campaigns.get(c.campaign):
+        return back(request, "/", "Лид не найден")
+    if key in campaigns.CHECKS and value in ("yes", "no", ""):
+        val = {"yes": True, "no": False}.get(value)
+    elif key == "contact" and (value in campaigns.CONTACT_POINTS or not value):
+        val = value or None
+    else:
+        return back(request, "/")
+    audit = dict(c.audit or {})
+    camp = dict(audit.get("camp") or {})
+    checks = dict(camp.get("checks") or {})
+    checks.pop(key, None)
+    if val is not None:
+        checks[key] = val
+    camp["checks"] = checks
+    audit["camp"] = camp
+    c.audit = audit
+    campaigns.apply(c)
+    db.commit()
+    return back(request, next if next.startswith("/") and not next.startswith("//") else "/",
+                f"{c.name}: сохранено, сила {c.score:.0f}")
 
 
 @app.post("/leads/{cid}/no-dm", dependencies=[Depends(auth)])
