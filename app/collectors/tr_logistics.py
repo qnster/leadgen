@@ -38,7 +38,7 @@ SANCTIONS_URL = ("https://webgate.ec.europa.eu/fsd/fsf/public/files/csvFullSanct
                  "?token=dG9rZW4tMjAxNw")      # общий ключ из документации ЕС, не секрет
 BUDGET_USD = 4.0                               # потолок расхода AI на один запуск
 SEARCH_FEE = 0.01
-MIN_SIZE, MAX_SIZE = 30, 300
+MIN_SIZE, MAX_SIZE = 20, 400
 
 FOLD = str.maketrans({"İ": "i", "I": "i", "ı": "i", "Ş": "s", "ş": "s", "Ğ": "g", "ğ": "g", "Ç": "c", "ç": "c",
                       "Ö": "o", "ö": "o", "Ü": "u", "ü": "u", "â": "a", "î": "i", "’": "'", "“": '"', "”": '"'})
@@ -244,7 +244,7 @@ EXTRACT_PROMPT = """Company: {name} ({domain}). Today is {today}.
 Return JSON:
 {{"business": "forwarder|road_carrier|customs|other",
  "employees": number or null, "employees_quote": "quote with that number" or null,
- "own_software_quote": quote proving the company has its OWN software developers or sells software it built, or null,
+ "own_software_quote": quote proving the company SELLS software it built to other companies, or null (hiring its own developers is fine),
  "russia_office_quote": quote proving an office in Russia, or null,
  "named_manager": true if any page shows a named director or manager of this company with a job title,
  "about": {{"does": "what it does, Russian, max 12 words", "markets": "countries, routes or client industries, Russian, max 12 words" or null, "area": "cities with offices, Russian" or null}},
@@ -253,9 +253,11 @@ Return JSON:
  "reasons": [{{"type": "...", "page": page number, "quote": "...", "date": "YYYY-MM-DD" or null}}]}}
 
 Reason types (only if a page clearly proves it for THIS company):
+- dev_hire: open job for a software developer, IT, data or integration specialist
 - process_hire: open job to improve processes, reporting, ERP or integrations
 - manual_hire: open job whose duties include manual office work with rates, quotes, documents, invoices, declarations, data entry or reports; quote that duty
 - ops_hire: open operations job with no duties described
+- any_hire: any other open job on the company's own staff
 - acquisition: bought another company
 - new_ops_head: appointed a new general manager or head of operations
 - ens_route: runs its OWN trucks by road between Turkey and the EU; quote the own fleet or the route
@@ -400,7 +402,7 @@ def scan(member: dict, jobs: list[dict], news: list[dict]) -> dict:
     if x.get("business") == "other":
         return {**res, "code": "rejected", "note": "Не перевозки, не экспедиция и не таможня"}
     if _quoted(x.get("own_software_quote"), everything):
-        return {**res, "code": "rejected", "note": "Сама пишет себе программы: «" + x["own_software_quote"][:150] + "»"}
+        return {**res, "code": "rejected", "note": "Продаёт свои программы: «" + x["own_software_quote"][:150] + "»"}
 
     positions = {fold(p) for p in x.get("open_positions") or [] if isinstance(p, str) and _quoted(p, everything)}
     count = max(len(positions), len(jobs))
@@ -484,7 +486,7 @@ def save(db: Session, member: dict, res: dict) -> str:
     if res["code"] == "rejected":
         reject(c, res["note"])
     elif size_ok(camp) is False:
-        reject(c, f"Размер вне 30–300: {camp['size']} чел.")
+        reject(c, f"Размер вне 20–400: {camp['size']} чел.")
     db.refresh(c, ["signals"])
     campaigns.apply(c)
     db.flush()
@@ -514,7 +516,7 @@ def add_sizes(db: Session, leads: list, log) -> int:
             camp["court_url"] = r["konkordato_url"]        # только предупреждение: решает человек
         c.audit = {**(c.audit or {}), "camp": camp}
         if size_ok(camp) is False:
-            reject(c, f"Размер вне 30–300: {camp['size']} чел.")
+            reject(c, f"Размер вне 20–400: {camp['size']} чел.")
     db.commit()
     return len(results)
 

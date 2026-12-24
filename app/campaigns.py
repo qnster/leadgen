@@ -55,7 +55,8 @@ def set_status(db: Session, c: Company, status: str) -> None:
     c.status = status
 
 
-VACANCY = ("process_hire", "manual_hire", "ops_hire")
+TOP_HIRE = ("dev_hire", "process_hire")                 # разработчик или оптимизатор: самый сильный повод
+VACANCY = (*TOP_HIRE, "manual_hire", "ops_hire", "any_hire")
 NO_DECAY = ("ens_route", "manual_site")                 # правило и вид сайта не устаревают
 RELIABILITY = {"origin": 1.0, "retold": 0.8, "headline": 0.5, "undated": 0.5}
 # Сила (0–100): часть → (название, максимум). Главное — подтверждённый запрос и найм
@@ -134,7 +135,10 @@ def breakdown(company: Company) -> dict:
                  if s.type == "hiring_any" and _freshness(s) > 0] or [0])
     if not hired and any(s.type in VACANCY for _, s in reasons):   # повод сам и есть вакансия
         hired = 1
-    if hired:
+    if any(s.type in TOP_HIRE for _, s in reasons):
+        parts["hiring"] = 20
+        lines.append(("Ищут разработчика или оптимизатора", 20))
+    elif hired:
         parts["hiring"] = 20 if hired >= 6 else 15 if hired >= 3 else 10
         lines.append((f"Нанимают, вакансий: {hired}", parts["hiring"]))
     meta, google = f["ads_meta"]["v"], f["ads_google"]["v"]

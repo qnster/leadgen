@@ -61,7 +61,7 @@
     <form method="post" action="/leads/{{ c.id }}/check" class="size-row small">
       <input type="hidden" name="key" value="size"><input type="hidden" name="next" value="{{ next }}">
       <a href="{{ x.links.size }}" target="_blank" rel="noopener">{{ _('Сколько сотрудников? ↗') }}</a>
-      <button name="value" value="ok" class="tog">30–300</button><button name="value" value="small" class="tog">{{ _('меньше') }}</button><button name="value" value="big" class="tog">{{ _('больше') }}</button>
+      <button name="value" value="ok" class="tog">20–400</button><button name="value" value="small" class="tog">{{ _('меньше') }}</button><button name="value" value="big" class="tog">{{ _('больше') }}</button>
     </form>{% endif %}
     <div class="row more-links"><a class="btn" href="{{ x.search }}" target="_blank" rel="noopener">{{ _('Найти ЛПРа в LinkedIn') }} ↗</a></div>
     <form method="post" action="/leads/{{ c.id }}/contact-add" class="row add-contact"><input type="hidden" name="next" value="{{ next }}">

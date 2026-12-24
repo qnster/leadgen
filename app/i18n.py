@@ -225,6 +225,11 @@ follow-up | follow-up | takip
 отказ | declined | ret
 меньше 50 | fewer than 50 | 50'den az
 меньше 30 | fewer than 30 | 30'dan az
+меньше 20 | fewer than 20 | 20'den az
+больше 400 | more than 400 | 400'den fazla
+Ищут разработчика или IT-специалиста | Hiring a developer or IT specialist | Yazılımcı veya BT uzmanı arıyorlar
+Нанимают в штат | Hiring staff | Personel alıyorlar
+Ищут разработчика или оптимизатора | Hiring a developer or process improver | Yazılımcı veya süreç uzmanı arıyorlar
 больше 300 | more than 300 | 300'den fazla
 Название есть в санкционном списке ЕС | The name is on the EU sanctions list | İsim AB yaptırım listesinde
 Турция, логистические компании | Turkey, logistics companies | Türkiye, lojistik şirketleri
@@ -309,6 +314,7 @@ for _k in (" · отправлено", " — контакт не найден", 
 
 # строки, которые собирает код: {…} внутри переводится отдельно
 _PATTERNS = [
+    (re.compile(r"^Размер вне 20–400: (.+) чел\.$"), "Size outside 20–400: {} employees", "Büyüklük 20–400 dışında: {} çalışan"),
     (re.compile(r"^Размер вне 30–300: (.+) чел\.$"), "Size outside 30–300: {} employees", "Büyüklük 30–300 dışında: {} çalışan"),
     (re.compile(r"^Размер вне 50–300: (.+) чел\.$"), "Size outside 50–300: {} employees", "Büyüklük 50–300 dışında: {} çalışan"),
     (re.compile(r"^около (.+)$"), "about {}", "yaklaşık {}"),
