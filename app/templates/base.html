@@ -127,7 +127,9 @@ function openContact(a) {              // один клик: текст в бу�
   if (kind === 'whatsapp') a.href = a.href.split('?')[0] + '?text=' + encodeURIComponent(m.value);
   if (kind === 'email') a.href = a.href.split('?')[0] + '?body=' + encodeURIComponent(m.value);
 }
-async function save(url, data) {       // без перезагрузки: лид остаётся на месте, пока страницу не обновят
+let saving = Promise.resolve();
+function save(url, data) { return saving = saving.then(() => send(url, data)); }   // по очереди: быстрые нажатия не затирают друг друга
+async function send(url, data) {       // без перезагрузки: лид остаётся на месте, пока страницу не обновят
   try {
     const r = await fetch(url, {method: 'POST', headers: {'X-Ajax': '1'}, body: new URLSearchParams(data)});
     if ((await r.json()).ok) return true;

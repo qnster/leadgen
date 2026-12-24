@@ -16,7 +16,7 @@
 <select class="stage s-{{ now }}" data-id="{{ c.id }}" data-now="{{ now }}" autocomplete="off" aria-label="{{ _('Статус') }}" onchange="setStage(this)">{% for key, s in STAGES.items() %}<option value="{{ key }}" {{ 'selected' if key == now }}>{{ STAGE_ICONS[key] }} {{ _(s[0]) }}</option>{% endfor %}</select>
 {%- endmacro %}
 
-{# Контакт: слева кнопка «скопировать текст и открыть», справа галочка «Отправлено» #}
+{# Контакт: слева кнопка «скопировать текст и открыть», справа круглая галочка: отметили — контакт тускнеет #}
 {% from '_avatar.html' import user_avatar %}
 {% macro contact_row(c, k) -%}
 {% set kind = CONTACT_KINDS[k.kind] %}{% set who = [k.name, _(k.role) if k.role]|select|join(', ') %}
@@ -27,7 +27,8 @@
     <div class="ct-name"><a href="{{ k.url }}" onclick="openContact(this)"{% if not plain %} target="_blank" rel="noopener"{% endif %}><b>{{ _('Найти в LinkedIn') if k.search else _(kind.label) }}</b>{% if not plain %}<small>{{ who if k.level == 'lpr' else _('компания') }}</small>{% endif %}</a>{% if plain %}<small class="ct-value">{{ k.value }}</small>{% if who %}<small>{{ who }}</small>{% endif %}{% endif %}{% if k.stale %}<small class="bad-text">{{ _('на сайте этого номера больше нет') }}</small>{% elif k.checked %}<small>{{ _('номер проверен') }}, {{ k.checked[8:10] }}.{{ k.checked[5:7] }}</small>{% endif %}</div>
     <button type="button" class="ct-copy" data-v="{{ k.value if plain else k.url }}" onclick="copyContact(this)" aria-label="{{ _('Скопировать контакт') }}" title="{{ _('Скопировать контакт') }}">⧉</button>
   </div>
-  <label class="ct-check"><input type="checkbox" autocomplete="off" {{ 'checked' if k.sent }} onchange="markSent(this)"><span>{{ _('Позвонил') if k.kind == 'phone' else _('Отправлено') }}</span></label>
+  {% set mark = _('Позвонил') if k.kind == 'phone' else _('Отправлено') %}
+  <label class="ct-check" title="{{ mark }}"><input type="checkbox" autocomplete="off" {{ 'checked' if k.sent }} onchange="markSent(this)" aria-label="{{ _(kind.label) }}: {{ mark }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg></label>
 </div>
 {%- endmacro %}
 

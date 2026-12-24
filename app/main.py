@@ -814,6 +814,7 @@ def contact_sent(request: Request, cid: int, contact: str = Form(...), on: str =
                  text: str = Form(""), db: Session = Depends(get_db)):
     """Галочка «Отправлено» у контакта. Статус лида человек меняет сам."""
     from .models import ThreadMessage
+    db.execute(select(Company.id).where(Company.id == cid).with_for_update())   # две галочки сразу не затрут друг друга
     c = db.get(Company, cid)
     row = next_url = None
     if c and campaigns_mod.get(c.campaign):
