@@ -20,7 +20,7 @@
 <div class="ct-item {{ 'done' if k.sent }}" data-kind="{{ k.kind }}" data-id="{{ c.id }}" data-contact="{{ k.id }}">
   <a class="ct-open" href="{{ k.url }}" {% if k.kind not in ('phone', 'email') %}target="_blank" rel="noopener"{% endif %} onclick="openContact(this)">
     <span class="ct" style="--c:{{ kind.color }}" aria-hidden="true">{{ kind.short }}</span>
-    <span class="ct-name"><b>{{ _('Найти в LinkedIn') if k.search else _(kind.label) }}</b><small>{{ k.value if k.kind in ('phone', 'email') else who if k.level == 'lpr' else _('компания') }}</small></span><span aria-hidden="true">↗</span></a>
+    <span class="ct-name"><b>{{ _('Найти в LinkedIn') if k.search else _(kind.label) }}</b><small>{{ k.value if k.kind in ('phone', 'email') else who if k.level == 'lpr' else _('компания') }}</small>{% if k.kind in ('phone', 'email') and who %}<small>{{ who }}</small>{% endif %}{% if k.stale %}<small class="bad-text">{{ _('на сайте этого номера больше нет') }}</small>{% elif k.checked %}<small>{{ _('номер проверен') }}, {{ k.checked[8:10] }}.{{ k.checked[5:7] }}</small>{% endif %}</span><span aria-hidden="true">↗</span></a>
   <label class="ct-check"><input type="checkbox" autocomplete="off" {{ 'checked' if k.sent }} onchange="markSent(this)"><span>{{ _('Позвонил') if k.kind == 'phone' else _('Отправлено') }}</span></label>
 </div>
 {%- endmacro %}
@@ -57,7 +57,7 @@
       {% for key, item in CAMP_CHECKS.items() %}{% set v = x.checks.get(key) %}
       <form method="post" action="/leads/{{ c.id }}/check" class="check-row">
         <input type="hidden" name="key" value="{{ key }}"><input type="hidden" name="next" value="{{ next }}">
-        <a href="{{ x.links[key] }}" target="_blank" rel="noopener" class="grow">{{ _(item[0]) }} ↗</a>
+        <a href="{{ x.links[key] }}" target="_blank" rel="noopener" class="grow">{{ _(item[0]) }} ↗{% if key[4:] in (d.ads_tags or []) %} <small class="muted">{{ _('на сайте есть метка рекламы') }}</small>{% endif %}</a>
         <button name="value" value="{{ '' if v is sameas true else 'yes' }}" class="tog {{ 'yes' if v is sameas true }}" aria-pressed="{{ 'true' if v is sameas true else 'false' }}">{{ _('есть') }}</button>
         <button name="value" value="{{ '' if v is sameas false else 'no' }}" class="tog {{ 'no' if v is sameas false }}" aria-pressed="{{ 'true' if v is sameas false else 'false' }}">{{ _('нет') }}</button>
       </form>{% endfor %}

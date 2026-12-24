@@ -190,7 +190,8 @@ def contacts(company: Company) -> list[dict]:
     known = {x["kind"] for x in rows if x.get("level") != "lpr"}
     rows += [{"kind": k, "value": v, "level": "company"} for k, v in (d.get("socials") or {}).items()
              if k in CONTACT_KINDS and v and k not in known]
-    rows.sort(key=lambda x: (x.get("level") != "lpr", _KIND_ORDER.index(x["kind"]) if x["kind"] in _KIND_ORDER else 9))
+    rows.sort(key=lambda x: (x.get("level") != "lpr", _KIND_ORDER.index(x["kind"]) if x["kind"] in _KIND_ORDER else 9,
+                             bool(x.get("stale")), not x.get("role")))   # номер отдела сотрудничества важнее общего
     head, seen, one = d.get("head") or {}, set(), []
     for x in rows:                                # личный контакт заменяет общий того же канала
         if x.get("level") == "lpr" or x["kind"] not in seen:

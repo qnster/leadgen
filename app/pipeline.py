@@ -28,7 +28,8 @@ RUN_KINDS = {
     "collect_hn": "Сигналы: Hacker News (вакансии, запросы на подрядчика)",
     "rescore": "Пересчитать качество лидов",
     "collect_local": "Малый бизнес (карты)",
-    "collect_tr": "Турция: логистические компании (UTİKAD, вакансии, новости)",
+    "collect_tr": "Турция: логистические компании (карты, UTİKAD, вакансии, новости)",
+    "check_phones": "Турция: проверить телефоны лидов (бесплатно, без AI)",
     "messenger": "Мессенджеры: диалоги, отправка, ответы",
     "tick": "Текущая работа: мессенджеры, отправка, ответы",
     "cycle": "Обработка новых лидов + мессенджеры, отправка, ответы",
@@ -520,6 +521,10 @@ def run(kind: str) -> int | None:
         if kind == "collect_tr":
             from .collectors import tr_logistics
             stats["tr"] = tr_logistics.collect(db, log)
+        if kind == "check_phones":
+            from .collectors import tr_maps
+            stats["phones"] = tr_maps.verify(db, db.scalars(select(Company).where(
+                Company.campaign == "tr_logistics", Company.status == "linkedin_task")).all(), log)
         if kind == "full" and memory_mb():
             log(f"Память после сбора: {memory_mb()}")
         if kind in ("rescore", "full"):

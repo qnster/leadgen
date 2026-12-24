@@ -281,6 +281,12 @@ follow-up | follow-up | takip
 Не сохранилось. Обновите страницу и попробуйте ещё раз | Not saved. Refresh the page and try again | Kaydedilmedi. Sayfayı yenileyip tekrar deneyin
 Нажмите на контакт: текст скопируется, чат откроется. Отправили — поставьте галочку и смените статус. | Click a contact: the text is copied and the chat opens. Once sent, tick the box and change the status. | Kişiye tıklayın: metin kopyalanır, sohbet açılır. Gönderince kutuyu işaretleyin ve durumu değiştirin.
 Здесь появятся лиды, у которых вы сменили статус. | Leads whose status you changed will appear here. | Durumunu değiştirdiğiniz adaylar burada görünür.
+номер проверен | number checked | numara kontrol edildi
+на сайте этого номера больше нет | this number is no longer on the website | bu numara artık sitede yok
+на сайте есть метка рекламы | ad tag found on the website | sitede reklam etiketi var
+сотрудничество и продажи | partnerships and sales | iş birliği ve satış
+CEO, генеральный директор | CEO | genel müdür
+COO, операционный директор | COO | operasyon direktörü
 отмечено | marked | işaretlendi
 отметка снята | mark removed | işaret kaldırıldı
 """
