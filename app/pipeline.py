@@ -528,7 +528,7 @@ def run(kind: str) -> int | None:
         if kind == "check_phones":
             from .collectors import tr_maps
             stats["phones"] = tr_maps.verify(db, db.scalars(select(Company).where(
-                Company.campaign == "tr_logistics", Company.status == "linkedin_task")).all(), log)
+                Company.campaign.is_not(None), Company.status == "linkedin_task")).all(), log)
         if kind == "full" and memory_mb():
             log(f"Память после сбора: {memory_mb()}")
         if kind in ("rescore", "full"):

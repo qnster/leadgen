@@ -226,6 +226,8 @@ follow-up | follow-up | takip
 меньше 50 | fewer than 50 | 50'den az
 меньше 30 | fewer than 30 | 30'dan az
 меньше 20 | fewer than 20 | 20'den az
+Турция, импортёры и дистрибьюторы | Turkey, importers and distributors | Türkiye, ithalatçılar ve distribütörler
+Свой отдел логистики, склада или внешней торговли | Own logistics, warehouse or foreign trade department | Kendi lojistik, depo veya dış ticaret departmanı
 больше 400 | more than 400 | 400'den fazla
 Ищут разработчика или IT-специалиста | Hiring a developer or IT specialist | Yazılımcı veya BT uzmanı arıyorlar
 Нанимают в штат | Hiring staff | Personel alıyorlar
