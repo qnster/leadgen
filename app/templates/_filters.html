@@ -1,0 +1,25 @@
+{# Фильтры и сортировка: свёрнуты, одинаковы на вкладках «Новые» и «В работе» #}
+{% set on = [f.q, f.tier, f.owner, f.stage if f.stage != 'linkedin_task' or path != '/', f.sort if f.sort != 'recent', f.country, f.signal, f.niche, f.analyzed, request.query_params.get('tag')]|select|list|length %}
+<details class="card filters"><summary>{{ _('Фильтры и сортировка') }}{% if on %} <span class="pill accent">{{ on }}</span>{% endif %}</summary>
+<form method="get" action="{{ path }}" id="filters" class="filter-grid">
+  <input name="q" value="{{ f.q }}" placeholder="{{ _('Поиск по названию или сайту') }}" aria-label="{{ _('Поиск по названию или сайту') }}">
+  <select name="stage" aria-label="{{ _('Статус') }}">{% if path != '/' %}<option value="">{{ _('Все в работе') }}</option>{% endif %}{% if f.stage == 'all' %}<option value="all" selected>{{ _('Все статусы') }}</option>{% endif %}{% for key, s in STAGES.items() %}<option value="{{ key }}" {{ 'selected' if f.stage == key }}>{{ _(s[0]) }}</option>{% endfor %}</select>
+  <select name="tier" aria-label="{{ _('Качество') }}"><option value="">{{ _('Любое качество') }}</option>{% for t in ['A','B','C'] %}<option value="{{ t }}" {{ 'selected' if f.tier == t }}>{{ _(QUALITY[t]) }}</option>{% endfor %}</select>
+  <select name="sort" aria-label="{{ _('Сортировка') }}">{% for key, label in sorts.items() %}<option value="{{ key }}" {{ 'selected' if f.sort == key }}>{{ _(label) }}</option>{% endfor %}</select>
+  {% if is_admin and owner_names|length > 1 %}<select name="owner" aria-label="Ответственный"><option value="">Все сотрудники</option><option value="none" {{ 'selected' if f.owner == 'none' }}>Не назначены</option>{% for i, n in owner_names.items() if i %}<option value="{{ i }}" {{ 'selected' if f.owner == i|string }}>{{ n }}</option>{% endfor %}</select>{% endif %}
+  <div class="row"><button type="submit" class="primary">{{ _('Показать') }}</button><a href="{{ path }}" class="muted">{{ _('сбросить') }}</a></div>
+</form>
+{% if is_admin and path != '/' %}<details class="reqs"><summary>Ещё: страна, сигнал, экспорт, загрузка</summary>
+  <div class="filter-grid">
+    <select name="country" form="filters" aria-label="Страна"><option value="">Все страны</option>{% for c in countries %}<option {{ 'selected' if f.country == c }}>{{ c }}</option>{% endfor %}</select>
+    <select name="signal" form="filters" aria-label="Сигнал"><option value="">Все сигналы</option>{% for key, label in SIGNAL_LABELS.items() %}<option value="{{ key }}" {{ 'selected' if f.signal == key }}>{{ label }}</option>{% endfor %}</select>
+    <select name="niche" form="filters" aria-label="Ниша"><option value="">Все ниши</option>{% for n in NICHES() %}<option value="{{ n.id }}" {{ 'selected' if f.niche == n.id }}>{{ n.label }}</option>{% endfor %}</select>
+    <input name="tag" form="filters" value="{{ request.query_params.get('tag', '') }}" list="tag-suggestions" placeholder="Тег" aria-label="Тег">
+    <a class="btn" href="/leads.csv{{ '?' ~ request.query_params if request.query_params }}">Экспорт CSV</a>
+  </div>
+  <form method="post" action="/leads/import" enctype="multipart/form-data" class="row" style="gap:6px;margin:12px 0 8px">
+    <input type="file" name="file" accept=".json" required aria-label="Файл с лидами"><button type="submit">Загрузить лидов из файла</button></form>
+  <form method="post" action="/leads/add" class="row" style="gap:6px">
+    <input name="domain" placeholder="домен компании" required><input name="country" placeholder="страна (US)" size="8"><button type="submit">Добавить компанию</button></form>
+</details>{% endif %}
+</details>

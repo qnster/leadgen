@@ -236,7 +236,7 @@ def stack_signals(db: Session, log=print, limit: int = 15) -> int:
     from .collectors.common import http_client
     rows = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.fit >= 45,
                                             Company.source.in_(STARTUP_SOURCES),
-                                            Company.status.notin_(["disqualified", "unsubscribed", "lost", "won"]))
+                                            Company.status.notin_(["disqualified", "unsubscribed", "archived", "ignored", "lost", "won"]))
                       .order_by(Company.score.desc().nullslast()).limit(300)).all()
     todo = [c for c in rows if "stack_checked" not in (c.audit or {})][:limit]
     added = 0

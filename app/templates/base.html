@@ -19,10 +19,10 @@
 <div class="layout">
   <nav class="side" id="side">
     <div class="brand">{{ _('Лидогенератор') }}</div>
-    {# у менеджера две вкладки: новые и обработанные; открытый лид подсвечивает ту, где он лежит #}
-    {% set on_new = path == '/' or (not is_admin and path.startswith('/leads/') and c is defined and c.status in NOT_STARTED) %}
-    <a href="/" class="{{ 'active' if on_new }}">{{ _('Дашборд') if is_admin else _('Новые') }}{% if new_n %} <span class="badge">{{ new_n }}</span>{% endif %}</a>
-    <a href="/leads" class="{{ 'active' if path.startswith('/leads') and not on_new }}">{{ _('Лиды') if is_admin else _('Обработанные') }}{% if due %} <span class="badge warn" title="{{ _('Требуют внимания') }}">{{ due|length }}</span>{% endif %}</a>
+    {# у менеджера две вкладки: новые и в работе; открытый лид подсвечивает ту, где он лежит #}
+    {% set on_new = path == '/' or (path.startswith('/leads/') and c is defined and c.status in NOT_STARTED) %}
+    <a href="/" class="{{ 'active' if on_new }}">{{ _('Новые') }}{% if new_n %} <span class="badge">{{ new_n }}</span>{% endif %}</a>
+    <a href="/leads" class="{{ 'active' if path.startswith('/leads') and not on_new }}">{{ _('В работе') }}{% if due %} <span class="badge warn" title="{{ _('Требуют внимания') }}">{{ due|length }}</span>{% endif %}</a>
     {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}">{{ _('Команда') }}</a>
     <details class="more" {{ 'open' if path not in ('/', '/install') and not path.startswith(('/leads', '/team')) }}>
       <summary>{{ _('Ещё') }}</summary>
@@ -59,8 +59,8 @@
   </main>
 </div>
 <nav class="tabbar">
-  <a href="/" class="{{ 'active' if on_new }}"><span>▦</span>{{ _('Дашборд') if is_admin else _('Новые') }}{% if new_n %} <i class="badge">{{ new_n }}</i>{% endif %}</a>
-  <a href="/leads" class="{{ 'active' if path.startswith('/leads') and not on_new }}"><span>☰</span>{{ _('Лиды') if is_admin else _('Обработанные') }}{% if due %} <i class="badge warn">{{ due|length }}</i>{% endif %}</a>
+  <a href="/" class="{{ 'active' if on_new }}"><span>▦</span>{{ _('Новые') }}{% if new_n %} <i class="badge">{{ new_n }}</i>{% endif %}</a>
+  <a href="/leads" class="{{ 'active' if path.startswith('/leads') and not on_new }}"><span>☰</span>{{ _('В работе') }}{% if due %} <i class="badge warn">{{ due|length }}</i>{% endif %}</a>
   {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}"><span>☺</span>{{ _('Команда') }}</a>
   <button type="button" onclick="document.querySelector('.more').open = true; toggleMenu()"><span>⋯</span>{{ _('Ещё') }}</button>{% endif %}
 </nav>
@@ -81,34 +81,53 @@ document.addEventListener('DOMContentLoaded', () => {
 function copyText(text, btn) {
   navigator.clipboard.writeText(text).then(() => { const t = btn.textContent; btn.textContent = {{ _('скопировано ✓')|tojson }}; setTimeout(() => { btn.textContent = t; }, 1200); });
 }
-function toggleContact(btn) {
-  const card = btn.closest('.contacts'), id = btn.getAttribute('aria-controls');
-  card.querySelectorAll('.ct-panel').forEach(p => { p.hidden = p.id !== id; });
-  card.querySelectorAll('.ct').forEach(b => b.setAttribute('aria-expanded', String(b === btn)));
+function toast(text) {
+  let t = document.getElementById('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+  t.textContent = text; t.classList.add('on'); clearTimeout(t.timer); t.timer = setTimeout(() => t.classList.remove('on'), 3000);
+}
+const cardOf = el => el.closest('.camp-card, tr') || document.body;
+function toggleMore(btn) {
+  const box = cardOf(btn).querySelector('.card-more'); box.hidden = !box.hidden; btn.setAttribute('aria-expanded', String(!box.hidden));
 }
 function pickText(btn) {
-  const p = btn.closest('.ct-panel');
+  const p = cardOf(btn);
   p.querySelector('.ct-msg').value = btn.dataset.tr; p.querySelector('.ct-ru').textContent = btn.dataset.ru;
   p.querySelectorAll('.pick').forEach(b => b.classList.toggle('yes', b === btn));
 }
-function copyMsg(btn) { copyText(btn.closest('.ct-panel').querySelector('.ct-msg').value, btn); }
-const openedKey = p => 'opened:' + p.dataset.key;
-function openContact(a) {              // один клик: текст в буфер, чат открыт, на карточке остаётся одна кнопка «Отправлено»
-  const p = a.closest('.ct-panel'), m = p.querySelector('.ct-msg');
-  if (m && p.dataset.kind !== 'phone') navigator.clipboard.writeText(m.value).catch(() => {});
-  if (m && p.dataset.kind === 'whatsapp') a.href = a.href.split('?')[0] + '?text=' + encodeURIComponent(m.value);
-  if (m && p.dataset.kind === 'email') a.href = a.href.split('?')[0] + '?body=' + encodeURIComponent(m.value);
-  setTimeout(() => p.classList.add('opened'), 300);
-  try { localStorage.setItem(openedKey(p), '1'); } catch (e) {}
+function copyMsg(btn) { navigator.clipboard.writeText(cardOf(btn).querySelector('.ct-msg').value).then(() => toast({{ _('Текст скопирован')|tojson }})); }
+function openContact(a) {              // один клик: текст в буфер, чат открыт
+  const kind = a.closest('.ct-item').dataset.kind, m = cardOf(a).querySelector('.ct-msg');
+  if (!m || kind === 'phone') return;
+  navigator.clipboard.writeText(m.value).then(() => toast({{ _('Текст скопирован')|tojson }})).catch(() => {});
+  if (kind === 'whatsapp') a.href = a.href.split('?')[0] + '?text=' + encodeURIComponent(m.value);
+  if (kind === 'email') a.href = a.href.split('?')[0] + '?body=' + encodeURIComponent(m.value);
 }
-function takeText(form) {              // вместе с отметкой «Отправлено» сохраняем текст, который был на экране
-  const p = form.closest('.ct-panel'), m = p.querySelector('.ct-msg');
-  if (m && p.dataset.kind !== 'phone') form.elements.text.value = m.value;
-  try { localStorage.removeItem(openedKey(p)); } catch (e) {}
+async function save(url, data) {       // без перезагрузки: лид остаётся на месте, пока страницу не обновят
+  try {
+    const r = await fetch(url, {method: 'POST', headers: {'X-Ajax': '1'}, body: new URLSearchParams(data)});
+    if ((await r.json()).ok) return true;
+  } catch (e) {}
+  toast({{ _('Не сохранилось. Обновите страницу и попробуйте ещё раз')|tojson }}); return false;
 }
-document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('.ct-panel').forEach(p => {
-  try { if (localStorage.getItem(openedKey(p)) && p.querySelector('.step-sent')) p.classList.add('opened'); } catch (e) {}
-}));
+async function markSent(box) {
+  const row = box.closest('.ct-item'), m = cardOf(box).querySelector('.ct-msg');
+  box.disabled = true;
+  const ok = await save(`/leads/${row.dataset.id}/contact-sent`, {contact: row.dataset.contact, on: box.checked ? '1' : '0',
+    text: m && row.dataset.kind !== 'phone' ? m.value : ''});
+  box.disabled = false;
+  if (!ok) box.checked = !box.checked;
+  row.classList.toggle('done', box.checked);
+}
+async function setStage(sel) {
+  const was = sel.dataset.now;
+  sel.disabled = true;
+  const ok = await save(`/leads/${sel.dataset.id}/status`, {status: sel.value});
+  sel.disabled = false;
+  if (!ok) { sel.value = was; return; }
+  sel.dataset.now = sel.value; sel.className = 'stage s-' + sel.value;
+  toast({{ _('Статус сохранён')|tojson }});
+}
 function copyOpenVal(id, url, btn) {
   navigator.clipboard.writeText(document.getElementById(id).value).then(() => { btn.textContent = 'Скопировано ✓'; });
   if (url) window.open(url, '_blank', 'noopener');

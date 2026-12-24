@@ -9,17 +9,17 @@
 {{ invite_box(invite) }}
 
 <div class="card"><h2>Сейчас</h2><div class="stats" style="margin:0">
-  <a href="/leads?owner={{ u.id }}&campaign="><b>{{ s.assigned }}</b> назначено</a><span><b>{{ s.fresh }}</b> не начато</span><span><b>{{ s.waiting }}</b> ждут ответа</span></div></div>
+  <a href="/leads?owner={{ u.id }}&stage=all&campaign="><b>{{ s.assigned }}</b> назначено</a><span><b>{{ s.fresh }}</b> не начато</span><span><b>{{ s.waiting }}</b> ждут ответа</span></div></div>
 <div class="card"><div class="row" style="margin-bottom:12px"><h2 style="margin:0">Сделано</h2><div class="spacer"></div>
   <div class="row" style="gap:6px">{% for k, label in periods.items() %}<a class="btn {{ 'primary' if k == period }}" {% if k == period %}aria-current="page"{% endif %} href="?period={{ k }}">{{ label }}</a>{% endfor %}</div></div>
   <div class="grid kpis">
-    {% for label, v in [('Лидов обработано', s.processed), ('Написал лидам', s.written), ('Отправил сообщений', s.messages), ('Ответили', s.replied), ('Встречи', s.meetings), ('Сделки', s.won), ('Не подошли', s.rejected)] %}
+    {% for label, v in [('Лидов обработано', s.processed), ('Написал лидам', s.written), ('Отправил сообщений', s.messages), ('Ответили', s.replied), ('Встречи', s.meetings), ('Отказы', s.rejected)] %}
     <div class="kpi"><div class="label">{{ label }}</div><div class="value">{{ v }}</div></div>{% endfor %}</div>
-  <p class="small muted" style="margin:12px 0 0">Обработан: лиду написали, записали его ответ или закрыли его итогом. Засчитывается тому, кто это сделал.</p></div>
+  <p class="small muted" style="margin:12px 0 0">Обработан: лиду написали, записали его ответ или сменили статус с «Новый». Засчитывается тому, кто это сделал.</p></div>
 
 <div class="grid half">
   <div class="card"><h2>Лиды <span class="muted">{{ s.assigned }}</span></h2>
-    {% for c in leads %}<div class="row line"><a href="/leads/{{ c.id }}" class="grow">{{ c.name or c.domain }}</a><span class="pill">{{ 'Новый' if c.status == 'linkedin_task' else STATUS_LABELS.get(c.status, c.status) }}</span></div>
+    {% for c in leads %}<div class="row line"><a href="/leads/{{ c.id }}" class="grow">{{ c.name or c.domain }}</a><span class="pill">{{ STAGES[stage_of(c.status)][0] }}</span></div>
     {% else %}<p class="muted">Лиды ещё не назначены.</p>{% endfor %}</div>
   <div class="card"><h2>Последние действия</h2>
     {% for a in activity %}<div class="line small"><span class="muted">{{ a.at.strftime('%d.%m %H:%M') }}</span> <a href="/leads/{{ a.cid }}">{{ a.name }}</a>: {{ a.what }}</div>

@@ -76,7 +76,7 @@ def enrich_people(db: Session, log=print, limit: int = 60) -> int:
     компании, автор поста на HN. Лучший ЛПР записывается в бриф. Заодно чистит данные, собранные со
     страниц YC раньше (их правила это запрещают)."""
     rows = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.campaign.is_(None),
-                                            Company.status.notin_(["disqualified", "unsubscribed", "lost"]))
+                                            Company.status.notin_(["disqualified", "unsubscribed", "archived", "ignored", "lost"]))
                       .order_by(Company.score.desc().nullslast()).limit(3000)).all()
     purged = found = 0
     for c in rows:

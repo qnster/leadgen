@@ -2,20 +2,16 @@
 {% block title %}{{ c.name or c.domain }}{% endblock %}
 {% block content %}
 {% set b = c.brief or {} %}
+{% from "_campaign.html" import camp_card, stage_select with context %}
 <div class="row" style="margin-bottom:12px">
   <h1 style="margin:0">{{ c.name or c.domain }}</h1>
   {% if c.tier %}<span class="pill {{ 'ok' if c.tier == 'A' else 'accent' if c.tier == 'B' else '' }}">{{ _(QUALITY[c.tier]) }} · {{ c.score|round|int }}</span>{% endif %}
-  <span class="pill">{{ _(STATUS_LABELS.get(c.status, c.status)) }}</span>
   <div class="spacer"></div>
   {% if not camp and is_admin %}<form method="post" action="/leads/{{ c.id }}/process"><button>{{ _('Обработать заново') }}</button></form>{% endif %}
-  <form method="post" action="/leads/{{ c.id }}/status" class="row" style="gap:6px">
-    <select name="status" aria-label="{{ _('Статус') }}">{% for key, label in STATUS_LABELS.items() if is_admin or key in MANAGER_STATUSES %}<option value="{{ key }}" {{ 'selected' if c.status == key }}>{{ _(label) }}</option>{% endfor %}</select>
-    <button class="primary">{{ _('Сменить статус') }}</button>
-  </form>
+  {% if not card %}{{ stage_select(c) }}{% endif %}
 </div>
 
 {% from "_macros.html" import task_card with context %}
-{% from "_campaign.html" import camp_card with context %}
 <div class="grid two" style="margin-bottom:0">
   <div>{% if card %}<div class="small muted">{{ _('Кампания:') }} {{ _(camp.name) }}</div>{{ camp_card(card, '/leads/' ~ c.id, open=True, repeat=repeat) }}{% elif task %}{{ task_card(task, '/leads/' ~ c.id) }}{% endif %}</div>
   <div class="card">

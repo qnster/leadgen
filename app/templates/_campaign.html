@@ -8,42 +8,27 @@
   </select></label>
 {%- endmacro %}
 
-{# Один контакт: текст и одна главная кнопка. Сначала «скопировать и открыть», потом «Отправлено» #}
-{% macro contact_panel(x, k, next, repeat=None, shown=False) -%}
-{% set c = x.c %}{% set kind = CONTACT_KINDS[k.kind] %}{% set pid = c.id ~ '-' ~ k.id %}{% set t = k.texts[0] if k.texts else None %}
-{% set sent = k.sent and not repeat %}
-<div class="ct-panel {{ 'is-sent' if sent }}" id="ct-{{ pid }}" data-key="{{ pid }}{{ '-r' if repeat }}" data-kind="{{ k.kind }}" {{ 'hidden' if not shown }}>
-  <div class="ct-who"><b>{{ k.name or (_(k.role) if k.level == 'lpr' else _('Общий контакт')) }}</b><span class="muted small"> {{ _(k.role) if k.name and k.role else _(kind.label) }}</span></div>
-  {% if t and not sent %}<textarea class="ct-msg" rows="2" aria-label="{{ _('Текст сообщения') }}">{{ t.tr }}</textarea>
-  <div class="small muted ct-ru">{{ hint(t.ru) }}</div>{% endif %}
-  {% if sent %}<div class="ct-cta"><span class="sent-mark">{{ _('✓ Отправлено') }} {{ k.sent[8:10] }}.{{ k.sent[5:7] }}</span>
-    <form method="post" action="/leads/{{ c.id }}/contact-sent"><input type="hidden" name="contact" value="{{ k.id }}"><input type="hidden" name="next" value="{{ next }}"><button name="on" value="0" class="link-btn">{{ _('отменить') }}</button></form></div>
-  {% else %}<div class="ct-cta">
-    <a class="btn primary step-open" href="{{ k.url }}" {% if k.kind not in ('phone', 'email') %}target="_blank" rel="noopener"{% endif %} onclick="openContact(this)">{% if k.kind == 'phone' %}{{ _('Позвонить') }}{% elif k.search %}{{ _('Скопировать и найти в LinkedIn') if t else _('Найти в LinkedIn') }}{% elif k.kind == 'email' %}{{ _('Скопировать и написать письмо') if t else _('Написать письмо') }}{% else %}{{ (_('Скопировать и открыть {name}', name=kind.label) if t else _('Открыть {name}', name=kind.label)) }}{% endif %}{{ ' ↗' if k.kind not in ('phone', 'email') }}</a>
-    <form method="post" action="/leads/{{ c.id }}/contact-sent" class="step-sent" onsubmit="takeText(this)"><input type="hidden" name="contact" value="{{ k.id }}"><input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="text">
-      <button name="on" value="1" class="btn-sent">✓ {{ _('Позвонил') if k.kind == 'phone' else _('Отправлено') }}</button></form>
-    {% if t %}<button type="button" class="icon-btn" title="{{ _('Скопировать текст') }}" aria-label="{{ _('Скопировать текст') }}" onclick="copyMsg(this)">⧉</button>{% endif %}
-    <a class="again small" href="{{ k.url }}" {% if k.kind not in ('phone', 'email') %}target="_blank" rel="noopener"{% endif %} onclick="openContact(this)">{{ _('Набрать ещё раз') if k.kind == 'phone' else _('Открыть ещё раз') }}</a>
-  </div>{% endif %}
-  <details class="ct-other small"><summary>{{ _('Другой текст и контакт') }}</summary>
-    {% if not sent %}{% for t in k.texts %}<button type="button" class="pick {{ 'yes' if loop.first }}" data-tr="{{ t.tr }}" data-ru="{{ hint(t.ru) }}" onclick="pickText(this)"><b>{{ _(TEXT_KINDS.get(t.kind, t.kind)) }}</b>{{ hint(t.ru) or t.tr }}</button>
-    {% endfor %}{% endif %}
-    {% for t in k.texts if t.next_tr %}{% if loop.first %}<button type="button" class="pick" data-tr="{{ t.next_tr }}" data-ru="{{ hint(t.next_ru) }}" onclick="{{ 'copyText(this.dataset.tr, this.querySelector(`b`))' if sent else 'pickText(this)' }}"><b>{{ _('Если приняли и молчат') }}{{ _(': скопировать') if sent }}</b>{{ hint(t.next_ru) or t.next_tr }}</button>{% endif %}{% endfor %}
-    {% if not k.search %}<div class="row" style="gap:6px;margin-top:8px"><span class="ct-val">{{ k.value }}</span><button type="button" class="icon-btn" title="{{ _('Скопировать контакт') }}" aria-label="{{ _('Скопировать контакт') }}" onclick="copyText({{ k.value|tojson|forceescape }}, this)">⧉</button>{% if k.source and k.source.startswith('http') %}<a href="{{ k.source }}" target="_blank" rel="noopener">{{ _('откуда ↗') }}</a>{% endif %}</div>{% endif %}
-    <form method="post" action="/leads/{{ c.id }}/contact-add" class="row add-contact">
-      <input type="hidden" name="next" value="{{ next }}">
-      <input name="value" placeholder="{{ _('Нашли ЛПРа? Ссылка, номер или почта') }}" required aria-label="{{ _('Контакт ЛПРа') }}"><input name="name" placeholder="{{ _('Имя') }}" aria-label="{{ _('Имя') }}"><button>{{ _('Добавить') }}</button>
-    </form>
-    {% if is_admin %}<form method="post" action="/leads/{{ c.id }}/texts" onsubmit="this.querySelector('button').textContent='Пишу…'"><input type="hidden" name="next" value="{{ next }}"><button title="{{ _('Платный запрос к AI') }}">{{ _('Новые тексты (AI)') }}</button></form>{% endif %}
-  </details>
+{# Статус лида: сохраняется сразу, лид остаётся на экране до обновления страницы #}
+{% macro stage_select(c) -%}
+{% set now = stage_of(c.status) %}
+<select class="stage s-{{ now }}" data-id="{{ c.id }}" data-now="{{ now }}" autocomplete="off" aria-label="{{ _('Статус') }}" onchange="setStage(this)">{% for key, s in STAGES.items() %}<option value="{{ key }}" {{ 'selected' if key == now }}>{{ _(s[0]) }}</option>{% endfor %}</select>
+{%- endmacro %}
+
+{# Контакт: слева кнопка «скопировать текст и открыть», справа галочка «Отправлено» #}
+{% macro contact_row(c, k) -%}
+{% set kind = CONTACT_KINDS[k.kind] %}{% set who = [k.name, _(k.role) if k.role]|select|join(', ') %}
+<div class="ct-item {{ 'done' if k.sent }}" data-kind="{{ k.kind }}" data-id="{{ c.id }}" data-contact="{{ k.id }}">
+  <a class="ct-open" href="{{ k.url }}" {% if k.kind not in ('phone', 'email') %}target="_blank" rel="noopener"{% endif %} onclick="openContact(this)">
+    <span class="ct" style="--c:{{ kind.color }}" aria-hidden="true">{{ kind.short }}</span>
+    <span class="ct-name"><b>{{ _('Найти в LinkedIn') if k.search else _(kind.label) }}</b><small>{{ k.value if k.kind in ('phone', 'email') else who if k.level == 'lpr' else _('компания') }}</small></span><span aria-hidden="true">↗</span></a>
+  <label class="ct-check"><input type="checkbox" autocomplete="off" {{ 'checked' if k.sent }} onchange="markSent(this)"><span>{{ _('Позвонил') if k.kind == 'phone' else _('Отправлено') }}</span></label>
 </div>
 {%- endmacro %}
 
-{# Лид кампании: сила, название и значки контактов; остальное свёрнуто #}
+{# Лид: сверху название и статус, слева текст, справа контакты с галочками. Остальное за «⋯» #}
 {% macro camp_card(x, next, index=None, open=False, repeat=None) -%}
 {% set c = x.c %}{% set d = x.d %}{% set b = x.b %}{% set s = b.top %}{% set a = d.about or {} %}{% set h = d.head or {} %}
-{% set done = x.contacts|selectattr('sent')|list|length %}
-<div class="lead-card camp-card {{ 'is-done' if done and not repeat }}" id="lead-{{ c.id }}"><div class="camp-cols"><div class="camp-left">
+<div class="lead-card camp-card" id="lead-{{ c.id }}">
   <div class="lead-head">
     <div class="strength {{ c.tier or 'C' }}" title="{{ _('Сила сигналов, максимум 100') }}"><b>{{ b.total|round|int }}</b><span>{{ _('сила') }}</span></div>
     <div class="grow">
@@ -53,31 +38,14 @@
         <select name="user" onchange="this.form.submit()" aria-label="{{ _('Ответственный') }}"><option value="">{{ _('Не назначен') }}</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
         {% if c.owner_id and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} {{ _('(отключён)') }}</option>{% endif %}</select></form>{% endif %}
       {% if repeat %}<span class="pill warn">{{ _('пора повторить · писали') }} {{ repeat.strftime('%d.%m') }}</span>{% endif %}
-      {% if c.status == 'replied' %}<span class="pill ok">{{ _('ответили') }}</span>{% endif %}
       {% if d.reject %}<div class="small bad-text">{{ _('Отсеяли:') }} {{ _(d.reject) }}</div>{% endif %}
       {% if d.court_url %}<div class="small bad-text">{{ _('Возможна защита от кредиторов:') }} <a href="{{ d.court_url }}" target="_blank" rel="noopener">{{ _('проверить ↗') }}</a></div>{% endif %}
     </div>
+    <div class="head-side">{{ stage_select(c) }}
+      <button type="button" class="more-btn" aria-label="{{ _('Подробнее') }}" title="{{ _('Подробнее') }}" aria-expanded="false" onclick="toggleMore(this)">⋯</button></div>
   </div>
-  {% if not d.size and c.status in ('linkedin_task', 'manual_review') %}
-  <form method="post" action="/leads/{{ c.id }}/check" class="size-row small">
-    <input type="hidden" name="key" value="size">
-    <a href="{{ x.links.size }}" target="_blank" rel="noopener">{{ _('Сколько сотрудников? ↗') }}</a>
-    <button name="value" value="ok" class="tog">50–300</button><button name="value" value="small" class="tog">{{ _('меньше') }}</button><button name="value" value="big" class="tog">{{ _('больше') }}</button>
-  </form>{% endif %}
-
-  <details class="camp-more" {{ 'open' if open }}>
-    <summary>{{ _('О компании') }}</summary>
-    <ul class="about">
-      <li><b>{{ _('Чем занимается:') }}</b> {{ _(a.does) or _('не указано') }}</li>
-      <li><b>{{ _('Рынки:') }}</b> {{ _(a.markets) or _('не указано') }}</li>
-      <li><b>{{ _('Сотрудников:') }}</b> {{ _(d.size) or _('неизвестно') }}{% if d.size_url %} <a href="{{ d.size_url }}" target="_blank" rel="noopener">↗</a>{% endif %}</li>
-      <li><b>{{ _('Главный:') }}</b> {% if h.name %}{{ h.name }}, {{ _(h.role) }}{% if h.source %} <a href="{{ h.source }}" target="_blank" rel="noopener">↗</a>{% endif %}{% else %}{{ _('не найден') }}{% endif %}</li>
-      <li><b>{{ _('Территория:') }}</b> {{ _(a.area) or d.city or _('не указано') }}</li>
-      <li><b>{{ _('Сайт:') }}</b> <a href="https://{{ c.domain }}" target="_blank" rel="noopener">{{ c.domain }} ↗</a></li>
-    </ul>
-  </details>
-  <details class="camp-more" {{ 'open' if open }}>
-    <summary>{{ _('Сигнал и проверки') }}</summary>
+  <div class="card-more" hidden>
+    <h3>{{ _('Сигнал и проверки') }}</h3>
     {% if s %}<div class="reason"><b>{{ _(SIGNAL_LABELS.get(s.type, s.type)) }}</b><span class="muted small"> · {{ _('дата не указана') if s.detail and s.detail.undated else s.detected_at.strftime('%d.%m.%Y') if s.detected_at }}</span>
       {% if s.detail and s.detail.quote_ru %}<div>{{ _(s.detail.quote_ru) }}</div>{% endif %}
       {% if s.detail and s.detail.quote %}<div class="small muted">«{{ s.detail.quote }}»</div>{% endif %}
@@ -95,25 +63,42 @@
       </form>{% endfor %}
     </div>
     <div class="small muted">{{ _('Перед письмом:') }} <a href="{{ x.links.court }}" target="_blank" rel="noopener">{{ _('банкротства ↗') }}</a> · <a href="{{ x.links.sanctions }}" target="_blank" rel="noopener">{{ _('санкции ЕС ↗') }}</a></div>
-  </details>
-  <details class="camp-more">
-    <summary>{{ _('Действия') }}</summary>
-    <div class="row camp-actions">
-      <a class="btn" href="/leads/{{ c.id }}#chat">{{ _('Переписка и заметки') }}</a>
-      {% for st, label in [('replied', _('Ответили')), ('nurture', _('Не сейчас')), ('disqualified', _('Не подходит'))] %}{% if c.status != st %}
-      <form method="post" action="/leads/{{ c.id }}/status" class="inline"><input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="status" value="{{ st }}"><button>{{ _(label) }}</button></form>{% endif %}{% endfor %}
-    </div>
-  </details>
+    <div class="row more-links"><a class="btn" href="/leads/{{ c.id }}#chat">{{ _('Переписка и заметки') }}</a>
+      <a class="btn" href="{{ x.search }}" target="_blank" rel="noopener">{{ _('Найти ЛПРа в LinkedIn') }} ↗</a>
+      {% if is_admin %}<form method="post" action="/leads/{{ c.id }}/texts" onsubmit="this.querySelector('button').textContent='Пишу…'"><input type="hidden" name="next" value="{{ next }}"><button title="Платный запрос к AI">Новые тексты (AI)</button></form>{% endif %}</div>
+    <form method="post" action="/leads/{{ c.id }}/contact-add" class="row add-contact"><input type="hidden" name="next" value="{{ next }}">
+      <input name="value" placeholder="{{ _('Нашли ЛПРа? Ссылка, номер или почта') }}" required aria-label="{{ _('Контакт ЛПРа') }}"><input name="name" placeholder="{{ _('Имя') }}" aria-label="{{ _('Имя') }}"><button>{{ _('Добавить') }}</button></form>
   </div>
-  <div class="contacts camp-right">
-    {% set first = (x.contacts|selectattr('sent')|list or x.contacts)[0] %}
-    <div class="ct-row" role="group" aria-label="{{ _('Контакты') }}">
-      {% for k in x.contacts %}{% set kind = CONTACT_KINDS[k.kind] %}{% if not loop.first and k.level != x.contacts[loop.index0 - 1].level %}<span class="ct-sep" aria-hidden="true"></span>{% endif %}
-      <button type="button" class="ct {{ 'search' if k.search }} {{ 'done' if k.sent }}" style="--c:{{ kind.color }}" aria-expanded="{{ 'true' if k.id == first.id else 'false' }}" aria-controls="ct-{{ c.id }}-{{ k.id }}"
-        aria-label="{{ _(kind.label) }}{{ _(', ЛПР') if k.level == 'lpr' else _(', компания') }}{{ _(', отправлено') if k.sent }}" title="{{ _(kind.label) }} · {{ (k.name or _('ЛПР')) if k.level == 'lpr' else _('компания') }}{{ _(' · отправлено') if k.sent }}" onclick="toggleContact(this)">{{ kind.short }}</button>
-      {% endfor %}
+  {% if not d.size and c.status in NOT_STARTED %}
+  <form method="post" action="/leads/{{ c.id }}/check" class="size-row small">
+    <input type="hidden" name="key" value="size"><input type="hidden" name="next" value="{{ next }}">
+    <a href="{{ x.links.size }}" target="_blank" rel="noopener">{{ _('Сколько сотрудников? ↗') }}</a>
+    <button name="value" value="ok" class="tog">50–300</button><button name="value" value="small" class="tog">{{ _('меньше') }}</button><button name="value" value="big" class="tog">{{ _('больше') }}</button>
+  </form>{% endif %}
+
+  <div class="camp-cols">
+    <div class="camp-left">
+      {% if x.texts %}{% set t = x.texts[0] %}<div class="msg-box"><textarea class="ct-msg" rows="2" autocomplete="off" aria-label="{{ _('Текст сообщения') }}">{{ t.tr }}</textarea><button type="button" class="icon-btn" title="{{ _('Скопировать текст') }}" aria-label="{{ _('Скопировать текст') }}" onclick="copyMsg(this)">⧉</button></div>
+      <div class="small muted ct-ru">{{ hint(t.ru) }}</div>
+      {% if x.texts|length > 1 %}<details class="ct-other"><summary>{{ _('Другой вариант') }}</summary>
+        {% for t in x.texts %}<button type="button" class="pick {{ 'yes' if loop.first }}" data-tr="{{ t.tr }}" data-ru="{{ hint(t.ru) }}" onclick="pickText(this)">{{ hint(t.ru) or t.tr }}</button>{% endfor %}</details>{% endif %}
+      {% else %}<p class="small muted" style="margin:0">{{ _('Готового текста нет.') }}</p>{% endif %}
     </div>
-    {% for k in x.contacts %}{{ contact_panel(x, k, next, repeat, k.id == first.id) }}{% endfor %}
-  </div></div>
+    <div class="camp-right" role="group" aria-label="{{ _('Контакты') }}">
+      {% for k in x.contacts %}{{ contact_row(c, k) }}{% endfor %}
+      {% if repeat %}<form method="post" action="/leads/{{ c.id }}/awaiting"><input type="hidden" name="next" value="{{ next }}"><button class="btn-again">{{ _('Написал ещё раз') }}</button></form>{% endif %}
+    </div>
+  </div>
+  <details class="camp-more" {{ 'open' if open }}>
+    <summary>{{ _('О компании') }}</summary>
+    <ul class="about">
+      <li><b>{{ _('Чем занимается:') }}</b> {{ _(a.does) or _('не указано') }}</li>
+      <li><b>{{ _('Рынки:') }}</b> {{ _(a.markets) or _('не указано') }}</li>
+      <li><b>{{ _('Сотрудников:') }}</b> {{ _(d.size) or _('неизвестно') }}{% if d.size_url %} <a href="{{ d.size_url }}" target="_blank" rel="noopener">↗</a>{% endif %}</li>
+      <li><b>{{ _('Главный:') }}</b> {% if h.name %}{{ h.name }}, {{ _(h.role) }}{% if h.source %} <a href="{{ h.source }}" target="_blank" rel="noopener">↗</a>{% endif %}{% else %}{{ _('не найден') }}{% endif %}</li>
+      <li><b>{{ _('Территория:') }}</b> {{ _(a.area) or d.city or _('не указано') }}</li>
+      <li><b>{{ _('Сайт:') }}</b> <a href="https://{{ c.domain }}" target="_blank" rel="noopener">{{ c.domain }} ↗</a></li>
+    </ul>
+  </details>
 </div>
 {%- endmacro %}

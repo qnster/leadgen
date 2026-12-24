@@ -251,7 +251,7 @@ def send_due(db: Session, log=print, ignore_hours: bool = False, only_ids: list[
             continue
         db.expire(company, ["messages", "replies"])
         is_reply = m.kind == "reply"
-        closed = ("lost", "unsubscribed", "won") if is_reply else ("replied", "lost", "unsubscribed", "won",
+        closed = ("lost", "unsubscribed", "archived", "ignored", "won") if is_reply else ("replied", "lost", "unsubscribed", "archived", "ignored", "won",
                                                                    "meeting")
         if contact is None or is_suppressed(db, contact.email) or company.status in closed:
             m.status = "cancelled"

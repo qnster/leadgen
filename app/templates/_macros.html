@@ -30,7 +30,7 @@
 {% macro status_select(c, next) -%}
 <form method="post" action="/leads/{{ c.id }}/status" class="inline">
   <input type="hidden" name="next" value="{{ next }}">
-  <select name="status" onchange="this.form.submit()" class="mini">{% for key, label in STATUS_LABELS.items() %}<option value="{{ key }}" {{ 'selected' if c.status == key }}>{{ label }}</option>{% endfor %}</select>
+  <select name="status" onchange="this.form.submit()" class="mini">{% for key, s in STAGES.items() %}<option value="{{ key }}" {{ 'selected' if stage_of(c.status) == key }}>{{ s[0] }}</option>{% endfor %}</select>
 </form>
 {%- endmacro %}
 

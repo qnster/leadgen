@@ -187,7 +187,7 @@ def hot_now(db: Session, limit: int = 8) -> list[dict]:
         out.append({"c": c, "why": "Ответил на письмо" + (" — черновик ответа готов" if draft else ""),
                     "link": "/review" if draft else f"/leads/{c.id}", "action": "Ответить"})
     engaged = db.scalars(select(Company).where(Company.engaged_at >= since, Company.is_demo.is_(False),
-                                               Company.status.notin_(["won", "lost", "unsubscribed", "replied"]))
+                                               Company.status.notin_(["won", "lost", "unsubscribed", "archived", "ignored", "replied"]))
                          .order_by(Company.engaged_at.desc()).limit(20)).all()
     for c in engaged:
         out.append({"c": c, "why": f"Смотрел аудит или прототип {c.engaged_at:%d.%m %H:%M} UTC",
@@ -455,7 +455,7 @@ def plan_today(db: Session) -> list[Company]:
     """Следующие шаги на сегодня и просроченные."""
     end = utcnow().replace(hour=23, minute=59, second=59)
     return db.scalars(select(Company).where(Company.next_at.isnot(None), Company.next_at <= end,
-                                            Company.status.notin_(["won", "lost", "unsubscribed"]))
+                                            Company.status.notin_(["won", "lost", "unsubscribed", "archived", "ignored"]))
                       .order_by(Company.next_at)).all()
 
 

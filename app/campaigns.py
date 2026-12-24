@@ -25,6 +25,34 @@ from .utils import utcnow
 
 TODO = ("linkedin_task", "manual_review")               # ждут ручной обработки
 NOT_STARTED = ("new", "enriched", "queued", "linkedin_task", "manual_review", "needs_domain", "unreachable")  # ещё не писали
+# Статусы, которые видит человек: ключ → (название, какие статусы базы сюда входят)
+STAGES = {
+    "linkedin_task": ("Новый", NOT_STARTED),
+    "awaiting": ("Первое сообщение отправлено", ("awaiting", "contacted")),
+    "replied": ("Ведётся коммуникация", ("replied", "proposal", "won")),
+    "meeting": ("Ожидается встреча", ("meeting",)),
+    "lost": ("Получен отказ", ("lost", "unsubscribed")),
+    "ignored": ("Игнор или ошибка", ("ignored",)),
+    "archived": ("Архив", ("archived", "disqualified", "nurture")),
+}
+ARCHIVE = STAGES["archived"][1]
+_STAGE = {s: key for key, (_, group) in STAGES.items() for s in group}
+
+
+def stage_of(status: str) -> str:
+    return _STAGE.get(status, "linkedin_task")
+
+
+def set_status(db: Session, c: Company, status: str) -> None:
+    """Меняет статус и ведёт отсчёт до напоминания: 7 дней тишины после первого сообщения."""
+    if status == "awaiting" and c.status != "awaiting":
+        db.add(Event(company_id=c.id, kind="awaiting"))
+    if status in NOT_STARTED:                    # вернули в новые — отсчёт начнётся заново
+        for e in db.scalars(select(Event).where(Event.company_id == c.id, Event.kind == "awaiting")):
+            db.delete(e)
+    c.status = status
+
+
 VACANCY = ("process_hire", "manual_hire", "ops_hire")
 NO_DECAY = ("ens_route", "manual_site")                 # правило и вид сайта не устаревают
 RELIABILITY = {"origin": 1.0, "retold": 0.8, "headline": 0.5, "undated": 0.5}
@@ -155,34 +183,51 @@ def contact_url(kind: str, value: str) -> str:
 
 
 def contacts(company: Company) -> list[dict]:
-    """Контакты для карточки: сначала ЛПР и руководство, потом общие контакты компании.
-    Пока личного LinkedIn нет, первым идёт поиск нужного человека."""
+    """Контакты для карточки: сначала ЛПР и руководство, потом контакты компании, по одному на канал.
+    Поиск человека в LinkedIn появляется, только когда других контактов нет совсем."""
     d = data(company)
     rows = [dict(x) for x in d.get("contacts") or [] if x.get("kind") in CONTACT_KINDS and x.get("value")]
     known = {x["kind"] for x in rows if x.get("level") != "lpr"}
     rows += [{"kind": k, "value": v, "level": "company"} for k, v in (d.get("socials") or {}).items()
              if k in CONTACT_KINDS and v and k not in known]
     rows.sort(key=lambda x: (x.get("level") != "lpr", _KIND_ORDER.index(x["kind"]) if x["kind"] in _KIND_ORDER else 9))
-    head = d.get("head") or {}
-    if not any(x["kind"] == "linkedin" and x.get("level") == "lpr" for x in rows):
-        who = head.get("name") or d.get("role") or "Genel Müdür"
+    head, seen, one = d.get("head") or {}, set(), []
+    for x in rows:                                # личный контакт заменяет общий того же канала
+        if x.get("level") == "lpr" or x["kind"] not in seen:
+            one.append(x)
+        seen.add(x["kind"])
+    rows = one
+    if not rows:
         rows.insert(0, {"kind": "linkedin", "level": "lpr", "search": True, "value": "search", "name": head.get("name"),
                         "role": head.get("role") or d.get("role_ru") or "генеральный директор",
-                        "url": "https://www.linkedin.com/search/results/people/?keywords="
-                               + quote_plus(f"{who} {company.name or company.domain}")})
-    sent, texts = d.get("sent") or {}, d.get("texts") or []
+                        "url": search_url(company)})
+    sent = d.get("sent") or {}
     for x in rows:
         x["id"] = hashlib.md5(f"{x['kind']}:{x['value']}".encode()).hexdigest()[:10]
         x["url"] = x.get("url") or contact_url(x["kind"], x["value"])
         x["sent"] = sent.get(x["id"])
-        first = "signal" if x.get("level") == "lpr" else "who"      # общий ящик не знает процесса, но знает, кто отвечает
-        x["texts"] = sorted(texts, key=lambda t: t["kind"] != first)
     return rows
 
 
+def variants(company: Company) -> list[dict]:
+    """До трёх коротких текстов на выбор. Новому лиду — первые вопросы, лиду в работе — продолжения."""
+    texts = (data(company).get("texts") or [])[:3]
+    out = [{"tr": t["tr"], "ru": t.get("ru")} for t in texts]
+    if company.status not in NOT_STARTED:
+        out = [{"tr": t["next_tr"], "ru": t.get("next_ru")} for t in texts if t.get("next_tr")] + out
+    return list({t["tr"]: t for t in out}.values())[:3]
+
+
+def search_url(company: Company) -> str:
+    d = data(company)
+    who = (d.get("head") or {}).get("name") or d.get("role") or "Genel Müdür"
+    return "https://www.linkedin.com/search/results/people/?keywords=" + quote_plus(f"{who} {company.name or company.domain}")
+
+
 def card(company: Company) -> dict:
-    return {"c": company, "d": data(company), "b": breakdown(company), "links": _links(company),
-            "checks": data(company).get("checks") or {}, "contacts": contacts(company)}
+    rows = contacts(company)
+    return {"c": company, "d": data(company), "b": breakdown(company), "links": _links(company), "search": search_url(company),
+            "checks": data(company).get("checks") or {}, "contacts": rows, "texts": variants(company)}
 
 
 REPEAT_DAYS = 7
@@ -202,7 +247,7 @@ def _repeat(db: Session, mine: list) -> list[dict]:
 
 
 def followups(db: Session) -> dict[int, str]:
-    """Обработанные лиды, которым пора уделить внимание: {id: почему}."""
+    """Лиды в работе, которым пора уделить внимание: {id: почему}."""
     from .models import ThreadMessage
     out = {x["c"].id: "Пора повторить" for x in _repeat(db, [])}
     last = {}
@@ -210,26 +255,26 @@ def followups(db: Session) -> dict[int, str]:
     for cid, way in db.execute(select(ThreadMessage.company_id, ThreadMessage.direction)
                                .where(ThreadMessage.company_id.in_(replied)).order_by(ThreadMessage.id)):
         last[cid] = way
-    out.update({cid: "Ответил, ваш ход" for cid in replied if last.get(cid) != "out"})
+    out.update({cid: "Ответил, ваш ход" for cid in replied if last.get(cid) == "in"})
     end = utcnow().replace(hour=23, minute=59, second=59)
     for cid, step in db.execute(select(Company.id, Company.next_step).where(
-            Company.next_at <= end, Company.status.notin_([*NOT_STARTED, "won", "lost", "unsubscribed", "disqualified"]))):
+            Company.next_at <= end, Company.status.notin_([*NOT_STARTED, "won", "lost", "unsubscribed", "archived", "ignored", "disqualified"]))):
         out.setdefault(cid, step or "Следующий шаг")
     return out
 
 
-def fresh(db: Session, only: str = "") -> tuple[list[dict], list[Company]]:
-    """Вкладка менеджера «Новые»: все лиды, которым ещё не писали. По кампаниям и отдельно вне кампаний."""
-    rows = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.status.in_(NOT_STARTED))
-                      .options(selectinload(Company.signals))
-                      .order_by(Company.score.desc().nullslast(), Company.id)).all()
+def fresh(db: Session, only: str = "", *where, sort: str = "") -> tuple[list[dict], list[Company]]:
+    """Вкладка «Новые»: все лиды со статусом «Новый». По кампаниям и отдельно вне кампаний."""
+    order = {"name": [Company.name], "new": [Company.created_at.desc()]}.get(sort, [Company.score.desc().nullslast()])
+    rows = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.status.in_(NOT_STARTED), *where)
+                      .options(selectinload(Company.signals)).order_by(*order, Company.id)).all()
     groups = []
     for camp in all_campaigns():
         cards = [card(c) for c in rows if c.campaign == camp["id"]] if only in ("", camp["id"]) else []
         if cards:
             sized = [x for x in cards if x["d"].get("size")]
             rest = [x for x in sized if x["c"].tier not in ("A", "B")]
-            groups.append({"camp": camp, "n": len(cards), "queues": [
+            groups.append({"camp": camp, "n": len(cards), "queues": [("", cards)] if sort in ("name", "new") else [
                 ("Пишем первым", [x for x in sized if x["c"].tier == "A"]),
                 ("Вторая очередь", [x for x in sized if x["c"].tier == "B"]),
                 ("Сначала уточнить размер", [x for x in cards if not x["d"].get("size")]),

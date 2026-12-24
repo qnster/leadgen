@@ -125,7 +125,7 @@ def create_conversations(db: Session, log=print, limit: int = 30) -> int:
         select(Company)
         .where(Company.id.in_(with_messenger), Company.is_demo.is_(False),
                Company.brief.isnot(None), Company.tier.in_(["A", "B"]),
-               Company.status.notin_(["disqualified", "unsubscribed", "lost", "won"]))
+               Company.status.notin_(["disqualified", "unsubscribed", "archived", "ignored", "lost", "won"]))
         .order_by(Company.score.desc().nullslast()).limit(limit * 3)).all()
     created = 0
     for c in rows:

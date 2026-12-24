@@ -17,7 +17,6 @@ _TABLE = """
 Язык | Language | Dil
 идёт запуск | running | çalışıyor
 Новые | New | Yeni
-Обработанные | Processed | İşlenenler
 Требуют внимания | Need attention | İlgi bekleyenler
 Приложение на телефон | Phone app | Telefon uygulaması
 Выйти | Log out | Çıkış
@@ -37,8 +36,6 @@ _TABLE = """
 Вторая очередь | Second priority | İkinci öncelik
 Сначала уточнить размер | Check company size first | Önce şirket büyüklüğünü kontrol edin
 Слабый сигнал | Weak signal | Zayıf sinyal
-Обработанные лиды | Processed leads | İşlenen adaylar
-Поиск по домену или названию | Search by domain or name | Alan adı veya isimle ara
 Любое качество | Any quality | Tüm kaliteler
 Показать | Show | Göster
 сбросить | reset | sıfırla
@@ -53,7 +50,6 @@ _TABLE = """
 Добавлена | Added | Eklendi
 Без кампании | No campaign | Kampanyasız
 сигналов: | signals: | sinyal:
-Здесь появятся лиды, которым вы написали. | Leads you have contacted will appear here. | Yazdığınız adaylar burada görünür.
 Перейти к новым | Go to new leads | Yeni adaylara git
 Показаны первые | Showing the first | Gösterilen:
 из | of | /
@@ -175,16 +171,11 @@ Email | Email | E-posta
 Сайт недоступен | Website unavailable | Siteye ulaşılamıyor
 Не подходит | Not a fit | Uygun değil
 Ручная проверка | Manual review | Elle kontrol
-Ручная задача (LinkedIn / форма) | New, not contacted | Yeni, henüz yazılmadı
 Письмо готовится | Email in preparation | E-posta hazırlanıyor
 В контакте | In contact | İletişimde
-Жду ответа | Awaiting reply | Yanıt bekleniyor
-Ответил | Replied | Yanıt verdi
 Не сейчас | Not now | Şimdi değil
-Встреча | Meeting | Toplantı
 КП отправлено | Proposal sent | Teklif gönderildi
 Сделка | Won | Kazanıldı
-Отказ | Lost | Reddedildi
 Отписался | Unsubscribed | Listeden çıktı
 Пора повторить | Time to follow up | Tekrar yazma zamanı
 Ответил, ваш ход | Replied, your turn | Yanıt verdi, sıra sizde
@@ -261,8 +252,37 @@ follow-up | follow-up | takip
 Заметка удалена | Note deleted | Not silindi
 размер подходит, лид в очереди | size fits, the lead is in the queue | büyüklük uygun, aday sırada
 отсеяли по размеру | rejected by size | büyüklük nedeniyle elendi
+В работе | In progress | Devam eden
+Все в работе | All in progress | Devam edenlerin tümü
+Все лиды | All leads | Tüm adaylar
+Все статусы | All statuses | Tüm durumlar
+Новый | New | Yeni
+Первое сообщение отправлено | First message sent | İlk mesaj gönderildi
+Ведётся коммуникация | In conversation | Görüşme sürüyor
+Ожидается встреча | Meeting planned | Toplantı bekleniyor
+Получен отказ | Declined | Reddedildi
+Игнор или ошибка | No reply or error | Yanıt yok veya hata
+Архив | Archive | Arşiv
+Фильтры и сортировка | Filters and sorting | Filtreler ve sıralama
+Сортировка | Sorting | Sıralama
+Поиск по названию или сайту | Search by name or website | İsim veya site ile ara
+Сначала сильные | Strongest first | Önce en güçlüler
+Сначала добавленные недавно | Recently added first | Önce son eklenenler
+Сначала последние изменения | Recently changed first | Önce son değişenler
+По названию | By name | İsme göre
+По статусу | By status | Duruma göre
+Подробнее | More | Daha fazla
+Найти ЛПРа в LinkedIn | Find the decision maker on LinkedIn | Karar vericiyi LinkedIn'de bul
+Другой вариант | Other version | Başka seçenek
+Готового текста нет. | No ready text. | Hazır metin yok.
+Написал ещё раз | Wrote again | Tekrar yazdım
+Текст скопирован | Text copied | Metin kopyalandı
+Статус сохранён | Status saved | Durum kaydedildi
+Не сохранилось. Обновите страницу и попробуйте ещё раз | Not saved. Refresh the page and try again | Kaydedilmedi. Sayfayı yenileyip tekrar deneyin
+Нажмите на контакт: текст скопируется, чат откроется. Отправили — поставьте галочку и смените статус. | Click a contact: the text is copied and the chat opens. Once sent, tick the box and change the status. | Kişiye tıklayın: metin kopyalanır, sohbet açılır. Gönderince kutuyu işaretleyin ve durumu değiştirin.
+Здесь появятся лиды, у которых вы сменили статус. | Leads whose status you changed will appear here. | Durumunu değiştirdiğiniz adaylar burada görünür.
+отмечено | marked | işaretlendi
 отметка снята | mark removed | işaret kaldırıldı
-отправлено, лид теперь в «Обработанных» | sent, the lead is now in Processed | gönderildi, aday artık İşlenenler'de
 """
 
 UI: dict[str, tuple[str, str]] = {}

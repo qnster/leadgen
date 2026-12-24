@@ -11,7 +11,7 @@
     <label>Права<select name="role">{% for k, v in ROLES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
     <button class="primary">Добавить</button>
   </form>
-  <p class="small muted">Менеджер видит только своих лидов: вкладки «Новые» и «Обработанные». Суперадмин видит и может всё, как вы.</p>
+  <p class="small muted">Менеджер видит только своих лидов: вкладки «Новые» и «В работе». Суперадмин видит и может всё, как вы.</p>
 </details>
 
 {% if users %}

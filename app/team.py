@@ -1,6 +1,6 @@
 """Сотрудники: вход, права, назначение лидов и статистика.
 
-Роли: superadmin видит и может всё; manager — только «Новые» и «Обработанные», и только назначенные ему лиды.
+Роли: superadmin видит и может всё; manager — только «Новые» и «В работе», и только назначенные ему лиды.
 Владелец входит паролем ADMIN_PASSWORD (без логина), в таблице сотрудников его нет, его номер — 0.
 
 Права проверяются в одном месте, access(): менеджеру закрыто всё, чего нет в MANAGER_ROUTES. Чужие лиды отсекает
@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .campaigns import NOT_STARTED
+from .campaigns import NOT_STARTED, STAGES
 from .models import KV, STATUS_LABELS, Company, Event, LeadNote, ThreadMessage, User  # noqa: F401
 from .utils import utcnow
 
@@ -31,7 +31,7 @@ MANAGER_ROUTES = {
     ("POST", "/leads/{cid}/next"), ("POST", "/leads/{cid}/tags"), ("POST", "/leads/{cid}/notes"),
     ("POST", "/notes/{nid}/delete"),
 }
-MANAGER_STATUSES = ["linkedin_task", "awaiting", "replied", "meeting", "proposal", "won", "nurture", "lost", "disqualified"]
+MANAGER_STATUSES = list(STAGES)
 
 
 # ------------------------------------------------------------------ пароли и вход
@@ -136,7 +136,7 @@ def _mine(db: Session, cid: int) -> bool:
 
 # ------------------------------------------------------------------ назначение
 
-CLOSED = ["disqualified", "lost", "won", "unsubscribed"]
+CLOSED = ["disqualified", "lost", "won", "unsubscribed", "archived", "ignored"]
 
 
 def names(db: Session) -> dict[int, str]:
@@ -163,7 +163,7 @@ def assign(db: Session, leads: list[Company], owner_id: int | None) -> int:
 
 PERIODS = {"7": "7 дней", "30": "30 дней", "all": "Всё время"}
 WORK = ["manual_sent", "manual_reply", "status_change"]
-RESULTS = {"replied", "meeting", "proposal", "won", "nurture", "lost", "disqualified"}   # итог, а не просто смена очереди
+RESULTS = {"awaiting", "ignored", "archived", "replied", "meeting", "proposal", "won", "nurture", "lost", "disqualified"}   # итог, а не просто смена очереди
 
 
 def _counts(kind: str, meta: dict | None) -> bool:
@@ -183,29 +183,28 @@ def stats(db: Session, ids: list[int], days: int | None = None) -> dict[int, dic
     q = select(Event.user_id, Event.company_id, Event.kind, Event.meta, Event.created_at).where(
         Event.user_id.in_(ids), Event.kind.in_(WORK))
     since = utcnow() - timedelta(days=days) if days else None
-    ever: dict[int, set] = {i: set() for i in ids}
     sets = {i: {k: set() for k in ("processed", "written", "replied", "meetings", "won", "rejected")} for i in ids}
     for uid, cid, kind, meta, at in db.execute(q):
         if not _counts(kind, meta):
             continue
-        ever[uid].add(cid)
         if since and at < since:
             continue
         s, to = sets[uid], (meta or {}).get("to")
         s["processed"].add(cid)
-        if kind == "manual_sent":
+        if kind == "manual_sent" or to == "awaiting":
             s["written"].add(cid)
+        if kind == "manual_sent":
             out[uid]["messages"] += 1
         if kind == "manual_reply" or to == "replied":
             s["replied"].add(cid)
-        for status, key in (("meeting", "meetings"), ("won", "won"), ("disqualified", "rejected")):
+        for status, key in (("meeting", "meetings"), ("won", "won"), ("lost", "rejected"), ("disqualified", "rejected")):
             if to == status:
                 s[key].add(cid)
     for i in ids:
         out[i].update({k: len(v) for k, v in sets[i].items()})
         out[i]["assigned"] = len(mine[i])
         out[i]["waiting"] = sum(st in ("awaiting", "contacted") for _, st in mine[i])
-        out[i]["fresh"] = sum(cid not in ever[i] and st in NOT_STARTED for cid, st in mine[i])
+        out[i]["fresh"] = sum(st in NOT_STARTED for _, st in mine[i])
     return out
 
 

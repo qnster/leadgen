@@ -299,29 +299,45 @@ button.ct.done::after{content:"✓";position:absolute;right:-6px;bottom:-5px;wid
 .chat-msg.out{margin-left:24px;background:var(--accent-bg)}.chat-msg.in{margin-right:24px}
 .steps{padding-left:20px;margin:8px 0}.steps li{margin:6px 0}
 
-/* ---- карточка лида: слева компания, справа контакты ---- */
+/* ---- карточка лида: название и статус, ниже текст и контакты ---- */
 .camp-card{container-type:inline-size}
-.camp-cols{display:grid;gap:16px}
+.head-side{display:flex;gap:8px;align-items:center;flex-shrink:0;margin-left:auto}
+select.stage{font-weight:600;min-height:40px;max-width:290px;border-color:var(--border)}
+select.stage.s-linkedin_task{background-color:var(--accent-bg);color:var(--accent)}
+select.stage.s-awaiting,select.stage.s-replied,select.stage.s-meeting{background-color:var(--ok-bg);color:var(--ok)}
+select.stage.s-lost,select.stage.s-ignored{background-color:var(--warn-bg);color:var(--warn)}
+.camp-card:has(.ct-check input:checked) select.stage.s-linkedin_task{outline:2px solid var(--accent);outline-offset:2px}
+td select.stage{min-height:34px;font-size:13px;padding-top:4px;padding-bottom:4px}
+.more-btn{min-width:40px;min-height:40px;padding:0;font-size:20px;line-height:1;border-color:transparent;background:none}
+.more-btn[aria-expanded=true]{background:var(--bg)}
+.card-more{margin-top:12px;padding:12px;border-radius:10px;background:var(--bg)}.card-more h3{font-size:14px;margin:0 0 6px}
+.more-links{gap:8px;margin:12px 0 0}.more-links form{margin:0}
+.camp-cols{display:grid;gap:14px;margin-top:14px}
 .camp-left,.camp-right{min-width:0}
-.camp-right.contacts{margin-top:0;border-top:1px solid var(--border);padding-top:14px}
-@container (min-width:540px){.camp-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
-  .camp-right.contacts{border-top:0;padding-top:0;border-left:1px solid var(--border);padding-left:24px}}
-.ct-sep{width:1px;height:22px;background:var(--border)}
-.contacts .ct-panel{background:none;padding:0;margin-top:14px}
-.ct-msg{width:100%;min-height:0;field-sizing:content;resize:none;margin:8px 0 4px;font-size:15px;line-height:1.45}
-.ct-cta{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
-.ct-cta form{margin:0}
-.step-open,.btn-sent{min-height:44px;display:inline-flex;align-items:center;font-weight:600}
-.btn-sent{background:var(--ok);border-color:var(--ok);color:var(--card)}
-.ct-panel .step-sent,.ct-panel.opened .step-open{display:none}
-.ct-panel.opened .step-sent{display:block}
-.icon-btn{min-width:44px;min-height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center}
-.sent-mark{color:var(--ok);font-weight:600;font-size:15px}
-.ct-other{margin-top:12px}.ct-other>summary{color:var(--muted);cursor:pointer;padding:4px 0}
-.pick{display:block;width:100%;text-align:left;margin-top:6px;white-space:normal}.pick b{display:block}
+@container (min-width:600px){.camp-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}}
+@container (max-width:520px){.camp-card .lead-head{flex-wrap:wrap}.camp-card .lead-head>.grow{flex:1 1 calc(100% - 70px);min-width:0}
+  .head-side{width:100%;margin:0}.head-side select.stage{flex:1;max-width:none}}
+.msg-box{display:flex;gap:8px;align-items:flex-start}
+.ct-msg{flex:1;width:100%;min-width:0;min-height:0;field-sizing:content;resize:none;margin:0;font-size:15px;line-height:1.45}
+.ct-ru{margin-top:4px}
+.icon-btn{min-width:44px;min-height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.ct-other{margin-top:8px}.ct-other>summary{color:var(--accent);cursor:pointer;padding:4px 0}
+.pick{display:block;width:100%;text-align:left;margin-top:6px;white-space:normal}
 .pick.yes{border-color:var(--ok)}
-.ct-panel .again{display:none}.ct-panel.opened .again{display:inline}
-.ct-cta .step-open{flex:1 1 180px;max-width:max-content}.ct-cta .icon-btn{flex-shrink:0}
+.ct-item{display:flex;align-items:center;gap:12px}.ct-item+.ct-item{margin-top:8px}
+.ct-open{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 12px 6px 8px;border:1px solid var(--border);border-radius:10px;color:var(--text)}
+.ct-open:hover{border-color:var(--accent);text-decoration:none}
+.ct-open .ct{width:32px;height:32px;border-radius:50%;background:var(--c);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ct-name{flex:1;min-width:0;line-height:1.25}.ct-name b,.ct-name small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ct-name small{color:var(--muted)}
+.ct-check{display:flex;align-items:center;gap:8px;min-height:44px;min-width:118px;cursor:pointer;color:var(--muted)}
+.ct-check input{width:22px;height:22px;margin:0;accent-color:var(--ok);flex-shrink:0}
+.ct-item.done .ct-check{color:var(--ok);font-weight:600}
+.btn-again{margin-top:10px;min-height:44px;background:var(--ok);border-color:var(--ok);color:var(--card);font-weight:600}
+.filters>summary,.how{cursor:pointer}.filters>summary{color:var(--accent)}.how{cursor:auto;margin:0 0 4px}
+.filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px;margin:12px 0 4px;align-items:center}
+.filter-grid>*{min-width:0;width:100%}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);max-width:90vw;padding:10px 16px;border-radius:10px;background:var(--text);color:var(--card);opacity:0;pointer-events:none;transition:.2s;z-index:100}
+#toast.on{opacity:1;transform:translate(-50%,0)}
 .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--accent-bg);color:var(--accent);font:600 11px/18px system-ui,sans-serif;text-align:center}
 .badge.warn{background:var(--warn-bg);color:var(--warn)}
 .nudge{display:flex;align-items:center;gap:10px;color:var(--text);border-color:var(--warn)}
@@ -332,4 +348,4 @@ button.ct.done::after{content:"✓";position:absolute;right:-6px;bottom:-5px;wid
 @media (max-width:900px){.toolbar{display:none}}
 .login .lang{float:right}
 .tabbar a{position:relative}.tabbar .badge{position:absolute;top:4px;left:calc(50% + 8px);font-style:normal}
-@media (max-width:900px){.mgr tr>:nth-child(3),.mgr tr>:nth-child(4),.mgr tr>:nth-child(6),.mgr tr>:nth-child(8){display:none}.mgr .chs{display:none}}
+@media (max-width:900px){.mgr tr>:nth-child(3),.mgr tr>:nth-child(6){display:none}}
