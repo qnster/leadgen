@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import campaigns
 from .models import Company, Contact, Signal, Social
 
 FIELDS = ["name", "country", "source", "status", "fit", "fit_reason", "score", "tier", "primary_signal", "brief",
@@ -34,6 +35,37 @@ def _add_signal(db: Session, c: Company, s: dict) -> None:
                   detected_at=datetime.fromisoformat(det) if det else None))
 
 
+def _merge_camp(c: Company, it: dict) -> bool:
+    """Дополняет карточку лида кампании: контакты, описание, тексты. Ваши отметки и добавленные контакты не трогает."""
+    from .texts import clean
+    new = (it.get("audit") or {}).get("camp") or {}
+    camp = dict((c.audit or {}).get("camp") or {})
+    before = dict(camp)
+    for f in ("about", "head"):
+        if new.get(f):
+            camp[f] = new[f]
+    if new.get("texts"):
+        camp["texts"] = clean(new["texts"])
+    if new.get("contacts"):
+        mine = [x for x in camp.get("contacts") or [] if x.get("source") == "вручную"]
+        have = {(x["kind"], x["value"]) for x in mine}
+        camp["contacts"] = mine + [x for x in new["contacts"] if (x["kind"], x["value"]) not in have]
+    if new.get("socials"):
+        camp["socials"] = {**new["socials"], **(camp.get("socials") or {})}
+    if new.get("size") and not camp.get("size"):
+        camp.update({k: new[k] for k in ("size", "size_mid", "size_url") if k in new})
+    checks = dict(camp.get("checks") or {})
+    if (new.get("checks") or {}).get("contact") == "named" and checks.get("contact") in (None, "generic"):
+        camp["checks"] = {**checks, "contact": "named"}
+    if camp == before:
+        return False
+    c.audit = {**(c.audit or {}), "camp": camp}
+    from .collectors.tr_logistics import reject, size_ok
+    if size_ok(camp) is False:
+        reject(c, f"Размер вне 50–300: {camp['size']} чел.")
+    return True
+
+
 def import_companies(db: Session, items: list[dict]) -> dict:
     """Новые компании создаёт, а уже проанализированные на сервере не трогает."""
     from .collectors.common import is_suppressed
@@ -46,6 +78,7 @@ def import_companies(db: Session, items: list[dict]) -> dict:
         c = db.scalar(select(Company).where(Company.domain == domain).execution_options(include_archived=True))
         if c is not None and not c.archived_at and c.campaign and c.campaign == it.get("campaign") \
                 and c.status == "linkedin_task":      # лид кампании ещё в работе: добавляем только новые поводы
+            enriched = _merge_camp(c, it)
             have = {(s.type, s.evidence_url) for s in c.signals}
             new = [s for s in it.get("signals", []) if (s["type"], s.get("evidence_url")) not in have]
             for s in new:
@@ -53,8 +86,11 @@ def import_companies(db: Session, items: list[dict]) -> dict:
                     for old in [o for o in c.signals if o.type == "hiring_any"]:
                         db.delete(old)
                 _add_signal(db, c, s)
+            db.flush()
+            db.refresh(c, ["signals"])
+            campaigns.apply(c)
             db.commit()
-            stats["updated" if new else "skipped"] += 1
+            stats["updated" if new or enriched else "skipped"] += 1
             continue
         if c is not None and (c.archived_at or c.fit is not None or c.status not in ("new", "enriched")):
             stats["skipped"] += 1

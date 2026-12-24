@@ -4,9 +4,12 @@
 Описание кампании, веса поводов и пороги — в profile/campaigns.json.
 
 Данные лида кампании лежат в audit["camp"]: city, size, role, role_ru, question, question_ru, russia_office,
+about = {does, markets, head, area}, contacts = [{kind, value, name, role, level: lpr/company, source}],
+sent = {id контакта: дата}, texts = [{kind, tr, ru, next_tr, next_ru}] (см. texts.py),
 checks = {ads_google, ads_meta, social_active: true/false; contact: personal/named/generic/none}.
 Чего нет в checks — «не проверено» и баллов не даёт.
 """
+import hashlib
 import json
 from datetime import timedelta
 from functools import lru_cache
@@ -15,6 +18,7 @@ from urllib.parse import quote_plus
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
+from .channels import CHANNELS
 from .config import BASE_DIR
 from .models import SIGNAL_LABELS, Company, Event
 from .utils import utcnow
@@ -132,9 +136,52 @@ def _links(company: Company) -> dict:
             "sanctions": "https://www.sanctionsmap.eu/"}
 
 
+CONTACT_KINDS = {**CHANNELS, "phone": {"label": "Телефон", "short": "☎", "color": "#0F766E"}}
+_KIND_ORDER = ["linkedin", "whatsapp", "telegram", "email", "phone", "x", "instagram", "facebook"]
+
+
+def contact_url(kind: str, value: str) -> str:
+    digits = "".join(ch for ch in value if ch.isdigit())
+    if kind == "email":
+        return f"mailto:{value}"
+    if kind == "phone":
+        return f"tel:{'+' if value.startswith('+') else ''}{digits}"
+    if kind == "whatsapp":
+        return f"https://wa.me/{digits}"
+    if kind == "telegram":
+        return f"https://t.me/{value.lstrip('@')}"
+    return value if value.startswith(("https://", "http://")) else f"https://{value}"
+
+
+def contacts(company: Company) -> list[dict]:
+    """Контакты для карточки: сначала ЛПР и руководство, потом общие контакты компании.
+    Пока личного LinkedIn нет, первым идёт поиск нужного человека."""
+    d = data(company)
+    rows = [dict(x) for x in d.get("contacts") or [] if x.get("kind") in CONTACT_KINDS and x.get("value")]
+    known = {x["kind"] for x in rows if x.get("level") != "lpr"}
+    rows += [{"kind": k, "value": v, "level": "company"} for k, v in (d.get("socials") or {}).items()
+             if k in CONTACT_KINDS and v and k not in known]
+    rows.sort(key=lambda x: (x.get("level") != "lpr", _KIND_ORDER.index(x["kind"]) if x["kind"] in _KIND_ORDER else 9))
+    head = d.get("head") or {}
+    if not any(x["kind"] == "linkedin" and x.get("level") == "lpr" for x in rows):
+        who = head.get("name") or d.get("role") or "Genel Müdür"
+        rows.insert(0, {"kind": "linkedin", "level": "lpr", "search": True, "value": "search", "name": head.get("name"),
+                        "role": head.get("role") or d.get("role_ru") or "генеральный директор",
+                        "url": "https://www.linkedin.com/search/results/people/?keywords="
+                               + quote_plus(f"{who} {company.name or company.domain}")})
+    sent, texts = d.get("sent") or {}, d.get("texts") or []
+    for x in rows:
+        x["id"] = hashlib.md5(f"{x['kind']}:{x['value']}".encode()).hexdigest()[:10]
+        x["url"] = x.get("url") or contact_url(x["kind"], x["value"])
+        x["sent"] = sent.get(x["id"])
+        first = "signal" if x.get("level") == "lpr" else "who"      # общий ящик не знает процесса, но знает, кто отвечает
+        x["texts"] = sorted(texts, key=lambda t: t["kind"] != first)
+    return rows
+
+
 def card(company: Company) -> dict:
     return {"c": company, "d": data(company), "b": breakdown(company), "links": _links(company),
-            "checks": data(company).get("checks") or {}}
+            "checks": data(company).get("checks") or {}, "contacts": contacts(company)}
 
 
 REPEAT_DAYS = 7
@@ -186,9 +233,13 @@ def dashboard(db: Session, only: str = "") -> list[dict]:
         no_size = [x for x in cards if not x["d"].get("size")]     # сначала уточнить размер, потом писать
         cards = [x for x in cards if x["d"].get("size")]
         watch = db.scalar(select(func.count(Company.id)).where(*mine, Company.status.in_(TODO), Company.tier == "C"))
-        out.append({"camp": camp, "no_size": no_size, "scan": scan_progress(db, camp["id"]), "first": [x for x in cards if x["c"].tier == "A"],
+        repeat = _repeat(db, mine)
+        due = {x["c"].id for x in repeat}
+        waiting = db.scalars(select(Company).where(*mine, Company.status == "awaiting").options(selectinload(Company.signals))
+                             .order_by(Company.updated_at.desc()).limit(100)).all()
+        out.append({"camp": camp, "sent": [card(c) for c in waiting if c.id not in due], "no_size": no_size, "scan": scan_progress(db, camp["id"]), "first": [x for x in cards if x["c"].tier == "A"],
                     "second": [x for x in cards if x["c"].tier == "B"], "total": sum(by_status.values()),
-                    "repeat": _repeat(db, mine),
+                    "repeat": repeat,
                     "watch": watch, "awaiting": by_status.get("awaiting", 0) + by_status.get("contacted", 0),
                     "replied": by_status.get("replied", 0), "rejected": by_status.get("disqualified", 0)})
     return out

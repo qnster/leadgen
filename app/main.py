@@ -1,6 +1,6 @@
 import secrets
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -103,7 +103,9 @@ from .people import people_of as _people_of  # noqa: E402
 from . import campaigns as campaigns_mod  # noqa: E402
 templates.env.globals.update(people_of=_people_of, ALL_CAMPAIGNS=campaigns_mod.all_campaigns,
                              campaign_of=campaigns_mod.get, CAMP_CHECKS=campaigns_mod.CHECKS,
-                             CONTACT_LABELS=campaigns_mod.CONTACT_LABELS)
+                             CONTACT_LABELS=campaigns_mod.CONTACT_LABELS, CONTACT_KINDS=campaigns_mod.CONTACT_KINDS)
+from . import texts as texts_mod  # noqa: E402
+templates.env.globals.update(TEXT_KINDS=texts_mod.KINDS)
 templates.env.globals.update(STATUS_LABELS=STATUS_LABELS, SIGNAL_LABELS=SIGNAL_LABELS,
                              REPLY_LABELS=REPLY_LABELS, TENDER_STATUS=TENDER_STATUS, CONV_STATUS=CONV_STATUS,
                              settings=settings)
@@ -703,6 +705,89 @@ def lead_check(request: Request, cid: int, key: str = Form(...), value: str = Fo
     db.commit()
     return back(request, next if next.startswith("/") and not next.startswith("//") else "/",
                 f"{c.name}: сохранено, сила {c.score:.0f}")
+
+
+def _camp_update(c: Company, **fields) -> None:
+    c.audit = {**(c.audit or {}), "camp": {**campaigns_mod.data(c), **fields}}
+
+
+@app.post("/leads/{cid}/contact-sent", dependencies=[Depends(auth)])
+def contact_sent(request: Request, cid: int, contact: str = Form(...), on: str = Form("1"), next: str = Form("/"),
+                 db: Session = Depends(get_db)):
+    """Чек-лист контактов. Первая отметка переводит лида в «Жду ответа», снятие последней возвращает в очередь."""
+    c = db.get(Company, cid)
+    row = next_url = None
+    if c and campaigns_mod.get(c.campaign):
+        row = {x["id"]: x for x in campaigns_mod.contacts(c)}.get(contact)
+    next_url = next if next.startswith("/") and not next.startswith("//") else "/"
+    if not row:
+        return back(request, next_url, "Контакт не найден")
+    sent = dict(campaigns_mod.data(c).get("sent") or {})
+    last = db.scalar(select(Event).where(Event.company_id == cid, Event.kind == "awaiting").order_by(Event.id.desc()).limit(1))
+    if on == "1":
+        sent[contact] = utcnow().isoformat(timespec="seconds")
+        kind = row["kind"] if row["kind"] in channels_mod.CHANNELS else "all"
+        db.add(Event(company_id=cid, kind="manual_sent", meta={"channel": kind, "contact": contact}))
+        due = last is None or last.created_at <= utcnow() - timedelta(days=campaigns_mod.REPEAT_DAYS)
+        if c.status in campaigns_mod.TODO or (c.status == "awaiting" and due):
+            db.add(Event(company_id=cid, kind="awaiting"))
+            c.status = "awaiting"
+    else:
+        sent.pop(contact, None)
+        for e in db.scalars(select(Event).where(Event.company_id == cid, Event.kind == "manual_sent")
+                            .order_by(Event.id.desc())):
+            if (e.meta or {}).get("contact") == contact:
+                db.delete(e)
+                break
+        if not sent and c.status == "awaiting":
+            c.status = "linkedin_task"
+            if last:
+                db.delete(last)
+    _camp_update(c, sent=sent)
+    db.commit()
+    return back(request, next_url, f"{c.name}: " + ("отмечено, ждём ответа" if on == "1" else "отметка снята"))
+
+
+@app.post("/leads/{cid}/contact-add", dependencies=[Depends(auth)])
+def contact_add(request: Request, cid: int, value: str = Form(...), name: str = Form(""), next: str = Form("/"),
+                db: Session = Depends(get_db)):
+    """Вы нашли ЛПРа сами: сохраняем ссылку, номер или личную почту. Контакт даёт лиду 15 баллов."""
+    import re as _re
+    c = db.get(Company, cid)
+    next_url = next if next.startswith("/") and not next.startswith("//") else "/"
+    if not c or not campaigns_mod.get(c.campaign):
+        return back(request, "/", "Лид не найден")
+    v = value.strip()
+    parsed = ("email", v.lower()) if _re.fullmatch(r"[\w.+-]+@[\w-]+(\.[\w-]+)+", v) else _parse_dm_link(v)
+    if not parsed:
+        return back(request, next_url, "Не понял контакт: нужна ссылка linkedin.com/in/…, X или Telegram, номер WhatsApp или почта")
+    kind, val = parsed
+    d = campaigns_mod.data(c)
+    rows = [x for x in d.get("contacts") or [] if (x["kind"], x["value"]) != (kind, val)]
+    rows.append({"kind": kind, "value": val, "level": "lpr", "source": "вручную",
+                 "name": name.strip()[:80] or (d.get("head") or {}).get("name"), "role": (d.get("head") or {}).get("role")})
+    _camp_update(c, contacts=rows, checks={**(d.get("checks") or {}), "contact": "personal"})
+    campaigns_mod.apply(c)
+    db.commit()
+    return back(request, next_url, f"{c.name}: контакт сохранён, сила {c.score:.0f}")
+
+
+@app.post("/leads/{cid}/texts", dependencies=[Depends(auth)])
+def lead_texts(request: Request, cid: int, next: str = Form("/"), db: Session = Depends(get_db)):
+    """Новые варианты сообщений через AI, с учётом сигналов и описания компании."""
+    c = db.get(Company, cid)
+    next_url = next if next.startswith("/") and not next.startswith("//") else "/"
+    if not c or not campaigns_mod.get(c.campaign):
+        return back(request, "/", "Лид не найден")
+    try:
+        new = texts_mod.generate(c)
+    except Exception as exc:
+        credit = "credit balance" in str(exc).lower()
+        return back(request, next_url, "Новые тексты не написаны: на счёте Anthropic API нет денег. Готовые варианты остались"
+                    if credit else "Новые тексты не написаны, попробуйте ещё раз. Готовые варианты остались")
+    _camp_update(c, texts=(new + (campaigns_mod.data(c).get("texts") or []))[:9])
+    db.commit()
+    return back(request, next_url, f"{c.name}: новых вариантов {len(new)}")
 
 
 @app.post("/leads/{cid}/no-dm", dependencies=[Depends(auth)])

@@ -67,6 +67,17 @@ document.addEventListener('DOMContentLoaded', () => {
 function copyText(text, btn) {
   navigator.clipboard.writeText(text).then(() => { const t = btn.textContent; btn.textContent = 'скопировано ✓'; setTimeout(() => { btn.textContent = t; }, 1200); });
 }
+function toggleContact(btn) {
+  const card = btn.closest('.contacts'), panel = document.getElementById(btn.getAttribute('aria-controls')), show = panel.hidden;
+  card.querySelectorAll('.ct-panel').forEach(p => { p.hidden = true; });
+  card.querySelectorAll('.ct').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  panel.hidden = !show; btn.setAttribute('aria-expanded', String(show));
+}
+function pickText(btn, i) {
+  const box = btn.closest('.ct-text');
+  box.querySelectorAll('.ct-tabs button').forEach((b, n) => b.classList.toggle('yes', n === i));
+  box.querySelectorAll('.ct-var').forEach((v, n) => { v.hidden = n !== i; });
+}
 function copyOpenVal(id, url, btn) {
   navigator.clipboard.writeText(document.getElementById(id).value).then(() => { btn.textContent = 'Скопировано ✓'; });
   if (url) window.open(url, '_blank', 'noopener');

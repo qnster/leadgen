@@ -257,3 +257,27 @@ button.tog.no{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
 .size-queue{margin-top:18px}
 tr.group td{background:var(--bg);font-weight:600}
 .scan-stop{gap:8px 12px;margin:0 0 10px;color:var(--warn)}
+
+/* ---- карточка лида: значки контактов и свёрнутые блоки ---- */
+.camp-card .lead-head{align-items:center}
+.camp-card .camp-more,.camp-card .size-row,.camp-card .contacts,.camp-card .camp-actions{margin-left:0}
+.camp-card .size-row{margin-top:10px}
+.contacts{margin-top:12px}
+.ct-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ct-level{margin-left:6px}.ct-count{margin-left:auto}
+button.ct{width:36px;height:36px;min-height:0;padding:0;border-radius:50%;background:var(--c);border:2px solid var(--c);color:#fff;font-size:13px;font-weight:700;position:relative;flex-shrink:0}
+button.ct:hover{border-color:var(--c);filter:brightness(1.1)}
+button.ct.search{background:transparent;border-style:dashed;color:var(--text)}
+button.ct[aria-expanded=true]{outline:2px solid var(--accent);outline-offset:2px}
+button.ct.done::after{content:"✓";position:absolute;right:-6px;bottom:-5px;width:17px;height:17px;border-radius:50%;background:var(--ok);color:var(--card);font-size:11px;line-height:17px}
+.ct-panel{margin-top:10px;padding:12px;background:var(--bg);border-radius:10px}
+.ct-val{overflow-wrap:anywhere}
+.ct-actions,.ct-tabs,.ct-sent{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.ct-tabs{margin-bottom:6px}
+.ct-var textarea{min-height:0;margin-bottom:4px}
+.ct-var>button,.ct-var details{margin-top:8px}
+.ct-next{margin:6px 0;font-size:14px}
+.about{margin:6px 0;padding-left:18px}
+.checks{max-width:420px;margin:10px 0}
+.add-contact{gap:6px;margin:8px 0}.add-contact input[name=value]{flex:1 1 220px;min-width:0}
+[hidden]{display:none!important}
