@@ -27,6 +27,13 @@ def export_company(c: Company) -> dict:
     return data
 
 
+def _add_signal(db: Session, c: Company, s: dict) -> None:
+    det = s.get("detected_at")
+    db.add(Signal(company_id=c.id, type=s["type"], title=(s.get("title") or "")[:500], detail=s.get("detail"),
+                  evidence_url=s.get("evidence_url"), strength=s.get("strength") or 0.5,
+                  detected_at=datetime.fromisoformat(det) if det else None))
+
+
 def import_companies(db: Session, items: list[dict]) -> dict:
     """Новые компании создаёт, а уже проанализированные на сервере не трогает."""
     from .collectors.common import is_suppressed
@@ -37,6 +44,18 @@ def import_companies(db: Session, items: list[dict]) -> dict:
             stats["skipped"] += 1
             continue
         c = db.scalar(select(Company).where(Company.domain == domain).execution_options(include_archived=True))
+        if c is not None and not c.archived_at and c.campaign and c.campaign == it.get("campaign") \
+                and c.status == "linkedin_task":      # лид кампании ещё в работе: добавляем только новые поводы
+            have = {(s.type, s.evidence_url) for s in c.signals}
+            new = [s for s in it.get("signals", []) if (s["type"], s.get("evidence_url")) not in have]
+            for s in new:
+                if s["type"] == "hiring_any":          # счётчик вакансий один: заменяем старый
+                    for old in [o for o in c.signals if o.type == "hiring_any"]:
+                        db.delete(old)
+                _add_signal(db, c, s)
+            db.commit()
+            stats["updated" if new else "skipped"] += 1
+            continue
         if c is not None and (c.archived_at or c.fit is not None or c.status not in ("new", "enriched")):
             stats["skipped"] += 1
             continue
@@ -56,10 +75,7 @@ def import_companies(db: Session, items: list[dict]) -> dict:
         for s in it.get("signals", []):
             if (s["type"], s.get("evidence_url")) in have_sig:
                 continue
-            det = s.get("detected_at")
-            db.add(Signal(company_id=c.id, type=s["type"], title=(s.get("title") or "")[:500], detail=s.get("detail"),
-                          evidence_url=s.get("evidence_url"), strength=s.get("strength") or 0.5,
-                          detected_at=datetime.fromisoformat(det) if det else None))
+            _add_signal(db, c, s)
         have_ct = {ct.email for ct in c.contacts}
         for ct in it.get("contacts", []):
             if ct["email"] not in have_ct and not is_suppressed(db, ct["email"]):
