@@ -103,6 +103,8 @@ class Company(Base):
     tags = Column(String(500))                     # метки менеджера через запятую
     next_step = Column(String(300))                # следующий шаг по лиду
     next_at = Column(DateTime)                     # когда его сделать
+    owner_id = Column(Integer, index=True)         # ответственный сотрудник (team_users.id); пусто — не назначен
+    assigned_at = Column(DateTime)
     campaign = Column(String(40), index=True)      # см. profile/campaigns.json; пусто — лид вне кампаний
     archived_at = Column(DateTime, index=True)     # в архиве: не показываем и не обрабатываем, данные целы
     created_at = Column(DateTime, default=utcnow)
@@ -207,6 +209,7 @@ class Event(Base):
     id = Column(Integer, primary_key=True)
     company_id = Column(Integer, ForeignKey("companies.id"), index=True, nullable=True)
     kind = Column(String(40), index=True)
+    user_id = Column(Integer)                # кто сделал: team_users.id, 0 — владелец, пусто — система
     meta = Column(JSON)
     is_demo = Column(Boolean, default=False)
     created_at = Column(DateTime, default=utcnow, index=True)
@@ -317,12 +320,29 @@ class KV(Base):
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
 
+class User(Base):
+    """Сотрудник. Владельца здесь нет: он входит паролем ADMIN_PASSWORD."""
+    __tablename__ = "team_users"
+    id = Column(Integer, primary_key=True)
+    name = Column(String(80), nullable=False)
+    login = Column(String(120), unique=True, nullable=False)
+    role = Column(String(20), default="manager", nullable=False)   # manager / superadmin
+    password_hash = Column(String(200))
+    invite_hash = Column(String(64), index=True)
+    invite_until = Column(DateTime)
+    session_ver = Column(Integer, default=0)                       # растёт — все прежние входы недействительны
+    active = Column(Boolean, default=True, nullable=False)
+    seen_at = Column(DateTime)
+    created_at = Column(DateTime, default=utcnow)
+
+
 class LeadNote(Base):
     """Заметки менеджера по лиду: о чём договорились, что ответил, что сделать дальше."""
     __tablename__ = "lead_notes"
     id = Column(Integer, primary_key=True)
     company_id = Column(Integer, ForeignKey("companies.id"), index=True)
     text = Column(Text)
+    user_id = Column(Integer)
     created_at = Column(DateTime, default=utcnow, index=True)
     company = relationship("Company", back_populates="notes")
 
@@ -348,6 +368,7 @@ class ThreadMessage(Base):
     direction = Column(String(3))            # out / in
     text = Column(Text)
     status = Column(String(12), default="sent", index=True)  # draft / sent / received
+    user_id = Column(Integer)
     meta = Column(JSON)                      # intent, stage, совет менеджеру
     created_at = Column(DateTime, default=utcnow, index=True)
     sent_at = Column(DateTime)

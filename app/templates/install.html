@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Приложение на телефон{% endblock %}
+{% block content %}
+<h1>Приложение на телефон</h1>
+<div class="card" id="installed" hidden><b>Приложение уже установлено.</b> Вы открыли его с экрана телефона.</div>
+<div class="grid half">
+  <div class="card"><h2>iPhone</h2><ol class="steps">
+    <li>Откройте этот сайт в Safari.</li><li>Нажмите «Поделиться», затем «На экран „Домой“».</li>
+    <li>Нажмите «Добавить» и откройте значок «Лиды».</li><li>Войдите ещё раз с логином и паролем: у приложения свой вход.</li></ol></div>
+  <div class="card"><h2>Android</h2>
+    <button type="button" class="primary" id="install-btn" hidden>Установить приложение</button>
+    <ol class="steps"><li>Откройте этот сайт в Chrome.</li><li>Откройте меню ⋮ и нажмите «Установить приложение» или «Добавить на главный экран».</li>
+    <li>Откройте значок «Лиды».</li></ol></div>
+</div>
+<a class="btn" href="/">Перейти к лидам</a>
+{% endblock %}
+{% block scripts %}<script>
+if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) document.getElementById('installed').hidden = false;
+let ask; const ib = document.getElementById('install-btn');
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; ib.hidden = false; });
+ib.addEventListener('click', async () => { if (ask) { ask.prompt(); await ask.userChoice; ask = null; ib.hidden = true; } });
+</script>{% endblock %}

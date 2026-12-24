@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_team.html" import invite_box, user_state with context %}
+{% block title %}Команда{% endblock %}
+{% block content %}
+<h1>Команда</h1>
+{{ invite_box(invite) }}
+<details class="card" {{ 'open' if not users }}><summary><b>Добавить сотрудника</b></summary>
+  <form method="post" action="/team/add" class="row team-form">
+    <label>Имя<input name="name" required maxlength="80"></label>
+    <label>Логин или email<input name="login" required maxlength="120" autocapitalize="none" autocomplete="off"></label>
+    <label>Права<select name="role">{% for k, v in ROLES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+    <button class="primary">Добавить</button>
+  </form>
+  <p class="small muted">Менеджер видит только «Дашборд» и «Лиды» со своими лидами. Суперадмин видит и может всё, как вы.</p>
+</details>
+
+{% if users %}
+<div class="team-list">
+  {% for u in users %}{% set s = stats[u.id] %}
+  <a class="card member {{ 'off' if not u.active }}" href="/team/{{ u.id }}">
+    <div class="row" style="gap:8px"><b class="lead-name">{{ u.name }}</b>{{ user_state(u) }}{% if u.role == 'superadmin' %}<span class="pill accent">{{ ROLES[u.role] }}</span>{% endif %}</div>
+    <div class="stats"><span><b>{{ s.assigned }}</b> назначено</span><span><b>{{ s.fresh }}</b> не начато</span><span><b>{{ s.processed }}</b> обработано</span>
+      <span><b>{{ s.written }}</b> написал</span><span><b>{{ s.replied }}</b> ответили</span></div>
+    <div class="small muted">{{ 'Был(а) ' ~ u.seen_at.strftime('%d.%m %H:%M') ~ ' UTC' if u.seen_at else 'Ещё не входил(а)' }}</div>
+  </a>{% endfor %}
+</div>
+<div class="card"><h2>Назначить целую кампанию</h2>
+  <form method="post" action="/team/assign-campaign" class="row team-form">
+    <label>Кампания<select name="campaign">{% for k in ALL_CAMPAIGNS() %}<option value="{{ k.id }}">{{ k.name }} · свободно {{ free.get(k.id, 0) }}</option>{% endfor %}</select></label>
+    <label>Кому<select name="user" required><option value="">Выберите</option>{% for u in team %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></label>
+    <label>Каких лидов<select name="scope"><option value="free">Только свободных</option><option value="all">Всех, даже чужих</option></select></label>
+    <button class="primary">Назначить</button>
+  </form>
+  <p class="small muted">Отсеянные и закрытые лиды не назначаются. Отдельные компании назначайте в карточке лида или списком на вкладке «Лиды».</p></div>
+{% else %}<p class="muted">Пока никого нет. Добавьте первого сотрудника, и вы получите ссылку для него.</p>{% endif %}
+{% endblock %}

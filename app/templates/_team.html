@@ -1,0 +1,10 @@
+{% macro invite_box(i) -%}{% if i %}
+<div class="card invite" role="status"><b>Ссылка для сотрудника: {{ i.name }}</b>
+  <p class="small">Отправьте её сами в мессенджере. По ней сотрудник задаёт пароль. Работает один раз, 7 дней. После обновления страницы ссылка исчезнет.</p>
+  {% set link = settings.public_base_url.rstrip('/') ~ '/invite/' ~ i.token %}
+  <div class="row" style="gap:8px"><input class="grow" readonly value="{{ link }}" onfocus="this.select()" aria-label="Ссылка-приглашение">
+  <button type="button" class="primary" onclick="copyText('{{ link }}', this)">⧉ Ссылка</button></div></div>{% endif %}{%- endmacro %}
+
+{% macro user_state(u) -%}
+{% if not u.active %}<span class="pill bad">отключён</span>{% elif not u.password_hash %}<span class="pill warn">ждём вход</span>{% else %}<span class="pill ok">активен</span>{% endif %}
+{%- endmacro %}

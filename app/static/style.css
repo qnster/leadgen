@@ -281,3 +281,43 @@ button.ct.done::after{content:"✓";position:absolute;right:-6px;bottom:-5px;wid
 .checks{max-width:420px;margin:10px 0}
 .add-contact{gap:6px;margin:8px 0}.add-contact input[name=value]{flex:1 1 220px;min-width:0}
 [hidden]{display:none!important}
+
+/* ---- команда ---- */
+.side-foot{margin-top:16px;border-top:1px solid var(--border);padding-top:8px}
+.side-foot .who{padding:8px 10px 0}
+.viewing{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:10px 14px;margin-bottom:14px;border-radius:10px;background:var(--warn-bg);color:var(--warn)}
+.team-form{gap:10px;align-items:flex-end;margin-top:12px}
+.team-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);flex:1 1 180px;min-width:0}
+.team-form input,.team-form select{width:100%;min-width:0}
+.team-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;margin-bottom:16px}
+.member{margin:0;color:var(--text);display:block}.member:hover{border-color:var(--accent);text-decoration:none}
+.member .stats{margin:10px 0}.member.off{opacity:.6}
+.invite{border-color:var(--ok)}.invite input{min-width:0}
+.line{padding:7px 0;border-bottom:1px solid var(--border);gap:8px}.line:last-child{border-bottom:0}
+.owner-row{margin-top:4px}.owner-row select{max-width:100%}
+.chat-msg{margin-top:10px;padding:8px 12px;border-radius:10px;background:var(--bg);white-space:pre-line;overflow-wrap:anywhere}
+.chat-msg.out{margin-left:24px;background:var(--accent-bg)}.chat-msg.in{margin-right:24px}
+.steps{padding-left:20px;margin:8px 0}.steps li{margin:6px 0}
+
+/* ---- карточка лида: слева компания, справа контакты ---- */
+.camp-card{container-type:inline-size}
+.camp-cols{display:grid;gap:16px}
+.camp-left,.camp-right{min-width:0}
+.camp-right.contacts{margin-top:0;border-top:1px solid var(--border);padding-top:14px}
+@container (min-width:540px){.camp-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+  .camp-right.contacts{border-top:0;padding-top:0;border-left:1px solid var(--border);padding-left:24px}}
+.ct-sep{width:1px;height:22px;background:var(--border)}
+.contacts .ct-panel{background:none;padding:0;margin-top:14px}
+.ct-msg{width:100%;min-height:0;field-sizing:content;resize:none;margin:8px 0 4px;font-size:15px;line-height:1.45}
+.ct-cta{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.ct-cta form{margin:0}
+.step-open,.btn-sent{min-height:44px;display:inline-flex;align-items:center;font-weight:600}
+.btn-sent{background:var(--ok);border-color:var(--ok);color:var(--card)}
+.ct-panel .step-sent,.ct-panel.opened .step-open{display:none}
+.ct-panel.opened .step-sent{display:block}
+.icon-btn{min-width:44px;min-height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.sent-mark{color:var(--ok);font-weight:600;font-size:15px}
+.ct-other{margin-top:12px}.ct-other>summary{color:var(--muted);cursor:pointer;padding:4px 0}
+.pick{display:block;width:100%;text-align:left;margin-top:6px;white-space:normal}.pick b{display:block}
+.pick.yes{border-color:var(--ok)}
+.ct-panel .again{display:none}.ct-panel.opened .again{display:inline}

@@ -8,35 +8,34 @@
   </select></label>
 {%- endmacro %}
 
-{# Панель одного контакта: скопировать, открыть, текст, отметка «отправлено» #}
-{% macro contact_panel(x, k, next, repeat=None) -%}
-{% set c = x.c %}{% set kind = CONTACT_KINDS[k.kind] %}{% set pid = c.id ~ '-' ~ k.id %}
-<div class="ct-panel" id="ct-{{ pid }}" hidden>
-  <div class="ct-who">
-    <b>{{ k.name or (k.role if k.level == 'lpr' else 'Общий контакт компании') }}</b>{% if k.name and k.role %}<span class="muted"> · {{ k.role }}</span>{% endif %}
-    <div class="small muted">{{ kind.label }}{% if k.search %}: личный профиль не найден, откроется поиск{% else %}: <span class="ct-val">{{ k.value }}</span>{% endif %}{% if k.source and k.source.startswith('http') %} · <a href="{{ k.source }}" target="_blank" rel="noopener">откуда ↗</a>{% endif %}</div>
-  </div>
-  <div class="ct-actions">
-    {% if not k.search %}<button type="button" onclick="copyText({{ k.value|tojson|forceescape }}, this)">⧉ Контакт</button>{% endif %}
-    <a class="btn" href="{{ k.url }}" {% if k.kind not in ('phone', 'email') %}target="_blank" rel="noopener"{% endif %}>{{ 'Найти в LinkedIn ↗' if k.search else 'Позвонить' if k.kind == 'phone' else 'Написать письмо' if k.kind == 'email' else 'Открыть ' ~ kind.label ~ ' ↗' }}</a>
-  </div>
-  {% if k.texts %}
-  <div class="ct-text">
-    <div class="ct-tabs" role="group" aria-label="Варианты текста">{% for t in k.texts %}<button type="button" class="tog {{ 'yes' if loop.first }}" onclick="pickText(this, {{ loop.index0 }})">{{ TEXT_KINDS.get(t.kind, t.kind) }}</button>{% endfor %}</div>
-    {% for t in k.texts %}<div class="ct-var" {{ 'hidden' if not loop.first }}>
-      <textarea rows="2" id="tx-{{ pid }}-{{ loop.index }}" aria-label="Текст сообщения">{{ t.tr }}</textarea>
-      <div class="small muted">{{ t.ru }}</div>
-      <button type="button" class="primary" onclick="{{ 'copyText(document.getElementById(' ~ ("'tx-" ~ pid ~ '-' ~ loop.index ~ "'") ~ ').value, this)' }}">⧉ Текст</button>
-      {% if t.next_tr %}<details class="small"><summary>Если приняли и молчат</summary><div class="ct-next">{{ t.next_tr }}<div class="muted">{{ t.next_ru }}</div></div>
-        <button type="button" onclick="copyText({{ t.next_tr|tojson|forceescape }}, this)">⧉ Текст</button></details>{% endif %}
-    </div>{% endfor %}
+{# Один контакт: текст и одна главная кнопка. Сначала «скопировать и открыть», потом «Отправлено» #}
+{% macro contact_panel(x, k, next, repeat=None, shown=False) -%}
+{% set c = x.c %}{% set kind = CONTACT_KINDS[k.kind] %}{% set pid = c.id ~ '-' ~ k.id %}{% set t = k.texts[0] if k.texts else None %}
+{% set sent = k.sent and not repeat %}
+<div class="ct-panel {{ 'is-sent' if sent }}" id="ct-{{ pid }}" data-key="{{ pid }}{{ '-r' if repeat }}" data-kind="{{ k.kind }}" {{ 'hidden' if not shown }}>
+  <div class="ct-who"><b>{{ k.name or (k.role if k.level == 'lpr' else 'Общий контакт') }}</b><span class="muted small"> {{ k.role if k.name and k.role else kind.label }}</span></div>
+  {% if t and not sent %}<textarea class="ct-msg" rows="2" aria-label="Текст сообщения">{{ t.tr }}</textarea>
+  <div class="small muted ct-ru">{{ t.ru }}</div>{% endif %}
+  {% if sent %}<div class="ct-cta"><span class="sent-mark">✓ Отправлено {{ k.sent[8:10] }}.{{ k.sent[5:7] }}</span>
+    <form method="post" action="/leads/{{ c.id }}/contact-sent"><input type="hidden" name="contact" value="{{ k.id }}"><input type="hidden" name="next" value="{{ next }}"><button name="on" value="0" class="link-btn">отменить</button></form></div>
+  {% else %}<div class="ct-cta">
+    <a class="btn primary step-open" href="{{ k.url }}" {% if k.kind not in ('phone', 'email') %}target="_blank" rel="noopener"{% endif %} onclick="openContact(this)">{{ 'Позвонить' if k.kind == 'phone' else ('Скопировать и ' if t else '') ~ ('найти в LinkedIn' if k.search else 'написать письмо' if k.kind == 'email' else 'открыть ' ~ kind.label) }}{{ ' ↗' if k.kind not in ('phone', 'email') }}</a>
+    <form method="post" action="/leads/{{ c.id }}/contact-sent" class="step-sent" onsubmit="takeText(this)"><input type="hidden" name="contact" value="{{ k.id }}"><input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="text">
+      <button name="on" value="1" class="btn-sent">✓ {{ 'Позвонил' if k.kind == 'phone' else 'Отправлено' }}</button></form>
+    {% if t %}<button type="button" class="icon-btn" title="Скопировать текст" aria-label="Скопировать текст" onclick="copyMsg(this)">⧉</button>{% endif %}
+    <a class="again small" href="{{ k.url }}" {% if k.kind not in ('phone', 'email') %}target="_blank" rel="noopener"{% endif %} onclick="openContact(this)">{{ 'Набрать' if k.kind == 'phone' else 'Открыть' }} ещё раз</a>
   </div>{% endif %}
-  <form method="post" action="/leads/{{ c.id }}/contact-sent" class="ct-sent">
-    <input type="hidden" name="contact" value="{{ k.id }}"><input type="hidden" name="next" value="{{ next }}">
-    {% if k.sent %}<span class="pill ok">✓ отправлено {{ k.sent[8:10] }}.{{ k.sent[5:7] }}</span>
-      {% if repeat %}<button name="on" value="1" class="primary">Отправил ещё раз</button>{% endif %}<button name="on" value="0">Отменить</button>
-    {% else %}<button name="on" value="1" class="primary">✓ Отправлено</button>{% endif %}
-  </form>
+  <details class="ct-other small"><summary>Другой текст и контакт</summary>
+    {% if not sent %}{% for t in k.texts %}<button type="button" class="pick {{ 'yes' if loop.first }}" data-tr="{{ t.tr }}" data-ru="{{ t.ru }}" onclick="pickText(this)"><b>{{ TEXT_KINDS.get(t.kind, t.kind) }}</b>{{ t.ru }}</button>
+    {% endfor %}{% endif %}
+    {% for t in k.texts if t.next_tr %}{% if loop.first %}<button type="button" class="pick" data-tr="{{ t.next_tr }}" data-ru="{{ t.next_ru }}" onclick="{{ 'copyText(this.dataset.tr, this.querySelector(`b`))' if sent else 'pickText(this)' }}"><b>Если приняли и молчат{{ ': скопировать' if sent }}</b>{{ t.next_ru }}</button>{% endif %}{% endfor %}
+    {% if not k.search %}<div class="row" style="gap:6px;margin-top:8px"><span class="ct-val">{{ k.value }}</span><button type="button" class="icon-btn" title="Скопировать контакт" aria-label="Скопировать контакт" onclick="copyText({{ k.value|tojson|forceescape }}, this)">⧉</button>{% if k.source and k.source.startswith('http') %}<a href="{{ k.source }}" target="_blank" rel="noopener">откуда ↗</a>{% endif %}</div>{% endif %}
+    <form method="post" action="/leads/{{ c.id }}/contact-add" class="row add-contact">
+      <input type="hidden" name="next" value="{{ next }}">
+      <input name="value" placeholder="Нашли ЛПРа? Ссылка, номер или почта" required aria-label="Контакт ЛПРа"><input name="name" placeholder="Имя" aria-label="Имя"><button>Добавить</button>
+    </form>
+    {% if is_admin %}<form method="post" action="/leads/{{ c.id }}/texts" onsubmit="this.querySelector('button').textContent='Пишу…'"><input type="hidden" name="next" value="{{ next }}"><button title="Платный запрос к AI">Новые тексты (AI)</button></form>{% endif %}
+  </details>
 </div>
 {%- endmacro %}
 
@@ -44,12 +43,15 @@
 {% macro camp_card(x, next, index=None, open=False, repeat=None) -%}
 {% set c = x.c %}{% set d = x.d %}{% set b = x.b %}{% set s = b.top %}{% set a = d.about or {} %}{% set h = d.head or {} %}
 {% set done = x.contacts|selectattr('sent')|list|length %}
-<div class="lead-card camp-card {{ 'is-done' if done and not repeat }}" id="lead-{{ c.id }}">
+<div class="lead-card camp-card {{ 'is-done' if done and not repeat }}" id="lead-{{ c.id }}"><div class="camp-cols"><div class="camp-left">
   <div class="lead-head">
     <div class="strength {{ c.tier or 'C' }}" title="Сила сигналов, максимум 100"><b>{{ b.total|round|int }}</b><span>сила</span></div>
     <div class="grow">
       <a href="/leads/{{ c.id }}" class="lead-name">{{ c.name or c.domain }}</a>
       <div class="small muted">{{ [d.city, (d.size ~ ' чел.') if d.size else 'размер неизвестен']|select|join(' · ') }}</div>
+      {% if is_admin and team %}<form method="post" action="/leads/{{ c.id }}/assign" class="owner-row small"><input type="hidden" name="next" value="{{ next }}">
+        <select name="user" onchange="this.form.submit()" aria-label="Ответственный"><option value="">Не назначен</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
+        {% if c.owner_id and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} (отключён)</option>{% endif %}</select></form>{% endif %}
       {% if repeat %}<span class="pill warn">пора повторить · писали {{ repeat.strftime('%d.%m') }}</span>{% endif %}
       {% if c.status == 'replied' %}<span class="pill ok">ответили</span>{% endif %}
       {% if d.reject %}<div class="small bad-text">Отсеяли: {{ d.reject }}</div>{% endif %}
@@ -62,18 +64,6 @@
     <a href="{{ x.links.size }}" target="_blank" rel="noopener">Сколько сотрудников? ↗</a>
     <button name="value" value="ok" class="tog">50–300</button><button name="value" value="small" class="tog">меньше</button><button name="value" value="big" class="tog">больше</button>
   </form>{% endif %}
-
-  <div class="contacts">
-    <div class="ct-row"><b>Контакты</b>
-      {% for k in x.contacts %}{% set kind = CONTACT_KINDS[k.kind] %}
-      {% if loop.first or k.level != x.contacts[loop.index0 - 1].level %}<span class="small muted ct-level">{{ 'ЛПР' if k.level == 'lpr' else 'компания' }}</span>{% endif %}
-      <button type="button" class="ct {{ 'search' if k.search }} {{ 'done' if k.sent }}" style="--c:{{ kind.color }}" aria-expanded="false" aria-controls="ct-{{ c.id }}-{{ k.id }}"
-        aria-label="{{ kind.label }}{{ ': найти ЛПРа' if k.search }}{{ ', отправлено' if k.sent }}" title="{{ kind.label }}{{ ' · ' ~ k.name if k.name }}{{ ' · найти' if k.search }}{{ ' · отправлено' if k.sent }}" onclick="toggleContact(this)">{{ kind.short }}</button>
-      {% endfor %}
-      <span class="small {{ 'ok-text' if done else 'muted' }} ct-count">{{ 'отправлено: ' ~ done if done else 'не отправлено' }}</span>
-    </div>
-    {% for k in x.contacts %}{{ contact_panel(x, k, next, repeat) }}{% endfor %}
-  </div>
 
   <details class="camp-more" {{ 'open' if open }}>
     <summary>О компании</summary>
@@ -108,15 +98,22 @@
   </details>
   <details class="camp-more">
     <summary>Действия</summary>
-    <form method="post" action="/leads/{{ c.id }}/contact-add" class="row add-contact">
-      <input type="hidden" name="next" value="{{ next }}">
-      <input name="value" placeholder="Контакт ЛПРа: ссылка, номер, почта" required aria-label="Контакт ЛПРа"><input name="name" placeholder="Имя" aria-label="Имя"><button>Добавить</button>
-    </form>
     <div class="row camp-actions">
-      <form method="post" action="/leads/{{ c.id }}/texts" class="inline" onsubmit="this.querySelector('button').textContent='Пишу…'"><input type="hidden" name="next" value="{{ next }}"><button title="Платный запрос к AI">Новые тексты (AI)</button></form>
+      <a class="btn" href="/leads/{{ c.id }}#chat">Переписка и заметки</a>
       {% for st, label in [('replied', 'Ответили'), ('nurture', 'Не сейчас'), ('disqualified', 'Не подходит')] %}{% if c.status != st %}
       <form method="post" action="/leads/{{ c.id }}/status" class="inline"><input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="status" value="{{ st }}"><button>{{ label }}</button></form>{% endif %}{% endfor %}
     </div>
   </details>
+  </div>
+  <div class="contacts camp-right">
+    {% set first = (x.contacts|selectattr('sent')|list or x.contacts)[0] %}
+    <div class="ct-row" role="group" aria-label="Контакты">
+      {% for k in x.contacts %}{% set kind = CONTACT_KINDS[k.kind] %}{% if not loop.first and k.level != x.contacts[loop.index0 - 1].level %}<span class="ct-sep" aria-hidden="true"></span>{% endif %}
+      <button type="button" class="ct {{ 'search' if k.search }} {{ 'done' if k.sent }}" style="--c:{{ kind.color }}" aria-expanded="{{ 'true' if k.id == first.id else 'false' }}" aria-controls="ct-{{ c.id }}-{{ k.id }}"
+        aria-label="{{ kind.label }}{{ ', ЛПР' if k.level == 'lpr' else ', компания' }}{{ ', отправлено' if k.sent }}" title="{{ kind.label }} · {{ (k.name or 'ЛПР') if k.level == 'lpr' else 'компания' }}{{ ' · отправлено' if k.sent }}" onclick="toggleContact(this)">{{ kind.short }}</button>
+      {% endfor %}
+    </div>
+    {% for k in x.contacts %}{{ contact_panel(x, k, next, repeat, k.id == first.id) }}{% endfor %}
+  </div></div>
 </div>
 {%- endmacro %}

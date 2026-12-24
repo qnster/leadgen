@@ -237,7 +237,9 @@ def dashboard(db: Session, only: str = "") -> list[dict]:
         due = {x["c"].id for x in repeat}
         waiting = db.scalars(select(Company).where(*mine, Company.status == "awaiting").options(selectinload(Company.signals))
                              .order_by(Company.updated_at.desc()).limit(100)).all()
-        out.append({"camp": camp, "sent": [card(c) for c in waiting if c.id not in due], "no_size": no_size, "scan": scan_progress(db, camp["id"]), "first": [x for x in cards if x["c"].tier == "A"],
+        answered = db.scalars(select(Company).where(*mine, Company.status.in_(["replied", "meeting", "proposal"]))
+                              .options(selectinload(Company.signals)).order_by(Company.updated_at.desc()).limit(100)).all()
+        out.append({"camp": camp, "answered": [card(c) for c in answered], "sent": [card(c) for c in waiting if c.id not in due], "no_size": no_size, "scan": scan_progress(db, camp["id"]), "first": [x for x in cards if x["c"].tier == "A"],
                     "second": [x for x in cards if x["c"].tier == "B"], "total": sum(by_status.values()),
                     "repeat": repeat,
                     "watch": watch, "awaiting": by_status.get("awaiting", 0) + by_status.get("contacted", 0),

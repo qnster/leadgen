@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#2f6fde"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/icon-180.png"><link rel="icon" href="/static/icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Лиды"><meta name="mobile-web-app-capable" content="yes">
 <title>{% block title %}Лидогенератор{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css?v={{ css_v }}">
 </head>
@@ -18,7 +20,8 @@
     <div class="brand">Лидогенератор</div>
     <a href="/" class="{{ 'active' if path == '/' }}">Дашборд</a>
     <a href="/leads" class="{{ 'active' if path.startswith('/leads') }}">Лиды</a>
-    <details class="more" {{ 'open' if path != '/' and not path.startswith('/leads') }}>
+    {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}">Команда</a>
+    <details class="more" {{ 'open' if path not in ('/', '/install') and not path.startswith(('/leads', '/team')) }}>
       <summary>Ещё</summary>
       <a href="/awaiting" class="{{ 'active' if path.startswith('/awaiting') }}">Жду ответа</a>
       <a href="/sent" class="{{ 'active' if path.startswith('/sent') }}">Отправленные</a>
@@ -31,17 +34,22 @@
       <a href="/suppression" class="{{ 'active' if path.startswith('/suppression') }}">Стоп-лист</a>
       <a href="/runs" class="{{ 'active' if path.startswith('/runs') }}">Запуски</a>
       <a href="/settings" class="{{ 'active' if path.startswith('/settings') }}">Настройки</a>
+    </details>{% endif %}
+    <div class="side-foot">
+      <a href="/install" class="{{ 'active' if path == '/install' }}">Приложение на телефон</a>
+      {% if real %}<div class="small muted who">{{ real.name }}</div>{% endif %}
       <a href="/logout">Выйти</a>
-    </details>
+    </div>
   </nav>
   <main>
+    {% if viewing %}<form method="post" action="/view-as/stop" class="viewing"><span>Вы смотрите как <b>{{ me.name }}</b>. Ваши действия записываются на вас.</span><button>Вернуться к себе</button></form>{% endif %}
     {% if path in ('/settings', '/review', '/messengers', '/runs') %}
     {% if settings.dry_run %}<div class="banner">DRY RUN: письма помечаются отправленными, но реально не уходят. Выключается в .env (DRY_RUN=false).</div>{% endif %}
     {% if not settings.privacy_url and settings.inline_privacy %}<div class="banner">Уведомление о данных добавлено в подпись писем — письма в UK и ЕС готовятся. Мессенджеры в UK и ЕС ждут ссылку на политику (PRIVACY_URL); полная политика для ответа на запрос — <a href="/privacy" target="_blank">/privacy</a>.</div>
     {% elif not settings.privacy_url %}<div class="banner">Политика конфиденциальности не опубликована: письма и сообщения в UK и ЕС не готовятся автоматически (только ручные задачи в LinkedIn). США, Канада и Австралия работают.</div>{% endif %}
     {% endif %}
-    {% if settings.insecure_password %}<div class="banner">Задайте свой ADMIN_PASSWORD в .env перед публикацией админки в интернете.</div>{% endif %}
-    {% if not settings.ai_enabled %}<div class="banner">AI выключен (нет ANTHROPIC_API_KEY): брифы и письма собираются по шаблонам.</div>{% endif %}
+    {% if is_admin and settings.insecure_password %}<div class="banner">Задайте свой ADMIN_PASSWORD в .env перед публикацией админки в интернете.</div>{% endif %}
+    {% if is_admin and not settings.ai_enabled %}<div class="banner">AI выключен (нет ANTHROPIC_API_KEY): брифы и письма собираются по шаблонам.</div>{% endif %}
     {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
     {% block content %}{% endblock %}
   </main>
@@ -49,10 +57,12 @@
 <nav class="tabbar">
   <a href="/" class="{{ 'active' if path == '/' }}"><span>▦</span>Дашборд</a>
   <a href="/leads" class="{{ 'active' if path.startswith('/leads') }}"><span>☰</span>Лиды</a>
-  <button type="button" onclick="document.querySelector('.more').open = true; toggleMenu()"><span>⋯</span>Ещё</button>
+  {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}"><span>☺</span>Команда</a>
+  <button type="button" onclick="document.querySelector('.more').open = true; toggleMenu()"><span>⋯</span>Ещё</button>{% endif %}
 </nav>
 <datalist id="tag-suggestions">{% for t in TAG_SUGGESTIONS %}<option value="{{ t }}">{% endfor %}</datalist>
 <script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 function toggleMenu() { document.body.classList.toggle('menu-open'); }
 function toggleColl(key) {
   const el = document.getElementById(key);
@@ -68,16 +78,33 @@ function copyText(text, btn) {
   navigator.clipboard.writeText(text).then(() => { const t = btn.textContent; btn.textContent = 'скопировано ✓'; setTimeout(() => { btn.textContent = t; }, 1200); });
 }
 function toggleContact(btn) {
-  const card = btn.closest('.contacts'), panel = document.getElementById(btn.getAttribute('aria-controls')), show = panel.hidden;
-  card.querySelectorAll('.ct-panel').forEach(p => { p.hidden = true; });
-  card.querySelectorAll('.ct').forEach(b => b.setAttribute('aria-expanded', 'false'));
-  panel.hidden = !show; btn.setAttribute('aria-expanded', String(show));
+  const card = btn.closest('.contacts'), id = btn.getAttribute('aria-controls');
+  card.querySelectorAll('.ct-panel').forEach(p => { p.hidden = p.id !== id; });
+  card.querySelectorAll('.ct').forEach(b => b.setAttribute('aria-expanded', String(b === btn)));
 }
-function pickText(btn, i) {
-  const box = btn.closest('.ct-text');
-  box.querySelectorAll('.ct-tabs button').forEach((b, n) => b.classList.toggle('yes', n === i));
-  box.querySelectorAll('.ct-var').forEach((v, n) => { v.hidden = n !== i; });
+function pickText(btn) {
+  const p = btn.closest('.ct-panel');
+  p.querySelector('.ct-msg').value = btn.dataset.tr; p.querySelector('.ct-ru').textContent = btn.dataset.ru;
+  p.querySelectorAll('.pick').forEach(b => b.classList.toggle('yes', b === btn));
 }
+function copyMsg(btn) { copyText(btn.closest('.ct-panel').querySelector('.ct-msg').value, btn); }
+const openedKey = p => 'opened:' + p.dataset.key;
+function openContact(a) {              // один клик: текст в буфер, чат открыт, на карточке остаётся одна кнопка «Отправлено»
+  const p = a.closest('.ct-panel'), m = p.querySelector('.ct-msg');
+  if (m && p.dataset.kind !== 'phone') navigator.clipboard.writeText(m.value).catch(() => {});
+  if (m && p.dataset.kind === 'whatsapp') a.href = a.href.split('?')[0] + '?text=' + encodeURIComponent(m.value);
+  if (m && p.dataset.kind === 'email') a.href = a.href.split('?')[0] + '?body=' + encodeURIComponent(m.value);
+  setTimeout(() => p.classList.add('opened'), 300);
+  try { localStorage.setItem(openedKey(p), '1'); } catch (e) {}
+}
+function takeText(form) {              // вместе с отметкой «Отправлено» сохраняем текст, который был на экране
+  const p = form.closest('.ct-panel'), m = p.querySelector('.ct-msg');
+  if (m && p.dataset.kind !== 'phone') form.elements.text.value = m.value;
+  try { localStorage.removeItem(openedKey(p)); } catch (e) {}
+}
+document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('.ct-panel').forEach(p => {
+  try { if (localStorage.getItem(openedKey(p)) && p.querySelector('.step-sent')) p.classList.add('opened'); } catch (e) {}
+}));
 function copyOpenVal(id, url, btn) {
   navigator.clipboard.writeText(document.getElementById(id).value).then(() => { btn.textContent = 'Скопировано ✓'; });
   if (url) window.open(url, '_blank', 'noopener');

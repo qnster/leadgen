@@ -105,14 +105,17 @@ templates.env.globals.update(people_of=_people_of, ALL_CAMPAIGNS=campaigns_mod.a
                              campaign_of=campaigns_mod.get, CAMP_CHECKS=campaigns_mod.CHECKS,
                              CONTACT_LABELS=campaigns_mod.CONTACT_LABELS, CONTACT_KINDS=campaigns_mod.CONTACT_KINDS)
 from . import texts as texts_mod  # noqa: E402
+from . import team as team_mod  # noqa: E402
+templates.env.globals.update(ROLES=team_mod.ROLES, MANAGER_STATUSES=team_mod.MANAGER_STATUSES)
 templates.env.globals.update(TEXT_KINDS=texts_mod.KINDS)
 templates.env.globals.update(STATUS_LABELS=STATUS_LABELS, SIGNAL_LABELS=SIGNAL_LABELS,
                              REPLY_LABELS=REPLY_LABELS, TENDER_STATUS=TENDER_STATUS, CONV_STATUS=CONV_STATUS,
                              settings=settings)
 
 
-def get_db():
+def get_db(request: Request):
     db = SessionLocal()
+    request.state.db = db
     try:
         yield db
     finally:
@@ -128,13 +131,33 @@ async def _need_login(request: Request, exc: NeedLogin):
     return RedirectResponse("/login", status_code=303)
 
 
-def auth(request: Request):
-    if not request.session.get("ok"):
+class NoAccess(Exception):
+    pass
+
+
+@app.exception_handler(NoAccess)
+async def _no_access(request: Request, exc: NoAccess):
+    return back(request, "/", "Этот раздел или лид вам недоступен")
+
+
+def auth(request: Request, db: Session = Depends(get_db)):
+    """Кто вошёл и что ему можно. request.state.real — вошедший, request.state.user — от чьего лица показываем."""
+    real, user = team_mod.current(db, request.session)
+    if not real:
         raise NeedLogin()
+    request.state.real, request.state.user = real, user
+    db.info["uid"] = real.id                      # действия записываются на вошедшего, даже в режиме просмотра
+    if not team_mod.access(db, user, request.method, request.scope["route"].path, request.path_params):
+        raise NoAccess()
 
 
 def render(request: Request, db: Session, name: str, **ctx):
+    user = getattr(request.state, "user", None)
+    real = getattr(request.state, "real", None)
+    admin = bool(user and user.role == "superadmin")
     ctx.update(
+        me=user, real=real, is_admin=admin, viewing=bool(real and user and real.id != user.id),
+        team=team_mod.assignable(db) if admin else [], owner_names=team_mod.names(db),
         path=request.url.path,
         running=pipeline._lock.locked(),
         now_date=utcnow().date(),
@@ -147,7 +170,7 @@ def render(request: Request, db: Session, name: str, **ctx):
 def back(request: Request, url: str, flash: str | None = None):
     if flash:
         request.session["flash"] = flash
-    return RedirectResponse(url, status_code=303)
+    return RedirectResponse("/" if url.startswith(("//", "/\\")) else url, status_code=303)
 
 
 # ------------------------------------------------------------------ auth
@@ -158,11 +181,49 @@ def login_page(request: Request):
 
 
 @app.post("/login")
-def login(request: Request, password: str = Form(...)):
-    if secrets.compare_digest(password, settings.admin_password):
-        request.session["ok"] = True
+def login(request: Request, password: str = Form(...), login: str = Form(""), db: Session = Depends(get_db)):
+    """Сотрудник входит с логином, владелец — только с паролем ADMIN_PASSWORD."""
+    from .models import User
+    login = login.strip().lower()
+    key = f"{request.client.host if request.client else ''}|{login}"
+    if team_mod.blocked(key):
+        return templates.TemplateResponse(request, "login.html", {"login": login, "error":
+            "Слишком много попыток. Подождите 15 минут"}, status_code=429)
+    if login:
+        user = db.scalar(select(User).where(User.login == login, User.active.is_(True)))
+        ok = team_mod.check_password(password, user.password_hash if user else None)
+    else:
+        user = team_mod.OWNER
+        ok = secrets.compare_digest(password.encode(), settings.admin_password.encode())
+    if ok and user:
+        team_mod.sign_in(request.session, user)
         return RedirectResponse("/", status_code=303)
-    return templates.TemplateResponse(request, "login.html", {"error": "Неверный пароль"}, status_code=401)
+    team_mod.failed(key)
+    return templates.TemplateResponse(request, "login.html", {"login": login, "error": "Неверный логин или пароль"},
+                                      status_code=401)
+
+
+@app.get("/invite/{token}", response_class=HTMLResponse)
+def invite_page(request: Request, token: str, db: Session = Depends(get_db)):
+    u = team_mod.by_invite(db, token)
+    return templates.TemplateResponse(request, "invite.html", {"u": u, "error": None, "min": team_mod.MIN_PASSWORD},
+                                      status_code=200 if u else 404,
+                                      headers={"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
+
+
+@app.post("/invite/{token}", response_class=HTMLResponse)
+def invite_accept(request: Request, token: str, password: str = Form(...), again: str = Form(...),
+                  db: Session = Depends(get_db)):
+    u = team_mod.by_invite(db, token)
+    error = None if not u else (f"Нужно не меньше {team_mod.MIN_PASSWORD} символов" if len(password) < team_mod.MIN_PASSWORD
+                                else "Пароли не совпадают" if password != again else None)
+    if not u or error or len(password) > 200:
+        return templates.TemplateResponse(request, "invite.html", {"u": u, "error": error or "Слишком длинный пароль",
+                                                                   "min": team_mod.MIN_PASSWORD}, status_code=400)
+    team_mod.accept_invite(u, password)
+    db.commit()
+    team_mod.sign_in(request.session, u)
+    return back(request, "/install", "Пароль сохранён, вы вошли")
 
 
 @app.get("/logout")
@@ -320,6 +381,14 @@ def cron(kind: str, token: str = ""):
 def dashboard(request: Request, db: Session = Depends(get_db)):
     from . import campaigns
     cur = _pick_campaign(request)
+    me = request.state.user
+    if me.role == "manager":
+        today = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+        n = db.scalar(select(func.count(Event.id)).where(Event.kind == "manual_sent", Event.user_id == me.id,
+                                                         Event.created_at >= today))
+        return render(request, db, "dashboard.html", cur=cur, switch=campaigns.switcher(db), hot=[], tasks=[], research=[],
+                      campaigns=[g for g in campaigns.dashboard(db, "" if cur == "none" else cur) if g["total"]],
+                      plan=metrics_mod.plan_today(db), sent_today=n)
     return render(request, db, "dashboard.html", cur=cur, switch=campaigns.switcher(db),
                   campaigns=[] if cur == "none" else campaigns.dashboard(db, cur),
                   hot=metrics_mod.hot_now(db), tasks=metrics_mod.task_list(db),
@@ -362,6 +431,9 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
     if niche:
         stmt = stmt.where(Company.niche == niche)
     tag = request.query_params.get("tag", "")
+    owner = request.query_params.get("owner", "")
+    if owner == "none" or owner.isdigit():
+        stmt = stmt.where(Company.owner_id.is_(None) if owner == "none" else Company.owner_id == int(owner))
     if tag:
         stmt = stmt.where(Company.tags.ilike(f"%{tag}%"))
     if q:
@@ -389,7 +461,7 @@ def leads(request: Request, tier: str = "", country: str = "", signal: str = "",
     return render(request, db, "leads.html", cur=campaign, switch=campaigns.switcher(db), rows=rows, countries=countries, total=total, sorts=LEAD_SORTS,
                   counts=counts, f={"statuses": statuses, "tier": tier, "country": country, "signal": signal,
                                     "q": q, "sort": sort, "analyzed": analyzed, "niche": niche,
-                                    "campaign": campaign})
+                                    "campaign": campaign, "owner": owner})
 
 
 @app.post("/leads/bulk-status", dependencies=[Depends(auth)])
@@ -420,7 +492,10 @@ def lead(request: Request, cid: int, db: Session = Depends(get_db)):
     task = (metrics_mod.task_list(db, only_ids=[cid]) or [None])[0]
     from . import campaigns
     camp = campaigns.get(c.campaign)
-    return render(request, db, "lead.html", c=c, events=events, task=task, camp=camp,
+    from .models import ThreadMessage
+    thread = db.scalars(select(ThreadMessage).where(ThreadMessage.company_id == cid, ThreadMessage.status != "draft")
+                        .order_by(ThreadMessage.created_at.desc(), ThreadMessage.id.desc())).all()
+    return render(request, db, "lead.html", thread=thread, c=c, events=events, task=task, camp=camp,
                   card=campaigns.card(c) if camp else None,
                   audit_url=f"{settings.public_base_url}/a/{c.audit_token}")
 
@@ -443,7 +518,8 @@ def lead_add(request: Request, domain: str = Form(...), country: str = Form(""),
 def lead_status(request: Request, cid: int, status: str = Form(...), next: str = Form(""),
                 db: Session = Depends(get_db)):
     c = db.get(Company, cid)
-    if c and status in STATUS_LABELS:
+    allowed = STATUS_LABELS if request.state.user.role == "superadmin" else team_mod.MANAGER_STATUSES
+    if c and status in allowed:
         c.status = status
         if status in ("meeting", "won", "lost"):
             db.add(Event(company_id=cid, kind=status))
@@ -713,8 +789,9 @@ def _camp_update(c: Company, **fields) -> None:
 
 @app.post("/leads/{cid}/contact-sent", dependencies=[Depends(auth)])
 def contact_sent(request: Request, cid: int, contact: str = Form(...), on: str = Form("1"), next: str = Form("/"),
-                 db: Session = Depends(get_db)):
+                 text: str = Form(""), db: Session = Depends(get_db)):
     """Чек-лист контактов. Первая отметка переводит лида в «Жду ответа», снятие последней возвращает в очередь."""
+    from .models import ThreadMessage
     c = db.get(Company, cid)
     row = next_url = None
     if c and campaigns_mod.get(c.campaign):
@@ -728,6 +805,9 @@ def contact_sent(request: Request, cid: int, contact: str = Form(...), on: str =
         sent[contact] = utcnow().isoformat(timespec="seconds")
         kind = row["kind"] if row["kind"] in channels_mod.CHANNELS else "all"
         db.add(Event(company_id=cid, kind="manual_sent", meta={"channel": kind, "contact": contact}))
+        if text.strip():                          # что именно отправили — сразу в переписку лида
+            db.add(ThreadMessage(company_id=cid, channel=row["kind"], direction="out", text=text.strip()[:5000],
+                                 status="sent", sent_at=utcnow(), meta={"contact": contact}))
         due = last is None or last.created_at <= utcnow() - timedelta(days=campaigns_mod.REPEAT_DAYS)
         if c.status in campaigns_mod.TODO or (c.status == "awaiting" and due):
             db.add(Event(company_id=cid, kind="awaiting"))
@@ -738,6 +818,11 @@ def contact_sent(request: Request, cid: int, contact: str = Form(...), on: str =
                             .order_by(Event.id.desc())):
             if (e.meta or {}).get("contact") == contact:
                 db.delete(e)
+                break
+        for m in db.scalars(select(ThreadMessage).where(ThreadMessage.company_id == cid, ThreadMessage.direction == "out")
+                            .order_by(ThreadMessage.id.desc())):
+            if (m.meta or {}).get("contact") == contact:
+                db.delete(m)
                 break
         if not sent and c.status == "awaiting":
             c.status = "linkedin_task"
@@ -788,6 +873,181 @@ def lead_texts(request: Request, cid: int, next: str = Form("/"), db: Session = 
     _camp_update(c, texts=(new + (campaigns_mod.data(c).get("texts") or []))[:9])
     db.commit()
     return back(request, next_url, f"{c.name}: новых вариантов {len(new)}")
+
+
+@app.post("/leads/{cid}/log", dependencies=[Depends(auth)])
+def lead_log(request: Request, cid: int, text: str = Form(...), direction: str = Form("in"), channel: str = Form("linkedin"),
+             next: str = Form(""), db: Session = Depends(get_db)):
+    """Запись переписки или итога звонка вручную: что написали мы и что ответил клиент. AI не вызывается."""
+    from .models import ThreadMessage
+    c = db.get(Company, cid)
+    if not c or not text.strip() or direction not in ("in", "out") or channel not in campaigns_mod.CONTACT_KINDS:
+        return back(request, next or f"/leads/{cid}", "Не записано: проверьте текст и канал")
+    db.add(ThreadMessage(company_id=cid, channel=channel, direction=direction, text=text.strip()[:5000],
+                         status="received" if direction == "in" else "sent", sent_at=utcnow()))
+    db.add(Event(company_id=cid, kind="manual_reply" if direction == "in" else "manual_sent", meta={"channel": channel}))
+    if direction == "in" and c.status in ("new", "enriched", "queued", "linkedin_task", "manual_review", "contacted",
+                                          "awaiting", "nurture"):
+        c.status = "replied"
+        c.engaged_at = utcnow()
+    elif direction == "out" and c.status in campaigns_mod.TODO:
+        c.status = "awaiting"
+        db.add(Event(company_id=cid, kind="awaiting"))
+    db.commit()
+    return back(request, next or f"/leads/{cid}", "Записано в переписку")
+
+
+# ------------------------------------------------------------------ команда
+
+def _member(db: Session, uid: int):
+    from .models import User
+    return db.get(User, uid)
+
+
+@app.get("/team", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def team_page(request: Request, db: Session = Depends(get_db)):
+    from .models import User
+    users = db.scalars(select(User).order_by(User.active.desc(), User.name)).all()
+    free = dict(db.execute(select(Company.campaign, func.count()).where(
+        Company.owner_id.is_(None), Company.is_demo.is_(False), Company.status.notin_(team_mod.CLOSED))
+        .group_by(Company.campaign)).all())
+    return render(request, db, "team.html", users=users, stats=team_mod.stats(db, [u.id for u in users]), free=free,
+                  invite=request.session.pop("invite", None))
+
+
+@app.post("/team/add", dependencies=[Depends(auth)])
+def team_add(request: Request, name: str = Form(...), login: str = Form(...), role: str = Form("manager"),
+             db: Session = Depends(get_db)):
+    import re as _re
+    from .models import User
+    name, login = name.strip()[:80], login.strip().lower()
+    if not name or role not in team_mod.ROLES or not _re.fullmatch(r"[a-z0-9._+@-]{3,120}", login):
+        return back(request, "/team", "Не добавлено: логин латиницей, от 3 символов, без пробелов")
+    if db.scalar(select(User.id).where(User.login == login)):
+        return back(request, "/team", f"Логин {login} уже занят")
+    u = User(name=name, login=login, role=role, active=True, session_ver=0)
+    token = team_mod.new_invite(u)
+    db.add(u)
+    db.commit()
+    request.session["invite"] = {"uid": u.id, "name": name, "token": token}
+    return back(request, "/team", f"{name}: добавлен(а)")
+
+
+@app.post("/team/assign-campaign", dependencies=[Depends(auth)])
+def team_assign_campaign(request: Request, campaign: str = Form(...), user: str = Form(""), scope: str = Form("free"),
+                         db: Session = Depends(get_db)):
+    """Целая кампания сотруднику: только свободные лиды или все, включая уже назначенных другим."""
+    u = _member(db, int(user)) if user.isdigit() else None
+    camp = campaigns_mod.get(campaign)
+    if not u or not u.active or not camp:
+        return back(request, "/team", "Выберите сотрудника и кампанию")
+    q = select(Company).where(Company.campaign == campaign, Company.is_demo.is_(False), Company.status.notin_(team_mod.CLOSED))
+    if scope != "all":
+        q = q.where(Company.owner_id.is_(None))
+    n = team_mod.assign(db, list(db.scalars(q)), u.id)
+    return back(request, "/team", f"{u.name}: назначено лидов {n}, кампания «{camp['name']}»")
+
+
+@app.get("/team/{uid}", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def team_member(request: Request, uid: int, period: str = "30", db: Session = Depends(get_db)):
+    u = _member(db, uid)
+    if not u:
+        return back(request, "/team", "Сотрудник не найден")
+    period = period if period in team_mod.PERIODS else "30"
+    leads = db.scalars(select(Company).where(Company.owner_id == uid, Company.is_demo.is_(False))
+                       .order_by(Company.score.desc().nullslast()).limit(300)).all()
+    return render(request, db, "member.html", u=u, period=period, periods=team_mod.PERIODS, leads=leads,
+                  s=team_mod.stats(db, [uid], None if period == "all" else int(period))[uid],
+                  activity=team_mod.activity(db, uid), invite=request.session.pop("invite", None))
+
+
+@app.post("/team/{uid}/{action}", dependencies=[Depends(auth)])
+def team_action(request: Request, uid: int, action: str, value: str = Form(""), db: Session = Depends(get_db)):
+    u, url = _member(db, uid), f"/team/{uid}"
+    if not u:
+        return back(request, "/team", "Сотрудник не найден")
+    if action in ("role", "active") and request.state.real.id == uid:
+        return back(request, url, "Свои права и доступ менять нельзя: попросите другого суперадмина")
+    if action == "view-as":
+        if not u.active or u.role != "manager":
+            return back(request, url, "Посмотреть можно только от лица активного менеджера")
+        request.session["view_as"] = uid
+        request.session.pop("campaign", None)
+        return back(request, "/")
+    if action == "role" and value in team_mod.ROLES:
+        u.role, msg = value, f"{u.name}: {team_mod.ROLES[value].lower()}"
+    elif action == "active":
+        u.active = value == "1"
+        u.session_ver = (u.session_ver or 0) + 1              # сразу выкидываем со всех устройств
+        u.invite_hash = u.invite_until = None
+        msg = f"{u.name}: доступ " + ("включён" if u.active else "отключён, все входы закрыты")
+    elif action == "invite" and u.active:
+        request.session["invite"] = {"uid": u.id, "name": u.name, "token": team_mod.new_invite(u)}
+        msg = "Новая ссылка готова, прежняя больше не работает"
+    elif action == "transfer":
+        to = _member(db, int(value)) if value.isdigit() else None
+        if value and (not to or not to.active):
+            return back(request, url, "Выберите активного сотрудника")
+        n = team_mod.assign(db, list(db.scalars(select(Company).where(Company.owner_id == uid))), to.id if to else None)
+        msg = f"Передано лидов: {n}" if to else f"Снято назначение у лидов: {n}"
+    else:
+        return back(request, url, "Действие не выполнено")
+    db.commit()
+    return back(request, url, msg)
+
+
+@app.post("/view-as/stop")
+def view_as_stop(request: Request):
+    uid = request.session.pop("view_as", None)
+    return back(request, f"/team/{uid}" if uid else "/")
+
+
+async def _assign_to(db: Session, ids: list[int], user: str):
+    """(сколько изменилось, имя) или None, если такого сотрудника нет."""
+    u = _member(db, int(user)) if user.isdigit() else None
+    if user and (not u or not u.active):
+        return None
+    leads = list(db.scalars(select(Company).where(Company.id.in_(ids)))) if ids else []
+    return team_mod.assign(db, leads, u.id if u else None), u.name if u else ""
+
+
+@app.post("/leads/bulk-assign", dependencies=[Depends(auth)])
+async def leads_bulk_assign(request: Request, db: Session = Depends(get_db)):
+    form = await request.form()
+    if form.get("user") == "-" or not form.getlist("ids"):
+        return back(request, request.headers.get("referer") or "/leads", "Отметьте лидов и выберите сотрудника")
+    res = await _assign_to(db, [int(x) for x in form.getlist("ids") if str(x).isdigit()], str(form.get("user") or ""))
+    return back(request, request.headers.get("referer") or "/leads", "Сотрудник не найден" if res is None else
+                f"{res[1]}: назначено лидов {res[0]}" if res[1] else f"Снято назначение у лидов: {res[0]}")
+
+
+@app.post("/leads/{cid}/assign", dependencies=[Depends(auth)])
+async def lead_assign(request: Request, cid: int, user: str = Form(""), next: str = Form("/"), db: Session = Depends(get_db)):
+    res = await _assign_to(db, [cid], user)
+    return back(request, next if next.startswith("/") else "/", "Сотрудник не найден" if res is None else
+                f"Лид назначен: {res[1]}" if res[1] else "Назначение снято")
+
+
+# ------------------------------------------------------------------ приложение на телефон (PWA)
+
+@app.get("/install", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def install_page(request: Request, db: Session = Depends(get_db)):
+    return render(request, db, "install.html")
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return JSONResponse({
+        "name": "Лидогенератор", "short_name": "Лиды", "lang": "ru", "id": "/", "start_url": "/", "scope": "/",
+        "display": "standalone", "background_color": "#121417", "theme_color": "#121417",
+        "icons": [{"src": f"/static/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": p}
+                  for n in (192, 512) for p in ("any", "maskable")]}, media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+def service_worker():
+    from fastapi.responses import FileResponse
+    return FileResponse(BASE_DIR / "app" / "static" / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
 @app.post("/leads/{cid}/no-dm", dependencies=[Depends(auth)])

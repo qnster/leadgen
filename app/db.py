@@ -16,7 +16,8 @@ class Base(DeclarativeBase):
 NEW_COLUMNS = {
     "companies": {"niche": "VARCHAR(40)", "engaged_at": "TIMESTAMP", "tags": "VARCHAR(500)",
                   "next_step": "VARCHAR(300)", "next_at": "TIMESTAMP", "archived_at": "TIMESTAMP",
-                  "campaign": "VARCHAR(40)"},
+                  "campaign": "VARCHAR(40)", "owner_id": "INTEGER", "assigned_at": "TIMESTAMP"},
+    "events": {"user_id": "INTEGER"}, "lead_notes": {"user_id": "INTEGER"}, "lead_thread": {"user_id": "INTEGER"},
     "messages": {"kind": "VARCHAR(20)", "variant": "VARCHAR(30)"},
     "replies": {"header_id": "VARCHAR(300)", "subject": "VARCHAR(300)"},
 }
@@ -46,6 +47,32 @@ def _hide_archived(state) -> None:
             Company, Company.archived_at.is_(None), include_aliases=True, propagate_to_loaders=False))
 
 
+@event.listens_for(Session, "do_orm_execute")
+def _visible_only(state) -> None:
+    """Менеджер видит только своих лидов: условие добавляется ко всем запросам компаний в его сессии."""
+    owner = state.session.info.get("only_owner")
+    if owner is not None and state.is_select and not state.is_column_load and not state.is_relationship_load:
+        from .models import Company
+        state.statement = state.statement.options(with_loader_criteria(
+            Company, Company.owner_id == owner, include_aliases=True, propagate_to_loaders=False))
+
+
+@event.listens_for(Session, "before_flush")
+def _who_did_it(session, ctx, instances) -> None:
+    """Подписывает события, заметки и сообщения именем того, кто вошёл, и записывает каждую смену статуса."""
+    uid = session.info.get("uid")
+    if uid is None:                      # фоновая задача, а не человек
+        return
+    from .models import Company, Event
+    for c in [x for x in session.dirty if isinstance(x, Company)]:
+        h = inspect(c).attrs.status.history
+        if h.has_changes() and h.deleted and h.deleted[0] != c.status:
+            session.add(Event(company_id=c.id, kind="status_change", meta={"from": h.deleted[0], "to": c.status}))
+    for obj in session.new:
+        if obj.__tablename__ in ("events", "lead_notes", "lead_thread") and obj.user_id is None:
+            obj.user_id = uid
+
+
 ARCHIVE_KEY = "archive_before_turkey"
 
 
@@ -68,4 +95,7 @@ def init_db() -> None:
 
     Base.metadata.create_all(engine)
     _ensure_columns()
+    if engine.dialect.name == "postgresql":          # таблица с паролями не должна быть видна через API Supabase
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE team_users ENABLE ROW LEVEL SECURITY"))
     _archive_old_leads()

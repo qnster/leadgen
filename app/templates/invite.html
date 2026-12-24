@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Приглашение</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="login card">
+{% if u %}<h1>{{ u.name }}, задайте пароль</h1>
+  <p>Ваш логин: <b>{{ u.login }}</b></p>
+  <form method="post">
+    <input type="hidden" name="username" value="{{ u.login }}" autocomplete="username">
+    <p><input class="wide" type="password" name="password" placeholder="Новый пароль, от {{ min }} символов" minlength="{{ min }}" autocomplete="new-password" aria-label="Новый пароль" autofocus required></p>
+    <p><input class="wide" type="password" name="again" placeholder="Повторите пароль" autocomplete="new-password" aria-label="Повторите пароль" required></p>
+    {% if error %}<p class="bad-text" role="alert">{{ error }}</p>{% endif %}
+    <button class="primary">Сохранить и войти</button>
+  </form>
+{% else %}<h1>Ссылка не работает</h1><p>Она уже использована или устарела. Попросите новую у того, кто вас пригласил.</p><a class="btn" href="/login">Войти с паролем</a>{% endif %}
+</div></body></html>

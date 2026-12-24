@@ -1,0 +1,225 @@
+"""Сотрудники: вход, права, назначение лидов и статистика.
+
+Роли: superadmin видит и может всё; manager — только «Дашборд» и «Лиды», и только назначенные ему лиды.
+Владелец входит паролем ADMIN_PASSWORD (без логина), в таблице сотрудников его нет, его номер — 0.
+
+Права проверяются в одном месте, access(): менеджеру закрыто всё, чего нет в MANAGER_ROUTES. Чужие лиды отсекает
+ещё и база: db.info["only_owner"] добавляет условие ко всем запросам компаний (см. db._visible_only).
+"""
+import hashlib
+import secrets
+import time
+from datetime import timedelta
+from types import SimpleNamespace
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .models import KV, STATUS_LABELS, Company, Event, LeadNote, ThreadMessage, User  # noqa: F401
+from .utils import utcnow
+
+ROLES = {"manager": "Менеджер", "superadmin": "Суперадмин"}
+OWNER = SimpleNamespace(id=0, name="Владелец", login="", role="superadmin", active=True)
+INVITE_DAYS = 7
+MIN_PASSWORD = 10
+
+MANAGER_ROUTES = {
+    ("GET", "/"), ("GET", "/leads"), ("GET", "/leads/{cid}"), ("GET", "/leads/{cid}/shot.jpg"), ("GET", "/install"),
+    ("POST", "/leads/{cid}/status"), ("POST", "/leads/{cid}/check"), ("POST", "/leads/{cid}/contact-sent"),
+    ("POST", "/leads/{cid}/contact-add"), ("POST", "/leads/{cid}/log"), ("POST", "/leads/{cid}/awaiting"),
+    ("POST", "/leads/{cid}/next"), ("POST", "/leads/{cid}/tags"), ("POST", "/leads/{cid}/notes"),
+    ("POST", "/notes/{nid}/delete"),
+}
+MANAGER_STATUSES = ["linkedin_task", "awaiting", "replied", "meeting", "proposal", "won", "nurture", "lost", "disqualified"]
+
+
+# ------------------------------------------------------------------ пароли и вход
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    return f"scrypt${salt.hex()}${hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex()}"
+
+
+def check_password(password: str, stored: str | None) -> bool:
+    try:
+        _, salt, digest = (stored or "").split("$")
+    except ValueError:
+        salt, digest = "00" * 16, ""            # считаем хеш и для несуществующих, чтобы время ответа их не выдавало
+    got = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1).hex()
+    return secrets.compare_digest(got, digest)
+
+
+_FAILS: dict[str, list[float]] = {}
+
+
+def blocked(key: str) -> bool:
+    """10 неудачных попыток за 15 минут — пауза."""
+    now = time.time()
+    _FAILS[key] = [t for t in _FAILS.get(key, []) if now - t < 900]
+    if not _FAILS[key]:
+        del _FAILS[key]
+        return False
+    return len(_FAILS[key]) >= 10
+
+
+def failed(key: str) -> None:
+    if len(_FAILS) > 5000:
+        _FAILS.clear()
+    _FAILS.setdefault(key, []).append(time.time())
+
+
+def _digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def new_invite(user: User) -> str:
+    """Одноразовая ссылка: по ней сотрудник сам задаёт пароль. В базе хранится только её отпечаток."""
+    token = secrets.token_urlsafe(24)
+    user.invite_hash, user.invite_until = _digest(token), utcnow() + timedelta(days=INVITE_DAYS)
+    return token
+
+
+def by_invite(db: Session, token: str) -> User | None:
+    u = db.scalar(select(User).where(User.invite_hash == _digest(token), User.active.is_(True)))
+    return u if u and u.invite_until and u.invite_until > utcnow() else None
+
+
+def accept_invite(user: User, password: str) -> None:
+    user.password_hash, user.invite_hash, user.invite_until = hash_password(password), None, None
+    user.session_ver = (user.session_ver or 0) + 1            # старые входы больше не действуют
+
+
+def sign_in(session: dict, user) -> None:
+    session.clear()
+    session.update(ok=True, uid=user.id, ver=getattr(user, "session_ver", 0) or 0)
+
+
+def current(db: Session, session: dict):
+    """(кто вошёл, от чьего лица смотрит) или (None, None)."""
+    if not session.get("ok"):
+        return None, None
+    uid = session.get("uid", 0)                               # у входов до появления сотрудников номера нет: это владелец
+    real = OWNER if uid == 0 else db.get(User, uid)
+    if not real or not real.active or (uid and session.get("ver") != (real.session_ver or 0)):
+        session.clear()
+        return None, None
+    if uid and (not real.seen_at or real.seen_at < utcnow() - timedelta(minutes=5)):
+        real.seen_at = utcnow()
+        db.commit()
+    acting = None
+    if real.role == "superadmin" and session.get("view_as"):
+        acting = db.get(User, session["view_as"])
+        if not acting or not acting.active or acting.role != "manager":
+            session.pop("view_as", None)
+            acting = None
+    return real, acting or real
+
+
+def access(db: Session, user, method: str, path: str, params: dict) -> bool:
+    if user.role == "superadmin":
+        return True
+    db.info["only_owner"] = user.id
+    if ("GET" if method == "HEAD" else method, path) not in MANAGER_ROUTES:
+        return False
+    if "cid" in params:
+        return str(params["cid"]).isdigit() and _mine(db, int(params["cid"]))
+    if "nid" in params:                                       # удалить можно только свою заметку в своём лиде
+        n = db.get(LeadNote, int(params["nid"])) if str(params["nid"]).isdigit() else None
+        return bool(n and n.user_id == db.info.get("uid") and _mine(db, n.company_id))
+    return True
+
+
+def _mine(db: Session, cid: int) -> bool:
+    return db.scalar(select(Company.id).where(Company.id == cid)) is not None
+
+
+# ------------------------------------------------------------------ назначение
+
+NOT_STARTED = {"new", "enriched", "queued", "linkedin_task", "manual_review", "needs_domain", "unreachable"}
+CLOSED = ["disqualified", "lost", "won", "unsubscribed"]
+
+
+def names(db: Session) -> dict[int, str]:
+    return {0: OWNER.name, **dict(db.execute(select(User.id, User.name)).all())}
+
+
+def assignable(db: Session) -> list[User]:
+    return list(db.scalars(select(User).where(User.active.is_(True)).order_by(User.name)))
+
+
+def assign(db: Session, leads: list[Company], owner_id: int | None) -> int:
+    """Назначает лидов сотруднику; None снимает назначение. Возвращает, сколько изменилось."""
+    n = 0
+    for c in leads:
+        if c.owner_id != owner_id:
+            db.add(Event(company_id=c.id, kind="assigned", meta={"from": c.owner_id, "to": owner_id}))
+            c.owner_id, c.assigned_at = owner_id, utcnow() if owner_id else None
+            n += 1
+    db.commit()
+    return n
+
+
+# ------------------------------------------------------------------ статистика
+
+PERIODS = {"7": "7 дней", "30": "30 дней", "all": "Всё время"}
+WORK = ["manual_sent", "manual_reply", "status_change"]
+RESULTS = {"replied", "meeting", "proposal", "won", "nurture", "lost", "disqualified"}   # итог, а не просто смена очереди
+
+
+def _counts(kind: str, meta: dict | None) -> bool:
+    return kind != "status_change" or (meta or {}).get("to") in RESULTS
+
+
+def stats(db: Session, ids: list[int], days: int | None = None) -> dict[int, dict]:
+    """По каждому сотруднику. Назначено, не начато и ждут — на сейчас; остальное — сколько разных лидов за период.
+    Действие засчитывается тому, кто его сделал, даже если лид потом передали другому."""
+    out = {i: dict(assigned=0, fresh=0, waiting=0, processed=0, written=0, messages=0, replied=0, meetings=0,
+                   won=0, rejected=0) for i in ids}
+    if not ids:
+        return out
+    mine: dict[int, list] = {i: [] for i in ids}
+    for cid, owner, status in db.execute(select(Company.id, Company.owner_id, Company.status).where(Company.owner_id.in_(ids))):
+        mine[owner].append((cid, status))
+    q = select(Event.user_id, Event.company_id, Event.kind, Event.meta, Event.created_at).where(
+        Event.user_id.in_(ids), Event.kind.in_(WORK))
+    since = utcnow() - timedelta(days=days) if days else None
+    ever: dict[int, set] = {i: set() for i in ids}
+    sets = {i: {k: set() for k in ("processed", "written", "replied", "meetings", "won", "rejected")} for i in ids}
+    for uid, cid, kind, meta, at in db.execute(q):
+        if not _counts(kind, meta):
+            continue
+        ever[uid].add(cid)
+        if since and at < since:
+            continue
+        s, to = sets[uid], (meta or {}).get("to")
+        s["processed"].add(cid)
+        if kind == "manual_sent":
+            s["written"].add(cid)
+            out[uid]["messages"] += 1
+        if kind == "manual_reply" or to == "replied":
+            s["replied"].add(cid)
+        for status, key in (("meeting", "meetings"), ("won", "won"), ("disqualified", "rejected")):
+            if to == status:
+                s[key].add(cid)
+    for i in ids:
+        out[i].update({k: len(v) for k, v in sets[i].items()})
+        out[i]["assigned"] = len(mine[i])
+        out[i]["waiting"] = sum(st in ("awaiting", "contacted") for _, st in mine[i])
+        out[i]["fresh"] = sum(cid not in ever[i] and st in NOT_STARTED for cid, st in mine[i])
+    return out
+
+
+EVENT_LABELS = {"manual_sent": "отправил сообщение", "manual_reply": "записал ответ клиента", "status_change": "сменил статус"}
+
+
+def activity(db: Session, uid: int, limit: int = 30) -> list[dict]:
+    rows = db.execute(select(Event, Company.name, Company.domain).join(Company, Company.id == Event.company_id)
+                      .where(Event.user_id == uid, Event.kind.in_(WORK)).order_by(Event.created_at.desc(), Event.id.desc())
+                      .limit(limit * 3)).all()
+    out = []
+    for e, name, domain in [r for r in rows if _counts(r[0].kind, r[0].meta)][:limit]:
+        what = EVENT_LABELS[e.kind]
+        if e.kind == "status_change":
+            what += f": «{STATUS_LABELS.get((e.meta or {}).get('to'), '—')}»"
+        out.append({"at": e.created_at, "cid": e.company_id, "name": name or domain, "what": what})
+    return out
