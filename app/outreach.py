@@ -247,6 +247,8 @@ def send_due(db: Session, log=print, ignore_hours: bool = False, only_ids: list[
     due.sort(key=lambda m: priority_key(m.company))
     for m in due:
         company, contact = m.company, m.contact
+        if company.archived_at:
+            continue
         db.expire(company, ["messages", "replies"])
         is_reply = m.kind == "reply"
         closed = ("lost", "unsubscribed", "won") if is_reply else ("replied", "lost", "unsubscribed", "won",
@@ -397,6 +399,7 @@ def poll_replies(db: Session, log=print) -> dict:
                     continue
                 last = db.scalar(select(Message).where(Message.contact_id == contact.id, Message.status == "sent")
                                  .order_by(Message.sent_at.desc()))
+                contact.company.archived_at = None  # ответ важнее архива: возвращаем лид на дашборд
                 apply_reply(db, contact.company, sender, text, last, subject, header_id)
                 stats["replies"] += 1
             imap.logout()

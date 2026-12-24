@@ -36,8 +36,8 @@ def import_companies(db: Session, items: list[dict]) -> dict:
         if not domain or is_suppressed(db, domain):
             stats["skipped"] += 1
             continue
-        c = db.scalar(select(Company).where(Company.domain == domain))
-        if c is not None and (c.fit is not None or c.status not in ("new", "enriched")):
+        c = db.scalar(select(Company).where(Company.domain == domain).execution_options(include_archived=True))
+        if c is not None and (c.archived_at or c.fit is not None or c.status not in ("new", "enriched")):
             stats["skipped"] += 1
             continue
         if c is None:

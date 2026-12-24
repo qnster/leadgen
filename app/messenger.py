@@ -201,6 +201,8 @@ def send_approved(db: Session, log=print, max_per_run: int = 3) -> dict:
     batch = []
     for m in approved:
         conv = m.conversation
+        if conv.company.archived_at:
+            continue
         if is_suppressed(db, conv.handle) or is_suppressed(db, conv.company.domain):
             m.status = "cancelled"
             continue
@@ -294,6 +296,7 @@ def add_inbound(db: Session, conv: Conversation, text: str, ext_id: str | None =
     if first_reply:
         db.add(Event(company_id=conv.company_id, kind="messenger_reply", meta={"channel": conv.channel}))
         conv.company.status = "replied"
+    conv.company.archived_at = None  # ответ важнее архива
     db.commit()
     if analyze:
         prepare_pitch(db, conv)

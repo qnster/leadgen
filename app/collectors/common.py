@@ -36,7 +36,11 @@ def is_suppressed(db: Session, email_or_domain: str) -> bool:
 def upsert_company(db: Session, domain: str, name: str | None, country: str | None, source: str) -> Company | None:
     if is_suppressed(db, domain):
         return None
-    company = db.scalar(select(Company).where(Company.domain == domain))
+    company = db.scalar(select(Company).where(Company.domain == domain).execution_options(include_archived=True))
+    if company is not None and company.archived_at:
+        if source not in ("manual", "inbound"):
+            return None                 # старый лид из архива сборщики не возвращают
+        company.archived_at = None      # добавили вручную или сам оставил заявку
     if company is None:
         company = Company(domain=domain, name=name or domain, country=(country or None), source=source)
         db.add(company)

@@ -105,13 +105,6 @@ def auth(request: Request):
 def render(request: Request, db: Session, name: str, **ctx):
     ctx.update(
         path=request.url.path,
-        nav_review=db.query(Message).filter(Message.status == "draft").count(),
-        nav_linkedin=db.query(Company).filter(Company.status == "linkedin_task").count(),
-        nav_domain=db.query(Company).filter(Company.status == "needs_domain").count(),
-        nav_tenders=db.query(Tender).filter(Tender.status == "new", Tender.fit >= 60,
-                                            or_(Tender.deadline.is_(None), Tender.deadline >= utcnow())).count(),
-        nav_messengers=db.query(ChatMessage).filter(ChatMessage.direction == "out", ChatMessage.status == "draft").count()
-        + len(_manual_queue(db)),
         running=pipeline._lock.locked(),
         now_date=utcnow().date(),
         css_v=CSS_V,
@@ -272,12 +265,9 @@ def cron(kind: str, token: str = ""):
 # ------------------------------------------------------------------ dashboard
 
 @app.get("/", response_class=HTMLResponse, dependencies=[Depends(auth)])
-def dashboard(request: Request, days: int = 30, db: Session = Depends(get_db)):
-    days = days if days in (7, 30, 90) else 30
-    return render(request, db, "dashboard.html", m=metrics_mod.compute(db, days), days=days,
-                  top=metrics_mod.top_leads(db), hot=metrics_mod.hot_now(db), tasks=metrics_mod.task_list(db),
-                  research=metrics_mod.dm_research(db),
-                  plan=metrics_mod.plan_today(db),
+def dashboard(request: Request, db: Session = Depends(get_db)):
+    return render(request, db, "dashboard.html", hot=metrics_mod.hot_now(db), tasks=metrics_mod.task_list(db),
+                  research=metrics_mod.dm_research(db), plan=metrics_mod.plan_today(db),
                   sent_today=metrics_mod.manual_sent_today(db))
 
 
@@ -1127,7 +1117,9 @@ def lead_domain(request: Request, cid: int, domain: str = Form(...), db: Session
     d = domain_from_url(domain.strip())
     if not c or not d:
         return back(request, f"/leads/{cid}", "Некорректный домен")
-    other = db.scalar(select(Company).where(Company.domain == d))
+    other = db.scalar(select(Company).where(Company.domain == d).execution_options(include_archived=True))
+    if other:
+        other.archived_at = None
     if other and other.id != c.id:
         for s in list(c.signals):  # переносим сигналы в существующую компанию
             s.company = other
@@ -1147,7 +1139,7 @@ def _manual_queue(db: Session) -> list:
     rows = db.scalars(select(ChatMessage).join(Conversation).where(
         ChatMessage.direction == "out", ChatMessage.status == "approved").order_by(ChatMessage.created_at)).all()
     from .scoring import priority_key
-    rows = [m for m in rows if messenger.is_manual(m.conversation)]
+    rows = [m for m in rows if not m.conversation.company.archived_at and messenger.is_manual(m.conversation)]
     rows.sort(key=lambda m: priority_key(m.conversation.company))
     return rows
 
@@ -1328,7 +1320,7 @@ def _engaged(db: Session, request: Request, company: Company, kind: str, meta: d
 
 @app.get("/go/{token}/{target}")
 def tracked_go(request: Request, token: str, target: str, db: Session = Depends(get_db)):
-    c = db.scalar(select(Company).where(Company.audit_token == token))
+    c = db.scalar(select(Company).where(Company.audit_token == token).execution_options(include_archived=True))
     url = {"book": settings.booking_url, "site": f"https://{settings.company_site}"}.get(target)
     if not c or not url:
         return RedirectResponse(f"https://{settings.company_site}", status_code=302)
@@ -1352,7 +1344,7 @@ def prototype_page(request: Request, token: str, db: Session = Depends(get_db)):
 
 @app.get("/a/{token}", response_class=HTMLResponse)
 def audit_page(request: Request, token: str, db: Session = Depends(get_db)):
-    c = db.scalar(select(Company).where(Company.audit_token == token))
+    c = db.scalar(select(Company).where(Company.audit_token == token).execution_options(include_archived=True))
     if not c:
         return HTMLResponse("Not found", status_code=404)
     _engaged(db, request, c, "audit_view")

@@ -91,6 +91,7 @@ class Company(Base):
     tags = Column(String(500))                     # метки менеджера через запятую
     next_step = Column(String(300))                # следующий шаг по лиду
     next_at = Column(DateTime)                     # когда его сделать
+    archived_at = Column(DateTime, index=True)     # в архиве: не показываем и не обрабатываем, данные целы
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
