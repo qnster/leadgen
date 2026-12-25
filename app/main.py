@@ -1493,8 +1493,12 @@ def note_text_step(nid: int, lang: str = Form(""), db: Session = Depends(get_db)
     from . import speech
     from .models import LeadNote, NoteText
     n = db.get(LeadNote, nid)
-    if not n or not n.audio_secs or lang not in ("", *speech.NAMES):
+    if not n or not (n.audio_secs or n.source) or lang not in ("", *speech.NAMES):
         return JSONResponse({"ok": False, "why": "bad"}, status_code=400)
+    if n.source and db.get(NoteText, nid) is None:          # жалоба уже текст, её только переводим
+        db.add(NoteText(note_id=nid, text=n.text, done=True, lang="tr" if n.source.startswith("Şikayetvar") else None,
+                        tr={"ru": {"pos": len(n.text), "text": n.ru, "done": True}} if n.ru else {}))
+        db.commit()
     try:
         t = speech.to_text(db, n)
         if lang and t.done and lang != t.lang:

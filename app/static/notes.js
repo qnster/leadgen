@@ -15,8 +15,9 @@
 
   function row(n) {
     const div = el('div', 'note' + (n.gone ? ' gone' : '')), head = el('div', 'note-meta small muted');
+    if (n.src) head.append(el('b', '', n.src));
     if (n.kind) head.append(el('b', '', T.call));
-    head.append(el('span', '', [when(n.at), n.who].filter(Boolean).join(' · ')));
+    head.append(el('span', '', [n.src ? new Date(n.at).toLocaleDateString(document.documentElement.lang) : when(n.at), n.who].filter(Boolean).join(' · ')));
     if (n.state) head.append(el('span', 'warn-text', n.state));
     if (n.remove) { const x = el('button', 'link-btn', '×'); x.type = 'button'; x.title = x.ariaLabel = T.remove; x.onclick = n.remove; head.append(x); }
     div.append(head);
@@ -35,7 +36,12 @@
       if (n.server && texts.has(n.server)) { t.hidden = true; paint(n.server, out); }
       t.onclick = () => { if (!n.server) return toast(T.why.wait); t.hidden = true; texts.set(n.server, {view: ''}); paint(n.server, out); step(n.server, '', true); };
     }
-    if (n.text) div.append(el('div', 'note-text', n.text));
+    if (n.src) {                                  // жалоба или отзыв: текст с переводом и ссылка
+      const ru = document.documentElement.lang === 'ru' && n.ru;
+      if (!texts.has(n.server)) texts.set(n.server, {view: ru ? 'ru' : '', data: {done: true, text: n.text, lang: n.src.startsWith('Şikayetvar') ? 'tr' : null, tr: n.ru ? {ru: {text: n.ru, done: true}} : {}}});
+      const out = el('div', 'note-tr'); div.append(out); paint(n.server, out);
+      if (/^https?:\/\//.test(n.link)) { const a = el('a', 'small', T.open + ' ↗'); a.href = n.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; div.append(a); }
+    } else if (n.text) div.append(el('div', 'note-text', n.text));
     return div;
   }
 
@@ -54,11 +60,11 @@
       }
       kids.push(pick);
     }
-    if (text) kids.push(el('div', 'note-text', text));
+    if (text || (s.why && d.text)) kids.push(el('div', 'note-text', text || d.text));      // перевод не вышел — остаётся оригинал
     if (d.done && !d.text) kids.push(el('div', 'small muted', T.nospeech));
     if (s.busy) kids.push(el('div', 'small muted', s.busy === 'tr' ? T.translating : T.reading.replace('{p}', d.pct || 0)));
     else if (s.why) {
-      kids.push(el('div', 'small warn-text', T.why[s.why].replace('{m}', Math.max(1, Math.ceil((s.wait || 60) / 60)))));
+      kids.push(el('div', 'small warn-text', (s.why === 'off' && d.done ? T.notr : T.why[s.why]).replace('{m}', Math.max(1, Math.ceil((s.wait || 60) / 60)))));
       if (s.why !== 'bad') { const b = el('button', 'note-play', T.more); b.type = 'button'; b.onclick = () => step(id, lang); kids.push(b); }
     }
     out.replaceChildren(...kids);
@@ -90,7 +96,7 @@
     for (const s of btn.nextElementSibling.content.children) {
       const d = s.dataset; known.add(d.uid);
       if (hidden.has(+d.id) || hidden.has(d.uid)) continue;
-      rows.push({at: Date.parse(d.at), who: d.who, text: s.textContent, gone: d.gone, state: [d.gone && T.gone, T.cuts[d.state]].filter(Boolean).join(' · '), secs: +d.secs, kind: d.kind, server: d.secs && +d.id,
+      rows.push({at: Date.parse(d.at), who: d.who, text: s.textContent, gone: d.gone, state: [d.gone && T.gone, T.cuts[d.state]].filter(Boolean).join(' · '), secs: +d.secs, kind: d.kind, src: d.src, link: d.link, ru: d.ru, server: (d.secs || d.src) && +d.id,
         play: d.secs && (async () => { const r = await fetch(`/notes/${d.id}/audio`); if (!r.ok) throw 0; return r.blob(); }),
         remove: d.own && (() => hide({uid: 'hide-' + d.id, nid: +d.id}))});
     }
@@ -116,7 +122,9 @@
     document.querySelectorAll('.note-btn:not(.mic-btn)').forEach(b => {
       const n = local.filter(x => x.lead === b.dataset.lead && !x.hidden && !x.nid);
       const s = [...b.nextElementSibling.content.children].filter(x => !gone.has(x.dataset.id) && !gone.has(x.dataset.uid));
-      b.classList.toggle('has', s.some(x => x.textContent) || n.some(x => x.text));
+      const own = s.some(x => x.textContent && !x.dataset.src) || n.some(x => x.text);
+      b.classList.toggle('own', own);             // зелёная точка — писал человек, красная — только программа
+      b.classList.toggle('has', own || s.some(x => x.textContent));
       b.nextElementSibling.nextElementSibling.classList.toggle('has', s.some(x => x.dataset.secs) || n.some(x => x.parts || x.audio));
     });
   }

@@ -360,6 +360,9 @@ class LeadNote(Base):
     audio_mime = Column(String(40))
     audio_kind = Column(String(10))          # call — запись звонка, пусто — надиктовано
     audio_state = Column(String(10))         # запись прервалась: full — нет места, error и cut — сбой
+    source = Column(String(80))              # добавила программа: откуда жалоба или комментарий (user_id пустой)
+    link = Column(Text)                      # ссылка на отзыв
+    ru = Column(Text)                        # готовый перевод на русский, если его дал Google
     created_at = Column(DateTime, default=utcnow, index=True)
     company = relationship("Company", back_populates="notes")
 

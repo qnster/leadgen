@@ -1,7 +1,7 @@
 // Приложение на телефоне. Без сети открываются последние «Новые», «В работе» и просмотренные лиды: чтобы записать заметку.
 // Эти страницы лежат в памяти телефона и стираются при выходе из аккаунта.
 importScripts('/static/notes-queue.js');
-const CACHE = 'lg-shell-23', PAGES = 'lg-pages', OFFLINE = '/static/offline.html';
+const CACHE = 'lg-shell-24', PAGES = 'lg-pages', OFFLINE = '/static/offline.html';
 const page = u => u.origin === location.origin && !u.search && /^\/(leads(\/\d+)?)?$/.test(u.pathname);
 const keep = async (name, key, r) => { if (r.ok && !r.redirected && r.type === 'basic') await (await caches.open(name)).put(key, r); };
 

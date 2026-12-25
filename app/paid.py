@@ -5,6 +5,7 @@
 только тему, число реакций и ссылку плюс короткую вырезку, если сам ЛПР написал по теме. Имён авторов и картинок не берём.
 Ключ APIFY_TOKEN живёт в настройках сервера. Перед каждым шагом смотрим расход за месяц, у каждого запуска свой потолок.
 """
+import hashlib
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -19,7 +20,7 @@ from . import campaigns
 from .collectors.common import add_signal
 from .collectors.tr_logistics import GENERIC, fold
 from .config import settings
-from .models import KV, SIGNAL_LABELS, Company
+from .models import KV, SIGNAL_LABELS, Company, LeadNote
 from .utils import utcnow
 
 API = "https://api.apify.com/v2"
@@ -107,6 +108,9 @@ def actor(name: str, body: dict, usd: float, minutes: int = 12, fields: str = ""
     return _call("GET", f"/datasets/{run['defaultDatasetId']}/items", params={"clean": "true", "limit": 5000, **({"fields": fields} if fields else {})})
 
 
+SOURCES = {"reviews": "Google", "sikayet": "Şikayetvar"}
+
+
 def topics(text: str) -> list[str]:
     t = fold(text)
     return [k for k, pat in TOPICS.items() if re.search(pat, t)]
@@ -143,6 +147,7 @@ def summary(rows: list[dict], url: str) -> dict:
     if hits:
         out["last"] = max(r["at"] for r in hits)
     said = [r for r in rows if len((r["text"] or "").strip()) >= 15]
+    out["to_notes"] = [r for r in said if r["stars"] <= 3]     # save() переложит в заметки, в карточке останутся только главные
     best = sorted(said, key=lambda r: (bool(r.get("topics")), r["stars"] <= 3, r["at"]), reverse=True)
     best = [r for r in best if r["stars"] <= 3][:3] or best[:1]            # жалоб нет — один свежий отзыв
     out["items"] = [{"text": tidy(r["text"]), "ru": tidy(r.get("ru")), "at": r["at"], "stars": r["stars"], "url": r["url"] or url,
@@ -334,10 +339,32 @@ def queue(db: Session) -> list[Company]:
     return [x[-1] for x in sorted(ranked, key=lambda x: x[:3])]
 
 
+def add_notes(db: Session, c: Company, source: str, rows: list[dict]) -> int:
+    """Плохие и средние отзывы лежат в заметках лида. Повторно ту же запись не добавляем. Авторов отзывов не пишем."""
+    new = {}
+    for r in rows:
+        text = tidy(r["text"])
+        uid = "api-" + hashlib.md5(f"{c.id}|{source}|{r['at']}|{text}".encode()).hexdigest()
+        stars = " " + "★" * r["stars"] if source == "Google" else ""
+        new[uid] = LeadNote(company_id=c.id, uid=uid, text=text, ru=tidy(r.get("ru")) or None, link=r.get("url"), source=source + stars,
+                            created_at=datetime.strptime(r["at"], "%Y-%m-%d"))
+    have = set(db.scalars(select(LeadNote.uid).where(LeadNote.uid.in_(new)))) if new else set()
+    db.add_all(n for uid, n in new.items() if uid not in have)
+    return len(new) - len(have)
+
+
 def save(db: Session, cid: int, out: dict) -> None:
     c = db.get(Company, cid, populate_existing=True)
     if c is None or not campaigns.get(c.campaign):
         return
+    out = {k: dict(v) for k, v in out.items()}
+    for key, source in SOURCES.items():
+        if key in out:
+            add_notes(db, c, source, out[key].pop("to_notes", []))
+    if (out.get("talk") or {}).get("said"):                  # комментарий самого ЛПР по нашей теме: с именем и ссылкой
+        f = out["talk"]
+        who = next((x.get("name") for x in campaigns.data(c).get("contacts") or [] if x.get("value") == profile(c)), "") or "ЛПР"
+        add_notes(db, c, f"LinkedIn · {who}"[:80], [{"text": f["said"], "at": f["last"], "stars": 3, "url": f["url"]}])
     camp, day = dict(campaigns.data(c)), f"{utcnow():%Y-%m-%d}"
     have = dict(camp.get("facts") or {})
     for key, fact in out.items():
@@ -471,6 +498,38 @@ def _batch(db: Session, todo: list[Company], log) -> dict:
            "ads": count("ads_meta", lambda f: f["v"]), "ads_checked": count("ads_meta", lambda f: True), "errors": errors, "stop": stop}
     log(f"Порция {len(jobs)}: " + ", ".join(f"{k} {out[k]}" for k in TOTALS[1:]))
     return out
+
+
+def refill(db: Session, log=print) -> dict:
+    """Жалобы из уже оплаченных запусков за неделю переносит в заметки. Скраперы не запускает, денег не тратит."""
+    if not ready():
+        return {"notes": 0}
+    cs = [c for c in db.scalars(select(Company).where(Company.campaign.isnot(None))) if campaigns.get(c.campaign)]
+    place, page = {}, {}
+    for c in cs:
+        f = campaigns.data(c).get("facts") or {}
+        if (f.get("reviews") or {}).get("place"):
+            place[f["reviews"]["place"]] = c
+        for x in (f.get("sikayet") or {}).get("asked") or []:
+            page.setdefault(x, c)
+    edge, n = f"{utcnow() - timedelta(days=7):%Y-%m-%d}", 0
+    for name, key, fields in ((REVIEWS, "reviews", "placeId,publishedAtDate,stars,text,textTranslated,reviewUrl"),
+                              (SIKAYET, "sikayet", "brand,title,body,createdAt,url")):
+        for run_ in _call("GET", f"/acts/{name}/runs", params={"desc": "true", "limit": 60})["data"]["items"]:
+            if run_["status"] != "SUCCEEDED" or run_["startedAt"][:10] < edge:
+                continue
+            by: dict = {}
+            for r in _call("GET", f"/datasets/{run_['defaultDatasetId']}/items", params={"clean": "true", "limit": 5000, "fields": fields}):
+                c = place.get(r.get("placeId")) if key == "reviews" else page.get(r.get("brand"))
+                at, stars = str(r.get("publishedAtDate") or r.get("createdAt") or "")[:10], r.get("stars") or (5 if key == "reviews" else 1)
+                text = r.get("text") or "" if key == "reviews" else f"{r.get('title') or ''}. {r.get('body') or ''}"
+                if c is not None and at and stars <= 3 and len(text.strip()) >= 15 and (key != "reviews" or r.get("reviewUrl")):
+                    by.setdefault(c, []).append({"text": text, "ru": r.get("textTranslated"), "at": at, "stars": stars, "url": r.get("reviewUrl") or r.get("url")})
+            for c, rows in by.items():
+                n += add_notes(db, c, SOURCES[key], rows)
+            db.commit()
+    log(f"Жалоб добавлено в заметки: {n}")
+    return {"notes": n}
 
 
 def voice(company: Company) -> list[dict]:

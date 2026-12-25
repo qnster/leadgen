@@ -30,6 +30,7 @@ RUN_KINDS = {
     "collect_local": "Малый бизнес (карты)",
     "apify": "Отзывы и реклама через Apify (платно, 40 лидов за запуск)",
     "apify_li": "Активность ЛПР в LinkedIn через Apify (платно, 25 ЛПР за запуск)",
+    "apify_notes": "Жалобы из последних проверок Apify в заметки лидов (бесплатно)",
     "check_leads": "Проверки лидов: реклама, соцсети, новости, санкции (без токенов)",
     "collect_tr": "Турция: логистические компании (карты, UTİKAD, вакансии, новости)",
     "check_phones": "Турция: проверить телефоны лидов (бесплатно, без AI)",
@@ -533,6 +534,9 @@ def run(kind: str) -> int | None:
         if kind == "apify_li":
             from . import paid
             stats["apify_li"] = paid.run_linkedin(db, log)
+        if kind == "apify_notes":
+            from . import paid
+            stats["apify_notes"] = paid.refill(db, log)
         if kind == "check_phones":
             from .collectors import tr_maps
             stats["phones"] = tr_maps.verify(db, db.scalars(select(Company).where(

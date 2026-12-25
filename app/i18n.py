@@ -174,6 +174,7 @@ _TABLE = """
 жалоба | complaint | şikayet
 Оригинал | Original | Orijinal
 Открыть отзыв | Open review | Yorumu aç
+Перевод ещё не подключён | Translation is not connected yet | Çeviri henüz bağlı değil
 В сообщении клиенту отзывы не упоминайте. | Do not mention reviews in your message. | Mesajınızda yorumlardan bahsetmeyin.
 не отвечают | no reply | cevap vermiyorlar
 потеряли заказ или бронь | lost order or booking | kaybolan sipariş veya rezervasyon
