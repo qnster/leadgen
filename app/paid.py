@@ -246,6 +246,8 @@ def meta(jobs: list[dict]) -> dict[int, dict]:
         keys, link, name = {page_key(r.get("pageUrl")), str(r.get("pageId") or "")} - {""}, host(r.get("linkUrl")), fold(r.get("pageName"))
         fit = [j for j in jobs if page_key(pages[j["id"]]) in keys] or [j for j in jobs if link and (link == j["domain"] or link.endswith("." + j["domain"]))] \
             or [j for j in jobs if name and re.sub(r"[^a-z0-9]", "", name) == re.sub(r"[^a-z0-9]", "", page_key(pages[j["id"]]))]
+        if len(jobs) == 1:
+            fit = jobs                                       # спрашивали одну страницу, всё найденное — её
         if len(fit) == 1:
             mine[fit[0]["id"]].append(r)
         else:
@@ -492,10 +494,13 @@ def _batch(db: Session, todo: list[Company], log) -> dict:
             log(errors[-1])
             stop = stop or key == "reviews"                  # без главного источника дальше не тратим
     want, unknown = pick("ads_meta"), 0
-    for part in [want[i:i + 10] for i in range(0, len(want), 10)]:
+    size = 1 if not pick("reviews") else 10                 # остались только спорные — спрашиваем по одной
+    known = set()
+    for part in [want[i:i + size] for i in range(0, len(want), size)]:
         try:
             found = meta(part)
             put("ads_meta", found)
+            known |= set(found) if size > 1 else {j["id"] for j in part}
             unknown += len(part) - len(found)
         except ApifyError as exc:
             unknown += len(part)
@@ -503,7 +508,7 @@ def _batch(db: Session, todo: list[Company], log) -> dict:
             log(errors[-1])
     if unknown:
         log(f"Реклама Meta: не удалось узнать у {unknown}")
-    for j in pick("ads_meta"):
+    for j in (j for j in want if j["id"] in known):          # остальных спросим в следующий запуск
         c = db.get(Company, j["id"], populate_existing=True)
         if c is not None:
             c.audit = {**(c.audit or {}), "camp": {**campaigns.data(c), "paid_at": f"{utcnow():%Y-%m-%d}"}}
