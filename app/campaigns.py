@@ -385,6 +385,33 @@ def about(db: Session) -> list[dict]:
     return [{"camp": k, "scan": scan_progress(db, k["id"])} for k in all_campaigns()]
 
 
+SIGNAL_ICONS = {"rfp": "📋", "ops_complaints": "💢", "dev_hire": "👩‍💻", "system_hire": "🧩", "process_hire": "🛠️", "paid_manual": "📣",
+                "manual_hire": "⌨️", "new_ops_head": "👔", "acquisition": "🤝", "geo_expansion": "🗺️", "job_change": "🔁", "dept_growth": "📈",
+                "ens_route": "🚛", "new_site": "🏢", "competitor_engaged": "👀", "fleet_growth": "🚚", "topic_engaged": "💬", "ops_hire": "📄",
+                "manual_site": "🖐️"}
+ONLY_HUMAN = ("ops_complaints", "job_change", "dept_growth", "competitor_engaged", "topic_engaged")   # поиск их не собирает
+
+
+def overview(db: Session, camp: dict) -> dict:
+    """Страница кампании: сколько лидов на каждом шаге и какой сигнал у скольких главный."""
+    rows = db.execute(select(Company.status, Company.tier, Company.primary_signal, Company.audit["camp"]["size"].as_string())
+                      .where(Company.campaign == camp["id"], Company.is_demo.is_(False))).all()
+    new = [r for r in rows if r[0] in NOT_STARTED]
+    sized = [r for r in new if r[3]]
+    main: dict[str, int] = {}
+    for r in rows:
+        if r[2] and r[0] != "disqualified":
+            main[r[2]] = main.get(r[2], 0) + 1
+    signals = [{"type": t, "w": w, "points": round(w / 100 * PARTS["demand"][1]), "icon": SIGNAL_ICONS.get(t, "•"), "n": main.get(t, 0),
+                "by": "отмечаете вы" if t in ONLY_HUMAN else "считает программа" if t == "paid_manual"
+                      else "поиск или вы" if t in MARKS else "находит поиск"}
+               for t, w in sorted(camp["reasons"].items(), key=lambda x: -x[1])]
+    return {"total": len(rows), "rejected": sum(r[0] == "disqualified" for r in rows), "started": len(rows) - len(new) - sum(r[0] == "disqualified" for r in rows),
+            "first": sum(r[1] == "A" for r in sized), "second": sum(r[1] == "B" for r in sized),
+            "weak": sum(r[1] not in ("A", "B") for r in sized), "no_size": len(new) - len(sized),
+            "signals": signals, "scan": scan_progress(db, camp["id"])}
+
+
 def dashboard(db: Session, only: str = "") -> list[dict]:
     """По каждой кампании: счётчики и лиды на ручную обработку, самые сильные первыми."""
     out = []

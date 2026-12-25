@@ -995,6 +995,15 @@ def stats_page(request: Request, db: Session = Depends(get_db)):
     return render(request, db, "stats.html", total=[sum(x) for x in zip(*(p[2] for p in people))], people=people)
 
 
+@app.get("/campaigns", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def campaigns_page(request: Request, c: str = "", tab: str = "search", db: Session = Depends(get_db)):
+    """Как искали и как считается сила: запрос, фильтры, веса и схема. Только для суперадмина."""
+    camps = campaigns_mod.all_campaigns()
+    k = campaigns_mod.get(c or request.session.get("campaign")) or camps[0]
+    return render(request, db, "campaigns.html", camps=camps, k=k, o=campaigns_mod.overview(db, k),
+                  tab="signals" if tab == "signals" else "search", single=campaigns_mod.SINGLE_MANUAL)
+
+
 @app.get("/team", response_class=HTMLResponse, dependencies=[Depends(auth)])
 def team_page(request: Request, db: Session = Depends(get_db)):
     from .models import User

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Кампании{% endblock %}
+{% block content %}
+{# Как искали лидов и как считается сила. Данные — profile/campaigns.json и campaigns.overview() #}
+<h1>Кампании</h1>
+<div class="camp-pick">{% for x in camps %}<a href="/campaigns?c={{ x.id }}&tab={{ tab }}" class="{{ 'active' if x.id == k.id }}"{% if x.id == k.id %} aria-current="true"{% endif %}><span aria-hidden="true">{{ x.icon }}</span>{{ x.name }}</a>{% endfor %}</div>
+<div class="seg camp-tabs"><a href="/campaigns?c={{ k.id }}" class="{{ 'active' if tab == 'search' }}">Поиск и фильтры</a><a href="/campaigns?c={{ k.id }}&tab=signals" class="{{ 'active' if tab == 'signals' }}">Сигналы и вес</a></div>
+{% macro chips(items) %}<div class="chips">{% for i in items %}<span>{{ i }}</span>{% endfor %}</div>{% endmacro %}
+{% if tab == 'search' %}
+<section class="card ask"><h2>Что искали</h2><p class="ask-text">{{ k.search.ask }}</p>
+  <div class="ask-grid"><div><h3>Кто</h3>{{ chips(k.search.who) }}</div><div><h3>Где</h3>{{ chips(k.search.where) }}</div><div><h3>Что искали в вакансиях</h3>{{ chips(k.search.words) }}</div></div></section>
+<section class="card"><h2>Как лид попадает в список</h2>
+  <ol class="flow">
+    <li><b>Источники</b><span>вакансии и новости</span><strong>{{ k.sources|length }}</strong></li>
+    <li><b>Фильтры</b><span>размер, сфера, стоп-лист</span><strong>{{ k.requirements[0] }}</strong></li>
+    <li><b>Проверка</b><span>цитата есть на странице, {{ k.search.fresh }}</span></li>
+    <li><b>В кампании</b><span>{% if o.rejected %}из них отсеяно: {{ o.rejected }}{% else %}всего компаний{% endif %}</span><strong>{{ o.total }}</strong></li>
+    <li class="end"><b>Новые по силе</b>
+      <a href="/?campaign={{ k.id }}"><i class="dot a"></i>от {{ k.first }}: пишем первым <strong>{{ o.first }}</strong></a>
+      <a href="/?campaign={{ k.id }}"><i class="dot b"></i>{{ k.second }}–{{ k.first - 1 }}: вторая очередь <strong>{{ o.second }}</strong></a>
+      <a href="/?campaign={{ k.id }}"><i class="dot c"></i>меньше {{ k.second }}: слабые <strong>{{ o.weak }}</strong></a>
+      <a href="/?campaign={{ k.id }}"><i class="dot q"></i>размер не найден <strong>{{ o.no_size }}</strong></a></li>
+  </ol></section>
+<div class="filter-cards">
+  <section class="card yes"><h2>✓ Кого берём</h2><ul>{% for i in k.requirements %}<li>{{ i }}</li>{% endfor %}</ul></section>
+  <section class="card no"><h2>✕ Кого отсеиваем</h2><ul>{% for i in k.excluded %}<li>{{ i }}</li>{% endfor %}</ul></section>
+  <section class="card"><h2>Где искали</h2><ul>{% for i in k.sources %}<li>{{ i }}</li>{% endfor %}</ul>
+    {% if o.scan and not o.scan.finished %}{% if running %}<p class="small muted">Проверка списка UTİKAD: {{ o.scan.checked }} из {{ o.scan.total }}, идёт запуск.</p>{% else %}<form method="post" action="/runs/collect_tr" class="row small scan-stop"><span>Проверка списка UTİKAD: {{ o.scan.checked }} из {{ o.scan.total }}.{% if o.scan.stop == 'no_credit' %} На счёте Anthropic нет денег. <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener">Пополнить ↗</a>{% endif %}</span><button>Продолжить поиск</button></form>{% endif %}{% endif %}</section>
+  <section class="card"><h2>Важно</h2><ul>{% for i in k.notes %}<li>{{ i }}</li>{% endfor %}<li>До 25 декабря подходил любой найм, поэтому в списке много слабых лидов. По новым правилам всех пересчитали.</li></ul><p class="small"><a href="/runs">Журнал поиска и проверок</a></p></section>
+</div>
+{% else %}
+<section class="card"><h2>Из чего складывается сила, максимум 100</h2>
+  <div class="score-bar" aria-hidden="true">{% for p in CAMP_PARTS.values() %}<i style="flex:{{ p[1] }}" class="p{{ loop.index }}"></i>{% endfor %}</div>
+  <div class="score-key">{% for p in CAMP_PARTS.values() %}<div><i class="p{{ loop.index }}"></i>{{ p[0] }}<b>{{ p[1] }}</b></div>{% endfor %}</div></section>
+<section class="card"><h2>Как считается сигнал</h2>
+  <ol class="flow">
+    <li><b>Вес сигнала</b><span>карточки ниже</span><strong>до 100%</strong></li>
+    <li><b>Свежесть</b><span>31–60 дней: 70%, 61–90 дней: 40%, старше: 0. Открытая вакансия не устаревает</span></li>
+    <li><b>Надёжность</b><span>первоисточник: 100%, пересказ: 80%, только заголовок или без даты: 50%</span></li>
+    <li><b>Главный сигнал</b><span>самый сильный</span><strong>до {{ CAMP_PARTS.demand[1] }}</strong></li>
+    <li><b>Второй сигнал</b><span>только другого вида</span><strong>до {{ CAMP_PARTS.second[1] }}</strong></li>
+    <li class="end"><b>Сила</b><span>плюс реклама, контакт, инвестиции и соцсети</span><strong>до 100</strong></li>
+  </ol></section>
+<div class="sig-cards">{% for s in o.signals %}
+  <section class="card sig {{ 'hi' if s.w >= 90 else 'mid' if s.w >= 50 else 'lo' }}"><div class="sig-top"><span class="sig-ic" aria-hidden="true">{{ s.icon }}</span><b>{{ s.w }}%</b></div>
+    <h3>{{ SIGNAL_LABELS[s.type] }}</h3><div class="meter" aria-hidden="true"><i style="width:{{ s.w }}%"></i></div>
+    {% if s.type == 'manual_hire' %}<p class="small">Две вакансии или висит дольше 30 дней. Одна свежая: {{ single }}%</p>{% elif s.type == 'paid_manual' %}<p class="small">От 10 объявлений или дольше 30 дней. Иначе {{ s.w - 20 }}%</p>{% elif s.type == 'ops_complaints' %}<p class="small">Две жалобы и больше за 3 месяца</p>{% endif %}
+    <div class="small muted sig-foot"><span>до {{ s.points }} баллов · {{ s.by }}</span>{% if s.n %}<span>главный у {{ s.n }}</span>{% endif %}</div></section>{% endfor %}
+  <section class="card sig lo noise"><div class="sig-top"><span class="sig-ic" aria-hidden="true">🔇</span><b>0%</b></div><h3>Шум</h3><p class="small">Обычный найм, кнопка WhatsApp сама по себе, правки на сайте</p></section>
+</div>
+{% endif %}
+{% endblock %}
