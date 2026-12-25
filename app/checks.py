@@ -24,7 +24,7 @@ from .models import Company
 from .utils import utcnow
 
 EVERY_DAYS = 7
-AUTO = ("ads_google", "ads_meta", "social_active", "investment", "court", "sanctions")
+AUTO = ("ads_google", "ads_meta", "social_active", "investment", "court", "sanctions", "intake")
 GOOGLE_ADS = "https://adstransparency.google.com/anji/_/rpc/SearchService/SearchCreatives?authuser=0"
 NEWS = "https://api.gdeltproject.org/api/v2/doc/doc"
 NEWS_PAUSE = 10                                             # просят не чаще раза в 5 секунд, берём с запасом
@@ -59,7 +59,11 @@ def google_ads(domain: str) -> dict:
         return {"v": False}
     stamp = max(int(((a.get("7") or {}).get("1")) or 0) for a in ads)
     last = datetime.fromtimestamp(stamp, timezone.utc).replace(tzinfo=None)
-    return {"v": last > utcnow() - timedelta(days=30), "last": f"{last:%Y-%m-%d}", "n": len(ads)}
+    num = lambda a, k: int(((a.get(k) or {}).get("1")) or 0)
+    edge = (utcnow() - timedelta(days=30)).replace(tzinfo=timezone.utc).timestamp()
+    live = [a for a in ads if num(a, "7") > edge]              # 6 — первый показ, 7 — последний
+    days = max((int((num(a, "7") - num(a, "6")) / 86400) for a in live if num(a, "6")), default=0)
+    return {"v": bool(live), "last": f"{last:%Y-%m-%d}", "n": len(ads), "live": len(live), "days": days}
 
 
 def instagram_last(url: str) -> str | None:
@@ -82,7 +86,7 @@ def site(domain: str, camp: dict) -> dict:
     member = {"url": f"https://{domain}", "domain": domain, "name": domain}
     pages, socials, _ = fetch_site(member)
     known = {**socials, **(camp.get("socials") or {})}
-    out = {"socials": known, "ads_meta": {"v": None}, "social_active": {"v": None}}
+    out = {"socials": known, "ads_meta": {"v": None}, "social_active": {"v": None}, "intake": member.get("intake") or {"v": None}}
     if "meta" in (member.get("ads_tags") or []):
         out["ads_meta"] = {"v": "hint"}
     elif pages and not (known.get("facebook") or known.get("instagram")):
@@ -181,9 +185,13 @@ def run(db: Session, log=print, companies: list[Company] | None = None) -> dict:
     if listed is not None:
         for cid, *_ in jobs:
             save(db, cid, {"sanctions": {"v": cid in listed}})
+    edge, had = f"{utcnow() - timedelta(days=EVERY_DAYS):%Y-%m-%d}", {cid: camp.get("facts") or {} for cid, _, _, camp in jobs}
+    need = lambda cid, *keys: companies is not None or any((had[cid].get(k) or {}).get("at", "") < edge for k in keys)   # свежее не спрашиваем
     closed = set()                                           # источник попросил подождать: до следующего раза не трогаем
     for cid, domain, name, _ in jobs:
         for key, fn in (("Google", lambda: {"ads_google": google_ads(domain)}), ("новости", lambda: news(name))):
+            if not need(cid, *(("ads_google",) if key == "Google" else ("investment", "court"))):
+                continue
             if key not in closed:
                 try:                                         # по одному и с паузами: news() ждёт сама
                     save(db, cid, fn())

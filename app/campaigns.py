@@ -1,6 +1,7 @@
 """Кампании: поиск под конкретный рынок со своими требованиями и своей силой сигналов.
 
-Сила (0–100) складывается из частей PARTS: запрос, найм, реклама, инвестиции, соцсети, контакт.
+Сила (0–100) складывается из частей PARTS: главный сигнал, второй сигнал, реклама, контакт, инвестиции, соцсети.
+Обычный найм, новая кнопка или правка на сайте — шум, баллов не дают.
 Описание кампании, веса поводов и пороги — в profile/campaigns.json.
 
 Данные лида кампании лежат в audit["camp"]: city, size, role, role_ru, question, question_ru, russia_office,
@@ -13,6 +14,7 @@ import hashlib
 import json
 from datetime import timedelta
 from functools import lru_cache
+from types import SimpleNamespace
 from urllib.parse import quote_plus
 
 from sqlalchemy import func, select
@@ -55,14 +57,22 @@ def set_status(db: Session, c: Company, status: str) -> None:
     c.status = status
 
 
-TOP_HIRE = ("dev_hire", "process_hire")                 # разработчик или оптимизатор: самый сильный повод
+TOP_HIRE = ("dev_hire", "system_hire", "process_hire")  # разработчик, CRM/ERP/IT или оптимизатор: на порядок уже есть бюджет
 VACANCY = (*TOP_HIRE, "manual_hire", "ops_hire", "any_hire")
 NO_DECAY = ("ens_route", "manual_site")                 # правило и вид сайта не устаревают
+SINGLE_MANUAL = 60                                      # одна свежая вакансия на ручную работу; две или старше 30 дней — полный вес
+# Второй сигнал усиливает первый, только если он из другой группы
+GROUP = {**dict.fromkeys(("dev_hire", "system_hire", "process_hire"), "system"), "manual_hire": "manual", "ops_hire": "manual",
+         "manual_site": "manual", "new_ops_head": "people", "job_change": "people", "dept_growth": "growth", "geo_expansion": "growth",
+         "new_site": "growth", "fleet_growth": "growth", "acquisition": "growth", "competitor_engaged": "talk", "topic_engaged": "talk"}
+# Это видно только в LinkedIn и в отзывах, а собирать их автоматически нельзя: отмечает человек. Тип → куда смотреть
+MARKS = {"ops_complaints": "reviews", "new_ops_head": "people", "job_change": "people", "system_hire": "jobs", "dept_growth": "people", "geo_expansion": "jobs",
+         "competitor_engaged": "posts", "topic_engaged": "posts", "rfp": "posts"}
 RELIABILITY = {"origin": 1.0, "retold": 0.8, "headline": 0.5, "undated": 0.5}
-# Сила (0–100): часть → (название, максимум). Главное — подтверждённый запрос и найм
-PARTS = {"demand": ("Запрос", 40), "hiring": ("Найм", 20), "ads": ("Реклама", 12), "invest": ("Инвестиции", 12),
-         "social": ("Соцсети", 8), "contact": ("Контакт", 8)}
-CONTACT_POINTS = {"personal": 8, "named": 5, "generic": 2, "none": 0}
+# Сила (0–100): часть → (название, максимум). Главное — точный подтверждённый сигнал
+PARTS = {"demand": ("Сигнал", 50), "second": ("Второй сигнал", 15), "ads": ("Реклама", 15), "contact": ("Контакт", 10),
+         "invest": ("Инвестиции", 5), "social": ("Соцсети", 5)}
+CONTACT_POINTS = {"personal": 10, "named": 6, "generic": 2, "none": 0}
 CONTACT_LABELS = {"personal": "личный LinkedIn или мессенджер", "named": "имя и должность на сайте",
                   "generic": "только общий телефон или почта", "none": "не нашли"}
 CHECKS = {"ads_google": "Реклама в Google", "ads_meta": "Реклама в Facebook или Instagram",
@@ -93,13 +103,43 @@ def _freshness(s) -> float:
     return 1.0 if age <= 30 else 0.7 if age <= 60 else 0.4 if age <= 90 else 0.0
 
 
+def overloaded(company: Company) -> bool:
+    """Ручной труд не справляется: ищут двух и больше таких людей или вакансия висит дольше 30 дней."""
+    live = [s for s in company.signals if s.type == "manual_hire" and (s.detail or {}).get("verified") and _freshness(s) > 0]
+    old = any((s.detail or {}).get("reposted") or ((s.detail or {}).get("open") and not (s.detail or {}).get("undated") and _age(s) > 30)
+              for s in live)
+    quotes, urls = {(s.detail or {}).get("quote") or s.evidence_url for s in live}, {s.evidence_url for s in live}
+    return old or (len(quotes) > 1 and len(urls) > 1)          # две разные вакансии, а не одна с двух сайтов
+
+
+def big_ads(f: dict) -> bool:
+    """Реклама с бюджетом: 10 и больше живых объявлений или крутится дольше 30 дней."""
+    g = f["ads_google"]
+    return g["v"] is True and ((g.get("live") or 0) >= 10 or (g.get("days") or 0) >= 30)
+
+
+def _paid_manual(company: Company, f: dict, weight: float) -> tuple[float, object] | None:
+    """Платят за рекламу, а на сайте только форма или WhatsApp. По отдельности это шум, вместе — точный сигнал."""
+    if f["intake"]["v"] is not True or not (f["ads_google"]["v"] is True or f["ads_meta"]["v"] is True):
+        return None
+    how = {"form": "простая форма", "whatsapp": "WhatsApp", "both": "простая форма и WhatsApp"}.get(f["intake"].get("how"), "простая форма")
+    s = SimpleNamespace(type="paid_manual", evidence_url=f"https://{company.domain}", detected_at=None,
+                        detail={"verified": True, "source_kind": "origin", "quote_ru": f"Реклама идёт сейчас, на сайте для заявок: {how}",
+                                "undated": False})
+    return (weight if big_ads(f) else weight - 20, s)
+
+
 def _reasons(company: Company, camp: dict) -> list[tuple[float, object]]:
     """Подтверждённые поводы, сильный — первым. Не прошедшие валидатор (verified) не считаются."""
-    out = []
+    combo = _paid_manual(company, facts(company), camp["reasons"].get("paid_manual", 0))
+    out, busy = [combo] if combo else [], overloaded(company)
     for s in company.signals:
         d = s.detail or {}
         if s.type in camp["reasons"] and d.get("verified"):
-            v = camp["reasons"][s.type] * RELIABILITY.get(d.get("source_kind"), 0.5) * _freshness(s)
+            w = camp["reasons"][s.type]
+            if s.type == "manual_hire" and not busy:
+                w = SINGLE_MANUAL
+            v = w * RELIABILITY.get(d.get("source_kind"), 0.5) * _freshness(s)
             if v > 0:
                 out.append((v, s))
     return sorted(out, key=lambda x: -x[0])
@@ -109,7 +149,7 @@ def facts(company: Company) -> dict:
     """Проверки лида: {ключ: {v, by, ...}}. Ответ человека важнее автоматического. v: true, false, "hint" или None."""
     d = data(company)
     auto, mine = d.get("facts") or {}, d.get("checks") or {}
-    out = {k: dict(auto.get(k) or {"v": None}) for k in ("ads_meta", "ads_google", "social_active", "investment", "court", "sanctions")}
+    out = {k: dict(auto.get(k) or {"v": None}) for k in ("ads_meta", "ads_google", "social_active", "investment", "court", "sanctions", "intake")}
     for k in CHECKS:
         if isinstance(mine.get(k), bool):
             out[k] = {"v": mine[k], "by": "me"}
@@ -123,32 +163,24 @@ def breakdown(company: Company) -> dict:
     parts, lines = dict.fromkeys(PARTS, 0), []
     if reasons:
         top, s = reasons[0]
-        bonus = 0
-        d = s.detail or {}
-        if s.type in VACANCY and (d.get("reposted") or (d.get("open") and _age(s) > 30)):
-            bonus += 10
-        if any(x.type != s.type for _, x in reasons[1:]):
-            bonus += 10
-        parts["demand"] = round(min(100, top + bonus) / 100 * PARTS["demand"][1], 1)
+        parts["demand"] = round(min(100, top) / 100 * PARTS["demand"][1], 1)
         lines.append((SIGNAL_LABELS.get(s.type, s.type), round(parts["demand"])))
+        other = next(((v, x) for v, x in reasons[1:] if GROUP.get(x.type, x.type) != GROUP.get(s.type, s.type)), None)
+        if other:
+            parts["second"] = round(min(PARTS["second"][1], other[0] * .2), 1)
+            lines.append((SIGNAL_LABELS.get(other[1].type, other[1].type), round(parts["second"])))
     hired = max([int((s.detail or {}).get("count") or 0) for s in company.signals
                  if s.type == "hiring_any" and _freshness(s) > 0] or [0])
     if not hired and any(s.type in VACANCY for _, s in reasons):   # повод сам и есть вакансия
         hired = 1
-    if any(s.type in TOP_HIRE for _, s in reasons):
-        parts["hiring"] = 20
-        lines.append(("Ищут разработчика или оптимизатора", 20))
-    elif hired:
-        parts["hiring"] = 20 if hired >= 6 else 15 if hired >= 3 else 10
-        lines.append((f"Нанимают, вакансий: {hired}", parts["hiring"]))
     meta, google = f["ads_meta"]["v"], f["ads_google"]["v"]
-    parts["ads"] = 12 if meta is True else 8 if google is True else 4 if meta == "hint" else 0
+    parts["ads"] = 15 if big_ads(f) else 10 if meta is True or google is True else 3 if meta == "hint" else 0
     if parts["ads"]:
         lines.append(("Реклама в Facebook или Instagram" if meta is True else "Реклама в Google" if google is True
                       else "На сайте есть рекламная метка Facebook", parts["ads"]))
     ages = [_age(s) for s in company.signals if s.type == "investment" and (s.detail or {}).get("verified")]
     if ages and min(ages) <= 365:
-        parts["invest"] = 12 if min(ages) <= 183 else 6
+        parts["invest"] = 5 if min(ages) <= 183 else 3
         lines.append(("Инвестиции", parts["invest"]))
     if f["social_active"]["v"] is True:
         parts["social"] = PARTS["social"][1]
@@ -157,7 +189,7 @@ def breakdown(company: Company) -> dict:
     parts["contact"] = CONTACT_POINTS.get(level, 0)
     if parts["contact"]:
         lines.append(("Контакт ЛПРа: " + CONTACT_LABELS[level], parts["contact"]))
-    return {"parts": parts, "total": round(sum(parts.values()), 1), "lines": lines, "hired": hired,
+    return {"parts": parts, "total": round(sum(parts.values()), 1), "lines": lines, "hired": hired, "busy": overloaded(company),
             "top": reasons[0][1] if reasons else None, "others": [s for _, s in reasons[1:]]}
 
 
@@ -171,11 +203,36 @@ def apply(company: Company) -> None:
         company.tier = "B" if b["total"] >= camp["second"] else "C"
 
 
+RULES = 2                                                # подняли — сервер при запуске пересчитает всех лидов
+
+
+def rescore(db: Session) -> int:
+    """Правила силы изменились: пересчитать лидов кампаний один раз."""
+    from .models import KV
+    row = db.get(KV, "score_rules")
+    if row and (row.value or {}).get("v") == RULES:
+        return 0
+    rows = db.scalars(select(Company).where(Company.campaign.isnot(None)).options(selectinload(Company.signals))).all()
+    n = 0
+    for c in rows:
+        if get(c.campaign):
+            apply(c)
+            n += 1
+    db.merge(KV(key="score_rules", value={"v": RULES}))
+    db.commit()
+    return n
+
+
 def _links(company: Company) -> dict:
     name = company.name or company.domain
     role = data(company).get("role") or "Genel Müdür"
     social = data(company).get("socials") or {}
     return {"linkedin": "https://www.linkedin.com/search/results/people/?keywords=" + quote_plus(f"{name} {role}"),
+            "reviews": "https://www.google.com/maps/search/?api=1&query=" + quote_plus(f"{name} {data(company).get('city') or ''}".strip()),
+            "people": (social.get("linkedin", "").rstrip("/") + "/people/") if social.get("linkedin") else "",
+            "jobs": (social.get("linkedin", "").rstrip("/") + "/jobs/") if social.get("linkedin") else
+                    "https://www.linkedin.com/jobs/search/?keywords=" + quote_plus(name),
+            "posts": "https://www.linkedin.com/search/results/content/?keywords=" + quote_plus(name),
             "ads_google": f"https://adstransparency.google.com/?region=TR&domain={quote_plus(company.domain)}",
             "ads_meta": "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=TR"
                         f"&search_type=keyword_unordered&q={quote_plus(name)}",

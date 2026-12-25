@@ -79,10 +79,29 @@ _TABLE = """
 Открыть {name} | Open {name} | Aç: {name}
 Позвонил | Called | Arandı
 Отправлено | Sent | Gönderildi
-Запрос | Request | Talep
-Найм | Hiring | İşe alım
 Реклама | Ads | Reklam
 Инвестиции | Investment | Yatırım
+Сигнал | Signal | Sinyal
+Второй сигнал | Second signal | İkinci sinyal
+Ищут CRM, ERP, RevOps или IT-менеджера | Hiring a CRM, ERP, RevOps or IT manager | CRM, ERP, RevOps veya BT yöneticisi arıyorlar
+Платят за рекламу, а заявки принимают вручную | Paying for ads but handling requests by hand | Reklam veriyorlar ama talepleri elle alıyorlar
+Объявили закупку или ищут поставщика | Announced a tender or looking for a supplier | İhale açtılar veya tedarikçi arıyorlar
+Знакомый ЛПР перешёл в эту компанию | A known decision maker joined this company | Tanıdık karar verici bu şirkete geçti
+Быстро растёт отдел | A department is growing fast | Bir departman hızla büyüyor
+Нанимают в новом городе или стране | Hiring in a new city or country | Yeni bir şehirde veya ülkede işe alıyorlar
+ЛПР реагирует на посты конкурентов | Decision maker engages with competitors | Karar verici rakiplerin paylaşımlarına tepki veriyor
+ЛПР обсуждает нашу тему | Decision maker discusses our topic | Karar verici konumuz hakkında yazıyor
+Новый руководитель: CEO, COO, CTO, CIO или CMO | New executive: CEO, COO, CTO, CIO or CMO | Yeni yönetici: CEO, COO, CTO, CIO veya CMO
+Ручной труд не справляется: ищут нескольких людей или вакансия висит дольше 30 дней | Manual work is not keeping up: several people wanted or the job is open for over 30 days | Elle yapılan iş yetişmiyor: birkaç kişi aranıyor veya ilan 30 günden uzun süredir açık
+Увидели сигнал в LinkedIn или отзывах? | Saw a signal on LinkedIn or in reviews? | LinkedIn'de veya yorumlarda sinyal gördünüz mü?
+В свежих отзывах жалуются на хаос в работе | Recent reviews complain about messy operations | Yeni yorumlarda işleyiş karmaşasından şikayet var
+Отзывы в сообщении не упоминайте: спросите мягко, как у них устроен приём заявок | Do not mention the reviews: ask gently how they handle requests | Mesajda yorumlardan bahsetmeyin: talepleri nasıl aldıklarını nazikçe sorun
+Жалобы отмечайте, если за 3 месяца их две и больше: не отвечают, потеряли заказ или бронь, путаница между менеджерами | Mark complaints if there are two or more in 3 months: no reply, lost order or booking, managers mixing things up | 3 ayda iki veya daha fazla şikayet varsa işaretleyin: yanıt yok, kayıp sipariş veya rezervasyon, yöneticiler arasında karışıklık
+Отметить | Mark | İşaretle
+обычный найм баллов не даёт | ordinary hiring gives no points | sıradan işe alım puan vermez
+Заявки принимают вручную | Requests handled by hand | Talepler elle alınıyor
+Проверить | Check | Kontrol et
+Убрать | Remove | Kaldır
 Соцсети | Social media | Sosyal medya
 вакансий: {n} | open jobs: {n} | açık ilan: {n}
 последняя {d} | last seen {d} | son görülme {d}

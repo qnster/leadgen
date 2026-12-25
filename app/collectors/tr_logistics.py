@@ -166,6 +166,20 @@ def article_date(html: str) -> str | None:
 AD_TAGS = {"google": re.compile(r"\bAW-\d{6,}|googleadservices\.com|google_conversion"),
            "meta": re.compile(r"\bfbq\(|fbevents\.js|facebook\.com/tr\?")}
 
+# Приём заявок: форма или WhatsApp без CRM, бота и онлайн-записи значит, что заявки разбирают руками
+SYSTEMS = re.compile(r"hubspot|hsforms|bitrix24|b24-|kommo|amocrm|pipedrive|salesforce|pardot|zoho|zendesk|freshworks|freshchat|"
+                     r"intercom|drift\.com|tidio|manychat|landbot|jotform\.com/agent|calendly|activecampaign|marketo|respond\.io|"
+                     r"wati\.io|setmore|simplybook", re.I)
+
+
+def intake(raw: str) -> dict:
+    tool = SYSTEMS.search(raw)
+    if tool:
+        return {"v": False, "tool": tool.group(0).lower()}
+    form = any(re.search(r"<textarea|type=[\"']?(email|tel)", f, re.I) for f in re.findall(r"<form\b.*?</form>", raw, re.I | re.S))
+    wa = bool(re.search(r"wa\.me/|api\.whatsapp\.com/send", raw))
+    return {"v": True, "how": "both" if form and wa else "form" if form else "whatsapp"} if form or wa else {"v": None}
+
 
 def fetch_site(member: dict) -> tuple[dict[str, str], dict, str]:
     """До 7 страниц: {url: текст}, ссылки на соцсети компании, ошибка.
@@ -225,6 +239,7 @@ def fetch_site(member: dict) -> tuple[dict[str, str], dict, str]:
                 except Exception:
                     pass
     member["ads_tags"] = [k for k, pat in AD_TAGS.items() if pat.search(raw)]
+    member["intake"] = intake(raw)
     member["in_links"] = list(dict.fromkeys(re.findall(r"https?://[\w.]*linkedin\.com/in/[\w%-]+", raw)))[:20]
     wa = re.search(r"(?:wa\.me/|api\.whatsapp\.com/send/?\?phone=)\+?(\d{11,13})", raw)
     member["whatsapp"] = tr_maps.normal_phone(wa.group(1)) if wa else None
@@ -254,12 +269,14 @@ Return JSON:
 
 Reason types (only if a page clearly proves it for THIS company):
 - dev_hire: open job for a software developer, IT, data or integration specialist
-- process_hire: open job to improve processes, reporting, ERP or integrations
+- system_hire: open job for a CRM manager, RevOps, HubSpot, Kommo, Shopify or ERP specialist or an IT project manager
+- process_hire: open job whose text names an initiative to improve processes, reporting or integrations
 - manual_hire: open job whose duties include manual office work with rates, quotes, documents, invoices, declarations, data entry or reports; quote that duty
-- ops_hire: open operations job with no duties described
-- any_hire: any other open job on the company's own staff
+- ops_hire: open operations, booking, coordination or back-office job with no duties described (never cooks, drivers, cleaners, sales or warehouse workers)
+- rfp: the company published a tender, RFP, RFI or a call for suppliers of software or outsourced services
+- geo_expansion: started hiring in a city or country where it had no office
 - acquisition: bought another company
-- new_ops_head: appointed a new general manager or head of operations
+- new_ops_head: appointed a new CEO, general manager, COO, CTO, CIO or CMO
 - ens_route: runs its OWN trucks by road between Turkey and the EU; quote the own fleet or the route
 - new_site: opened a new warehouse, office or branch
 - fleet_growth: bought many vehicles
@@ -411,7 +428,8 @@ def scan(member: dict, jobs: list[dict], news: list[dict]) -> dict:
         res["signals"].append({"type": "hiring_any", "url": src, "date": jobs[0]["date"] if jobs else None,
                                "detail": {"count": count, "open": True}})
     claims = []
-    allowed = set(campaigns.get(CAMPAIGN)["reasons"]) | {"investment"}
+    allowed = set(campaigns.get(CAMPAIGN)["reasons"]) - {"paid_manual", "ops_complaints", "job_change", "dept_growth", "competitor_engaged",
+                                                         "topic_engaged"} | {"investment"}
     for r in x.get("reasons") or []:
         page = r.get("page")
         doc = docs[page - 1] if isinstance(page, int) and 0 < page <= len(docs) else None

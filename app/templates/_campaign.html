@@ -79,12 +79,22 @@
       {% if s.detail and s.detail.quote %}<div class="small muted">«{{ s.detail.quote }}»</div>{% endif %}
       {% if s.evidence_url %}<a class="small" href="{{ s.evidence_url }}" target="_blank" rel="noopener">{{ _('Источник ↗') }}</a>{% endif %}</div>
     {% else %}<div class="reason muted">{{ _('Повода написать пока нет.') }}</div>{% endif %}
+    {% if s and s.type == 'manual_hire' and b.busy %}<div class="small">{{ _('Ручной труд не справляется: ищут нескольких людей или вакансия висит дольше 30 дней') }}</div>{% endif %}
+    {% if (s and s.type == 'ops_complaints') or b.others|selectattr('type', 'equalto', 'ops_complaints')|list %}<div class="small warn-text">{{ _('Отзывы в сообщении не упоминайте: спросите мягко, как у них устроен приём заявок') }}</div>{% endif %}
+    {% for o in b.others %}{% if o.type != s.type %}<div class="small">+ {{ _(SIGNAL_LABELS.get(o.type, o.type)) }}{% if o.evidence_url %} <a href="{{ o.evidence_url }}" target="_blank" rel="noopener">↗</a>{% endif %}</div>{% endif %}{% endfor %}
     <div class="parts small">{% for key, p in CAMP_PARTS.items() %}<span>{{ _(p[0]) }} <b>{{ b.parts[key]|round|int }}</b>/{{ p[1] }}</span>{% endfor %}</div>
     {% if d.russia_office %}<div class="small bad-text">{{ _('Есть офис в России: программы для управления бизнесом туда поставлять нельзя.') }}</div>{% endif %}
     {% set f = x.facts %}{% macro row(label, v, note='', url='') %}<div class="fact"><i class="{{ 'yes' if v is sameas true else 'no' if v is sameas false else '' }}" aria-hidden="true">{{ '✓' if v is sameas true else '–' if v is sameas false else '?' }}</i><span class="grow">{% if url %}<a href="{{ url }}" target="_blank" rel="noopener">{{ label }} ↗</a>{% else %}{{ label }}{% endif %}{% if note %} <small class="muted">{{ note }}</small>{% endif %}</span>{{ caller() if caller }}</div>{% endmacro %}
     {% macro day(t) %}{{ t[8:10] }}.{{ t[5:7] }}.{{ t[:4] }}{% endmacro %}
+    <form method="post" action="/leads/{{ c.id }}/signal" class="row add-contact mark-signal"><input type="hidden" name="next" value="{{ next }}">
+      <select name="type" required aria-label="{{ _('Увидели сигнал в LinkedIn или отзывах?') }}" onchange="const a=this.form.querySelector('a');a.href=this.selectedOptions[0].dataset.url;a.hidden=false"><option value="" data-url="#">{{ _('Увидели сигнал в LinkedIn или отзывах?') }}</option>
+        {% for t, where in CAMP_MARKS.items() %}<option value="{{ t }}" data-url="{{ x.links[where] or x.search }}">{{ _(SIGNAL_LABELS[t]) }}</option>{% endfor %}</select>
+      <a class="btn" href="#" target="_blank" rel="noopener" hidden>{{ _('Проверить') }} ↗</a><button>{{ _('Отметить') }}</button></form>
+    <p class="small muted" style="margin:4px 0 8px">{{ _('Жалобы отмечайте, если за 3 месяца их две и больше: не отвечают, потеряли заказ или бронь, путаница между менеджерами') }}</p>
+    {% for o in c.signals if (o.detail or {}).get('by') == 'me' %}<form method="post" action="/leads/{{ c.id }}/signal" class="fact"><input type="hidden" name="next" value="{{ next }}"><i class="yes" aria-hidden="true">✓</i><span class="grow">{{ _(SIGNAL_LABELS.get(o.type, o.type)) }} <small class="muted">{{ _('отметили вы') }}</small></span><button name="remove" value="{{ o.id }}" class="tog" aria-label="{{ _('Убрать') }}">×</button></form>{% endfor %}
     <div class="checks">
-      {{ row(_('Нанимают людей'), b.hired > 0, _('вакансий: {n}', n=b.hired) if b.hired else '') }}
+      {{ row(_('Нанимают людей'), b.hired > 0, _('обычный найм баллов не даёт')) }}
+      {{ row(_('Заявки принимают вручную'), f.intake.v, f.intake.tool or '', 'https://' ~ c.domain) }}
       {% for key, label in CAMP_CHECKS.items() %}{% set v = f[key].v %}
       {% set note = _('отметили вы') if f[key].by else _('последняя {d}', d=day(f[key].last)) if key == 'ads_google' and f[key].last else _('последний {d}', d=day(f[key].last)) if f[key].last else _('на сайте нет соцсетей') if f[key].none else _('на сайте есть метка рекламы') if v == 'hint' else _('нужно посмотреть') if v is none else '' %}
       {% if key == 'ads_google' and v is not none and not f[key].by %}{{ row(_(label), v, note, x.links[key]) }}{% else %}{% call row(_(label), v, note, x.links[key]) %}<form method="post" action="/leads/{{ c.id }}/check"><input type="hidden" name="key" value="{{ key }}"><input type="hidden" name="next" value="{{ next }}">

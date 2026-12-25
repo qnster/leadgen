@@ -454,3 +454,4 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 }
 .sent-kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}.sent-kpi>div{padding:14px 6px;border-radius:10px;background:var(--bg)}
 .sent-kpi b{display:block;font-size:32px;line-height:1.1;font-variant-numeric:tabular-nums}.sent-kpi span{color:var(--muted);font-size:13px}.sent-table td{vertical-align:middle}
+.mark-signal select{flex:1 1 220px;min-width:0;max-width:100%;text-overflow:ellipsis}
