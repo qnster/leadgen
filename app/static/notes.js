@@ -15,7 +15,11 @@
 
   function row(n) {
     const div = el('div', 'note' + (n.gone ? ' gone' : '')), head = el('div', 'note-meta small muted');
-    if (n.src) head.append(el('b', '', n.src));
+    if (n.src) {                                  // «Google» — ссылка на сам отзыв
+      const a = el(/^https?:\/\//.test(n.link) ? 'a' : 'b', '', n.src);
+      if (a.tagName === 'A') { a.className = 'note-src'; a.href = n.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = T.open; }
+      head.append(a);
+    }
     if (n.kind) head.append(el('b', '', T.call));
     head.append(el('span', '', [n.src ? new Date(n.at).toLocaleDateString(document.documentElement.lang) : when(n.at), n.who].filter(Boolean).join(' · ')));
     if (n.state) head.append(el('span', 'warn-text', n.state));
@@ -38,28 +42,24 @@
       t.onclick = () => { if (!n.server) return toast(T.why.wait); t.hidden = true; texts.set(n.server, {view: ''}); paint(n.server, out); step(n.server, '', true); };
     }
     if (n.src) {                                  // жалоба или отзыв: текст с переводом и ссылка
-      const ru = document.documentElement.lang === 'ru' && n.ru;
-      if (!texts.has(n.server)) texts.set(n.server, {view: ru ? 'ru' : '', data: {done: true, text: n.text, lang: n.src.startsWith('Şikayetvar') ? 'tr' : null, tr: n.ru ? {ru: {text: n.ru, done: true}} : {}}});
-      const out = el('div', 'note-tr'); div.append(out); paint(n.server, out);
-      if (/^https?:\/\//.test(n.link)) { const a = el('a', 'small', T.open + ' ↗'); a.href = n.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; div.append(a); }
+      if (!texts.has(n.server)) texts.set(n.server, {view: '', data: {done: true, text: n.text, lang: n.src.startsWith('Şikayetvar') ? 'tr' : null, tr: n.ru ? {ru: {text: n.ru, done: true}} : {}}});
+      const out = el('div', 'note-tr'); out.pickAt = el('span', 'note-slot'); head.append(out.pickAt); div.append(out); paint(n.server, out);
     } else if (n.text) div.append(el('div', 'note-text', n.text));
     return div;
   }
 
   // ---------------------------------------------------------------- голос в текст: один запрос — пять минут записи
+  const guess = t => /[а-яё]/i.test(t) ? 'ru' : /[çğışöüİ]/i.test(t) || /\b(ve|bir|bu|icin|cok|degil)\b/i.test(t) ? 'tr' : /\b(the|and|is|was|very|not)\b/i.test(t) ? 'en' : 'tr';
   function paint(id, out) {
     const s = texts.get(id), d = s.data || {}; out.dataset.nid = id;
     const lang = s.view && s.view !== d.lang ? s.view : '', tr = lang && d.tr?.[lang], text = lang ? tr?.text : d.text, kids = [];
-    if (d.done && d.text) {
-      const pick = el('div', 'note-langs');
-      const codes = Object.keys(T.langs); if (!d.lang) codes.unshift('');
-      for (const k of codes) {
-        const b = el('button', '', k ? T.langs[k] : T.original); b.type = 'button'; b.setAttribute('aria-pressed', k === lang || (!lang && k === d.lang));
-        if (k && k === d.lang) b.title = T.original;
-        b.onclick = () => { s.view = k; s.why = ''; repaint(id); if (k && k !== d.lang && !d.tr?.[k]?.done) step(id, k); };
-        pick.append(b);
-      }
-      kids.push(pick);
+    out.pickAt?.replaceChildren();
+    if (d.done && d.text) {                       // одна кнопка: сначала язык оригинала, остальные в списке
+      const own = d.lang || guess(d.text), pick = el('select', 'note-lang'); pick.title = pick.ariaLabel = T.language;
+      pick.append(new Option(T.langs[own], ''), ...Object.keys(T.langs).filter(k => k !== own).map(k => new Option(T.langs[k], k)));
+      pick.value = lang;
+      pick.onchange = () => { const k = pick.value; s.view = k; s.why = ''; repaint(id); if (k && !d.tr?.[k]?.done) step(id, k); };
+      if (out.pickAt) out.pickAt.append(pick); else kids.push(pick);
     }
     if (text || (s.why && d.text)) kids.push(el('div', 'note-text', text || d.text));      // перевод не вышел — остаётся оригинал
     if (d.done && !d.text) kids.push(el('div', 'small muted', T.nospeech));

@@ -402,7 +402,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
         return RedirectResponse(f"/leads?{p}", status_code=303)
     cur, admin = _pick_campaign(request), request.state.user.role == "superadmin"
     f = {"q": p.get("q", ""), "sort": p.get("sort", ""), "stage": "linkedin_task",
-         "owner": p.get("owner", "") if admin else ""}
+         "owner": p.get("owner", "") if admin else "", "wrote": p.get("wrote", ""), "claims": p.get("claims", "")}
     groups, other = campaigns.fresh(db, cur, *_lead_filter(f), sort=f["sort"])
     ctx = {}
     if admin:
@@ -430,6 +430,12 @@ def _lead_filter(f: dict) -> list:
         out.append(or_(Company.domain.ilike(f"%{f['q']}%"), Company.name.ilike(f"%{f['q']}%")))
     if f["owner"] == "none" or f["owner"].isdigit():
         out.append(Company.owner_id.is_(None) if f["owner"] == "none" else Company.owner_id == int(f["owner"]))
+    from .models import LeadNote
+    mine = select(LeadNote.company_id).where(LeadNote.hidden_at.is_(None))
+    if f.get("wrote"):                                       # писал или диктовал человек
+        out.append(Company.id.in_(mine.where(LeadNote.source.is_(None))))
+    if f.get("claims"):                                      # жалобы, которые добавила программа
+        out.append(Company.id.in_(mine.where(LeadNote.source.isnot(None))))
     return out
 
 
@@ -450,6 +456,7 @@ def leads(request: Request, country: str = "", signal: str = "", q: str = "",
     else:
         done = Company.status.notin_([*campaigns_mod.NOT_STARTED, *campaigns_mod.ARCHIVE])
     stmt = stmt.where(done)
+    note_f = {k: request.query_params.get(k, "") for k in ("wrote", "claims")}
     sort = sort or "recent"
     if statuses:
         stmt = stmt.where(Company.status.in_(statuses))
@@ -474,7 +481,7 @@ def leads(request: Request, country: str = "", signal: str = "", q: str = "",
     owner = request.query_params.get("owner", "")
     if tag:
         stmt = stmt.where(Company.tags.ilike(f"%{tag}%"))
-    stmt = stmt.where(*_lead_filter({"q": q, "owner": owner}))
+    stmt = stmt.where(*_lead_filter({"q": q, "owner": owner, **note_f}))
     quality = case({"A": 0, "B": 1, "C": 2}, value=Company.tier, else_=3)
     order = {
         "quality": [quality, Company.fit.is_(None), Company.score.desc().nullslast()],
@@ -497,7 +504,7 @@ def leads(request: Request, country: str = "", signal: str = "", q: str = "",
     about = [] if manager else campaigns.about(db)
     return render(request, db, "leads.html", about=about, cur=campaign, switch=campaigns.switcher(db, done), rows=rows, countries=countries, total=total, sorts=LEAD_SORTS,
                   f={"stage": stage, "country": country, "signal": signal,
-                                    "q": q, "sort": sort, "analyzed": analyzed, "niche": niche,
+                                    "q": q, **note_f, "sort": sort, "analyzed": analyzed, "niche": niche,
                                     "campaign": campaign, "owner": owner})
 
 

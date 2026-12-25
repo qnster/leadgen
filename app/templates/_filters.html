@@ -10,6 +10,8 @@
   <select name="stage" aria-label="{{ _('Статус') }}">{% if path != '/' %}<option value="">{{ _('Все в работе') }}</option>{% endif %}{% if f.stage == 'all' %}<option value="all" selected>{{ _('Все статусы') }}</option>{% endif %}{% for key, s in STAGES.items() %}<option value="{{ key }}" {{ 'selected' if f.stage == key }}>{{ STAGE_ICONS[key] }} {{ _(s[0]) }}</option>{% endfor %}</select>
   <select name="sort" aria-label="{{ _('Сортировка') }}">{% for key, label in sorts.items() %}<option value="{{ key }}" {{ 'selected' if f.sort == key }}>{{ _(label) }}</option>{% endfor %}</select>
   {% if is_admin and owner_names|length > 1 %}<select name="owner" aria-label="Ответственный"><option value="">Все сотрудники</option><option value="none" {{ 'selected' if f.owner == 'none' }}>Не назначены</option>{% for i, n in owner_names.items() if i %}<option value="{{ i }}" {{ 'selected' if f.owner == i|string }}>{{ n }}</option>{% endfor %}</select>{% endif %}
+  <label class="check"><input type="checkbox" name="wrote" value="1" {{ 'checked' if f.wrote }}><i class="dot own"></i>{{ _('Есть запись менеджера') }}</label>
+  <label class="check"><input type="checkbox" name="claims" value="1" {{ 'checked' if f.claims }}><i class="dot"></i>{{ _('Есть жалобы клиентов') }}</label>
   <div class="row"><button type="submit" class="primary">{{ _('Показать') }}</button><a href="{{ path }}?campaign=" class="muted">{{ _('сбросить') }}</a></div>
 </form>
 {% if is_admin and path != '/' %}<details class="reqs"><summary>Ещё: страна, сигнал, экспорт, загрузка</summary>

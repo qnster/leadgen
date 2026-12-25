@@ -168,6 +168,8 @@ _TABLE = """
 жалоба | complaint | şikayet
 Оригинал | Original | Orijinal
 Открыть отзыв | Open review | Yorumu aç
+Есть запись менеджера | Has a manager's note | Yönetici notu var
+Есть жалобы клиентов | Has customer complaints | Müşteri şikayeti var
 Перевод ещё не подключён | Translation is not connected yet | Çeviri henüz bağlı değil
 В сообщении клиенту отзывы не упоминайте. | Do not mention reviews in your message. | Mesajınızda yorumlardan bahsetmeyin.
 не отвечают | no reply | cevap vermiyorlar
