@@ -437,6 +437,17 @@ def run(db: Session, log=print, limit: int = 1000) -> dict:
     start, seen = budget(), set()
     log(f"Apify: потрачено за месяц ${start['spent']:.2f}, остановимся на ${start['cap']:.2f}")
     out = {**dict.fromkeys(TOTALS, 0), "at": f"{utcnow():%d.%m.%Y}", "spent": 0, "errors": []}
+    ask = [c for c in queue(db) if "sikayet" in missing(c)][:limit]
+    for part in [ask[i:i + BATCH] for i in range(0, len(ask), BATCH)] if len(ask) > BATCH else []:
+        if budget()["left"] - KEEP < .2:                     # сначала жалобы по всем лидам: это дёшево и важнее всего
+            break
+        got = _batch(db, part, log, {"sikayet"})
+        out["brands"] += got["brands"]
+        out["complaints"] += got["complaints"]
+        out["errors"] += [e for e in got["errors"] if e not in out["errors"]]
+        _last(db, out)
+        if got["errors"]:
+            break
     while len(seen) < limit:
         todo = [c for c in queue(db) if c.id not in seen]
         if not todo:
@@ -470,13 +481,13 @@ def _last(db: Session, out: dict) -> None:
     db.commit()
 
 
-def _batch(db: Session, todo: list[Company], log) -> dict:
+def _batch(db: Session, todo: list[Company], log, only: set | None = None) -> dict:
     jobs = []
     for c in todo:
         d = campaigns.data(c)
         f = (d.get("facts") or {}).get("reviews") or {}
         jobs.append({"id": c.id, "name": c.name or c.domain, "domain": c.domain, "city": d.get("city") or "", "socials": d.get("socials") or {},
-                     "place": f.get("place"), "place_url": f.get("url"), "need": missing(c)})
+                     "place": f.get("place"), "place_url": f.get("url"), "need": missing(c) & only if only else missing(c)})
     db.commit()                                             # не держим соединение с базой, пока ждём
     res, errors, stop = {j["id"]: {} for j in jobs}, [], False
     pick = lambda key: [j for j in jobs if key in j["need"]]
@@ -518,7 +529,7 @@ def _batch(db: Session, todo: list[Company], log) -> dict:
            "brands": count("sikayet", lambda f: f.get("n")),
            "complaints": sum(1 for r in res.values() if (r.get("reviews") or {}).get("v") or (r.get("sikayet") or {}).get("v")),
            "ads": count("ads_meta", lambda f: f["v"]), "ads_checked": count("ads_meta", lambda f: True), "errors": errors, "stop": stop}
-    log(f"Порция {len(jobs)}: " + ", ".join(f"{k} {out[k]}" for k in TOTALS[1:]))
+    log(f"Жалобы Şikayetvar, лидов {len(jobs)}: страниц с жалобами {out['brands']}" if only else f"Порция {len(jobs)}: " + ", ".join(f"{k} {out[k]}" for k in TOTALS[1:]))
     return out
 
 
