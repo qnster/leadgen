@@ -473,3 +473,9 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .sig p{margin:8px 0 0}.sig-foot{display:flex;justify-content:space-between;gap:8px;margin-top:auto;padding-top:10px}.meter{height:7px;border-radius:4px;background:var(--bg);overflow:hidden}.meter i{display:block;height:100%;border-radius:4px;background:var(--muted)}
 .sig.hi .meter i{background:var(--ok)}.sig.hi .sig-top b{color:var(--ok)}.sig.mid .meter i{background:var(--accent)}.sig.mid .sig-top b{color:var(--accent)}.sig.lo .sig-top b{color:var(--muted)}.noise{border-style:dashed}
 @media (max-width:900px){.flow{flex-direction:column;gap:24px}.flow li:not(:last-child)::after{content:"↓";right:auto;left:50%;top:auto;bottom:-23px;transform:translateX(-50%)}.ask-text{font-size:16px}}
+/* Дашборд суперадмина: карточка свёрнута в одну строку */
+.camp-card.mini>.camp-cols{display:none}
+.camp-card.mini{padding-top:10px;padding-bottom:10px;margin:8px 0}
+.can-fold>.lead-head{cursor:pointer}
+.can-fold.mini:hover{border-color:var(--accent)}
+.camp-card:has(details.menu[open]){position:relative;z-index:6}

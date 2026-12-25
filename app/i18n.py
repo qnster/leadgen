@@ -163,6 +163,7 @@ _TABLE = """
 Что отправляли | Sent messages | Gönderilen mesajlar
 Сигналы | Signals | Sinyaller
 Другой вариант текста | Another message | Başka bir mesaj
+Открыть страницу лида | Open lead page | Müşteri sayfasını aç
 Закрыть | Close | Kapat
 Скопировать текст | Copy text | Metni kopyala
 Набрать ещё раз | Call again | Tekrar ara
