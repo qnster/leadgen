@@ -218,7 +218,9 @@ def pending(db: Session) -> list[tuple[int, bool]]:
 
 
 def night(db: Session, log) -> dict:
-    """Сначала текст для всех записей, потом переводы. Лимит кончился — останавливаемся, следующий запуск продолжит."""
+    """Сначала текст для всех записей, потом переводы. Часовой лимит пережидаем: сервер будят всего 1–2 раза за ночь.
+    Дневной кончился — останавливаемся, следующий запуск продолжит."""
+    waits: list[int] = []
     stats = {"texts": 0, "translations": 0, "left": 0}
 
     def work(nid: int, step) -> str:
@@ -231,6 +233,8 @@ def night(db: Session, log) -> dict:
                     return "ok"
             except SpeechError as e:
                 db.rollback()
+                if e.why == "limit" and e.wait > 90:
+                    waits.append(e.wait)
                 if e.why != "limit" or e.wait > 90:
                     return e.why
                 time.sleep(e.wait)                           # минутный лимит: немного подождать
@@ -254,9 +258,16 @@ def night(db: Session, log) -> dict:
     def translated(n, t, lang):
         return translate(db, t, lang).tr[lang]["done"]
 
-    ends = [turn([(i,) for i, raw in pending(db) if raw], lambda n, t: to_text(db, n).done, "texts")]
-    if ends[0] not in ("off", "day"):
-        ends.append(turn([(i, x) for i, raw in pending(db) if not raw for x in _left(db.get(NoteText, i))], translated, "translations"))
+    while True:
+        waits.clear()
+        ends = [turn([(i,) for i, raw in pending(db) if raw], lambda n, t: to_text(db, n).done, "texts")]
+        if ends[0] not in ("off", "day"):
+            ends.append(turn([(i, x) for i, raw in pending(db) if not raw for x in _left(db.get(NoteText, i))], translated, "translations"))
+        nap = min(waits, default=0)
+        if not 0 < nap <= 3600 or {"off", "day", "later"} & set(ends):
+            break
+        db.commit()                                          # соединение с базой на время ожидания отпускаем
+        time.sleep(nap + 5)
     stats["left"] = len(pending(db))
     why = {"limit": ", бесплатный лимит закончился", "off": ", ключ Groq не подошёл", "day": ", наступило утро", "later": ", Groq не отвечает"}
     log(f"Записей в текст: {stats['texts']}, переводов: {stats['translations']}, осталось записей: {stats['left']}"
