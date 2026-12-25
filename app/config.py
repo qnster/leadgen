@@ -99,6 +99,8 @@ class Settings:
         self.groq_key = os.getenv("GROQ_API_KEY", "")          # голос в текст и перевод записей
         self.speech_model = os.getenv("SPEECH_MODEL", "whisper-large-v3-turbo")
         self.translate_model = os.getenv("TRANSLATE_MODEL", "openai/gpt-oss-120b")
+        self.apify_token = os.getenv("APIFY_TOKEN", "").strip()   # отзывы Google, Şikayetvar, реклама Meta
+        self.apify_month_usd = float(os.getenv("APIFY_MONTH_USD") or 5)   # больше этой суммы в месяц не тратим
         self.google_places_key = os.getenv("GOOGLE_PLACES_API_KEY", "")
         # Даты постов в Instagram через официальный API: id своего бизнес-аккаунта и ключ
         self.ig_user_id = os.getenv("IG_USER_ID", "")

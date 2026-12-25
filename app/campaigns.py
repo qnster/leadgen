@@ -114,8 +114,7 @@ def overloaded(company: Company) -> bool:
 
 def big_ads(f: dict) -> bool:
     """Реклама с бюджетом: 10 и больше живых объявлений или крутится дольше 30 дней."""
-    g = f["ads_google"]
-    return g["v"] is True and ((g.get("live") or 0) >= 10 or (g.get("days") or 0) >= 30)
+    return any(g["v"] is True and ((g.get("live") or 0) >= 10 or (g.get("days") or 0) >= 30) for g in (f["ads_google"], f["ads_meta"]))
 
 
 def _paid_manual(company: Company, f: dict, weight: float) -> tuple[float, object] | None:
@@ -149,7 +148,7 @@ def facts(company: Company) -> dict:
     """Проверки лида: {ключ: {v, by, ...}}. Ответ человека важнее автоматического. v: true, false, "hint" или None."""
     d = data(company)
     auto, mine = d.get("facts") or {}, d.get("checks") or {}
-    out = {k: dict(auto.get(k) or {"v": None}) for k in ("ads_meta", "ads_google", "social_active", "investment", "court", "sanctions", "intake")}
+    out = {k: dict(auto.get(k) or {"v": None}) for k in ("ads_meta", "ads_google", "social_active", "investment", "court", "sanctions", "intake", "reviews", "sikayet")}
     for k in CHECKS:
         if isinstance(mine.get(k), bool):
             out[k] = {"v": mine[k], "by": "me"}
@@ -403,7 +402,7 @@ def overview(db: Session, camp: dict) -> dict:
         if r[2] and r[0] != "disqualified":
             main[r[2]] = main.get(r[2], 0) + 1
     signals = [{"type": t, "w": w, "points": round(w / 100 * PARTS["demand"][1]), "icon": SIGNAL_ICONS.get(t, "•"), "n": main.get(t, 0),
-                "by": "отмечаете вы" if t in ONLY_HUMAN else "считает программа" if t == "paid_manual"
+                "by": "программа (Apify) или вы" if t == "ops_complaints" else "отмечаете вы" if t in ONLY_HUMAN else "считает программа" if t == "paid_manual"
                       else "поиск или вы" if t in MARKS else "находит поиск"}
                for t, w in sorted(camp["reasons"].items(), key=lambda x: -x[1])]
     return {"total": len(rows), "rejected": sum(r[0] == "disqualified" for r in rows), "started": len(rows) - len(new) - sum(r[0] == "disqualified" for r in rows),

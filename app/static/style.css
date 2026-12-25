@@ -479,3 +479,4 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .can-fold>.lead-head{cursor:pointer}
 .can-fold.mini:hover{border-color:var(--accent)}
 .camp-card:has(details.menu[open]){position:relative;z-index:6}
+.paid h2{margin-top:0}.paid .steps{margin:8px 0;padding-left:20px;line-height:1.7}.paid code{user-select:all}

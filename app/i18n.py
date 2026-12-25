@@ -164,6 +164,10 @@ _TABLE = """
 Сигналы | Signals | Sinyaller
 Другой вариант текста | Another message | Başka bir mesaj
 Открыть страницу лида | Open lead page | Müşteri sayfasını aç
+Жалобы в отзывах Google | Complaints in Google reviews | Google yorumlarında şikayet
+Жалобы на Şikayetvar | Complaints on Şikayetvar | Şikayetvar'da şikayet
+не нашли страницу компании | company page not found | şirket sayfası bulunamadı
+за 3 месяца отзывов: {n}, похожих жалоб: {h} | reviews in 3 months: {n}, similar complaints: {h} | 3 ayda yorum: {n}, benzer şikayet: {h}
 Закрыть | Close | Kapat
 Скопировать текст | Copy text | Metni kopyala
 Набрать ещё раз | Call again | Tekrar ara

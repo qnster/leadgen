@@ -28,6 +28,7 @@ RUN_KINDS = {
     "collect_hn": "Сигналы: Hacker News (вакансии, запросы на подрядчика)",
     "rescore": "Пересчитать качество лидов",
     "collect_local": "Малый бизнес (карты)",
+    "apify": "Отзывы и реклама через Apify (платно, 40 лидов за запуск)",
     "check_leads": "Проверки лидов: реклама, соцсети, новости, санкции (без токенов)",
     "collect_tr": "Турция: логистические компании (карты, UTİKAD, вакансии, новости)",
     "check_phones": "Турция: проверить телефоны лидов (бесплатно, без AI)",
@@ -525,6 +526,9 @@ def run(kind: str) -> int | None:
         if kind == "check_leads":
             from . import checks
             stats["checks"] = checks.run(db, log)
+        if kind == "apify":
+            from . import paid
+            stats["apify"] = paid.run(db, log)
         if kind == "check_phones":
             from .collectors import tr_maps
             stats["phones"] = tr_maps.verify(db, db.scalars(select(Company).where(

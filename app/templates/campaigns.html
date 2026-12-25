@@ -21,6 +21,17 @@
       <a href="/?campaign={{ k.id }}"><i class="dot c"></i>меньше {{ k.second }}: слабые <strong>{{ o.weak }}</strong></a>
       <a href="/?campaign={{ k.id }}"><i class="dot q"></i>размер не найден <strong>{{ o.no_size }}</strong></a></li>
   </ol></section>
+<section class="card paid" id="apify"><h2>Отзывы и реклама (Apify)</h2>
+  <p class="small muted">Отзывы Google Карт, жалобы Şikayetvar и реклама Facebook и Instagram. Две похожие жалобы за 3 месяца дают сигнал «{{ SIGNAL_LABELS.ops_complaints }}».</p>
+  {% if not paid.ready %}<ol class="steps"><li>В Apify откройте <a href="https://console.apify.com/settings/integrations" target="_blank" rel="noopener">Settings → API &amp; Integrations ↗</a> и скопируйте токен.</li>
+    <li>В <a href="https://dashboard.render.com" target="_blank" rel="noopener">Render ↗</a> откройте <b>leadgen → Environment → Add Environment Variable</b>.</li>
+    <li>Key: <code>APIFY_TOKEN</code>, Value: ваш токен. Нажмите <b>Save Changes</b>.</li></ol>
+    <p class="small muted">Через пару минут здесь появится кнопка запуска.</p>
+  {% else %}{% if paid.last %}<p>{{ paid.last.at }}: проверено {{ paid.last.checked }}. Нашли на карте {{ paid.last.places }}, с отзывами {{ paid.last.with_reviews }}, на Şikayetvar {{ paid.last.brands }}, <b>с жалобами {{ paid.last.complaints }}</b>, реклама Meta у {{ paid.last.ads }} из {{ paid.last.ads_checked }}.{% if paid.last.spent is not none %} Потрачено ${{ '%.2f'|format(paid.last.spent) }}.{% endif %}</p>{% for e in paid.last.errors %}<p class="small bad-text">{{ e }}</p>{% endfor %}{% endif %}
+    {% if running %}<p class="small muted">Сейчас идёт другая проверка. Обновите страницу через несколько минут.</p>
+    {% elif paid.left %}<form method="post" action="/runs/apify"><button class="primary">Проверить {{ [40, paid.left]|min }} лидов</button> <span class="small muted">не больше $2 за запуск · осталось {{ paid.left }}</span></form>
+    {% else %}<p class="small muted">Все лиды проверены. Повтор через 30 дней.</p>{% endif %}{% endif %}
+</section>
 <div class="filter-cards">
   <section class="card yes"><h2>✓ Кого берём</h2><ul>{% for i in k.requirements %}<li>{{ i }}</li>{% endfor %}</ul></section>
   <section class="card no"><h2>✕ Кого отсеиваем</h2><ul>{% for i in k.excluded %}<li>{{ i }}</li>{% endfor %}</ul></section>

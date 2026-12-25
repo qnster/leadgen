@@ -143,6 +143,9 @@ def save(db: Session, cid: int, out: dict) -> None:
         return
     camp = dict(campaigns.data(c))
     facts = dict(camp.get("facts") or {})
+    old = facts.get("ads_meta") or {}
+    if "ads_meta" in out and old.get("paid_at", "") > f"{utcnow() - timedelta(days=30):%Y-%m-%d}":
+        out = {**out, "ads_meta": old}                       # точный ответ из библиотеки рекламы важнее метки на сайте
     facts.update({k: {**out[k], "at": _day()} for k in AUTO if k in out})
     camp["facts"] = facts
     if out.get("socials"):

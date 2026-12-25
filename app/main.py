@@ -116,6 +116,7 @@ templates.env.globals.update(explain_score=explain_score, niche_label=niches_mod
                              channels_of=channels_mod.available, TAG_SUGGESTIONS=TAG_SUGGESTIONS)
 from .people import people_of as _people_of  # noqa: E402
 from . import campaigns as campaigns_mod  # noqa: E402
+from . import paid as paid_mod  # noqa: E402
 templates.env.globals.update(people_of=_people_of, ALL_CAMPAIGNS=campaigns_mod.all_campaigns,
                              campaign_of=campaigns_mod.get, CAMP_CHECKS=campaigns_mod.CHECKS, CAMP_PARTS=campaigns_mod.PARTS, CAMP_MARKS=campaigns_mod.MARKS,
                              CONTACT_LABELS=campaigns_mod.CONTACT_LABELS, CONTACT_KINDS=campaigns_mod.CONTACT_KINDS)
@@ -268,7 +269,7 @@ def version(db: Session = Depends(get_db)):
     old = db.scalar(select(func.count(Company.id)).where(Company.created_at < datetime.fromisoformat(row.value["at"]))) \
         if row else None
     return {"commit": os.getenv("RENDER_GIT_COMMIT", "")[:7], "archived": bool(row), "old_leads_hidden": old == 0,
-            "paused": pipeline.is_paused(), "running": pipeline._lock.locked(), "campaigns": _campaign_counts(db)}
+            "paused": pipeline.is_paused(), "running": pipeline._lock.locked(), "apify": paid_mod.ready(), "campaigns": _campaign_counts(db)}
 
 
 _INBOUND_HITS: dict[str, list[float]] = {}
@@ -1001,7 +1002,7 @@ def campaigns_page(request: Request, c: str = "", tab: str = "search", db: Sessi
     camps = campaigns_mod.all_campaigns()
     k = campaigns_mod.get(c or request.session.get("campaign")) or camps[0]
     return render(request, db, "campaigns.html", camps=camps, k=k, o=campaigns_mod.overview(db, k),
-                  tab="signals" if tab == "signals" else "search", single=campaigns_mod.SINGLE_MANUAL)
+                  tab="signals" if tab == "signals" else "search", single=campaigns_mod.SINGLE_MANUAL, paid=paid_mod.status(db))
 
 
 @app.get("/team", response_class=HTMLResponse, dependencies=[Depends(auth)])
@@ -1751,7 +1752,7 @@ def run_start(request: Request, kind: str):
     if kind not in pipeline.RUN_KINDS:
         return back(request, "/runs")
     ok = pipeline.run_async(kind)
-    return back(request, "/" if kind == "collect_tr" else "/runs", "Задача запущена" if ok else "Уже выполняется другая задача")
+    return back(request, "/" if kind == "collect_tr" else "/campaigns" if kind == "apify" else "/runs", "Задача запущена" if ok else "Уже выполняется другая задача")
 
 
 @app.get("/settings", response_class=HTMLResponse, dependencies=[Depends(auth)])
