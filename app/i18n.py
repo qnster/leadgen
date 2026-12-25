@@ -169,7 +169,19 @@ _TABLE = """
 комментариев: {c}, лайков: {l} | comments: {c}, likes: {l} | yorum: {c}, beğeni: {l}
 Жалобы на Şikayetvar | Complaints on Şikayetvar | Şikayetvar'da şikayet
 не нашли страницу компании | company page not found | şirket sayfası bulunamadı
-за 3 месяца отзывов: {n}, похожих жалоб: {h} | reviews in 3 months: {n}, similar complaints: {h} | 3 ayda yorum: {n}, benzer şikayet: {h}
+всего: {n}, похожих свежих жалоб: {h} | total: {n}, similar recent complaints: {h} | toplam: {n}, benzer yeni şikayet: {h}
+Жалобы и отзывы клиентов | Customer complaints and reviews | Müşteri şikayetleri ve yorumları
+жалоба | complaint | şikayet
+Оригинал | Original | Orijinal
+Открыть отзыв | Open review | Yorumu aç
+В сообщении клиенту отзывы не упоминайте. | Do not mention reviews in your message. | Mesajınızda yorumlardan bahsetmeyin.
+не отвечают | no reply | cevap vermiyorlar
+потеряли заказ или бронь | lost order or booking | kaybolan sipariş veya rezervasyon
+путаница между сотрудниками | staff confusion | çalışanlar arasında karışıklık
+задержки | delays | gecikmeler
+цена и доплаты | price and extra charges | fiyat ve ek ücretler
+грубость или безразличие | rudeness or indifference | kabalık veya ilgisizlik
+качество, чистота или порча | quality, cleanliness or damage | kalite, temizlik veya hasar
 Закрыть | Close | Kapat
 Скопировать текст | Copy text | Metni kopyala
 Набрать ещё раз | Call again | Tekrar ara

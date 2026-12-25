@@ -117,7 +117,7 @@ templates.env.globals.update(explain_score=explain_score, niche_label=niches_mod
 from .people import people_of as _people_of  # noqa: E402
 from . import campaigns as campaigns_mod  # noqa: E402
 from . import paid as paid_mod  # noqa: E402
-templates.env.globals.update(people_of=_people_of, ALL_CAMPAIGNS=campaigns_mod.all_campaigns,
+templates.env.globals.update(voice_of=paid_mod.voice, people_of=_people_of, ALL_CAMPAIGNS=campaigns_mod.all_campaigns,
                              campaign_of=campaigns_mod.get, CAMP_CHECKS=campaigns_mod.CHECKS, CAMP_PARTS=campaigns_mod.PARTS, CAMP_MARKS=campaigns_mod.MARKS,
                              CONTACT_LABELS=campaigns_mod.CONTACT_LABELS, CONTACT_KINDS=campaigns_mod.CONTACT_KINDS)
 from . import texts as texts_mod  # noqa: E402
@@ -1002,7 +1002,7 @@ def campaigns_page(request: Request, c: str = "", tab: str = "search", db: Sessi
     camps = campaigns_mod.all_campaigns()
     k = campaigns_mod.get(c or request.session.get("campaign")) or camps[0]
     return render(request, db, "campaigns.html", camps=camps, k=k, o=campaigns_mod.overview(db, k),
-                  tab="signals" if tab == "signals" else "search", single=campaigns_mod.SINGLE_MANUAL, paid=paid_mod.status(db))
+                  tab="signals" if tab == "signals" else "search", single=campaigns_mod.SINGLE_MANUAL, paid=paid_mod.status(db), ins=paid_mod.insights(db, k))
 
 
 @app.get("/team", response_class=HTMLResponse, dependencies=[Depends(auth)])

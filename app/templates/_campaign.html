@@ -23,7 +23,7 @@
 
 {# Лид: сверху название и статус, слева текст, справа контакты с галочками. За «⋯»: о компании, сигналы, другой текст #}
 {% macro camp_card(x, next, index=None, open=False, repeat=None, mini=False) -%}
-{% set c = x.c %}{% set d = x.d %}{% set b = x.b %}{% set s = b.top %}{% set a = d.about or {} %}{% set h = d.head or {} %}
+{% set c = x.c %}{% set d = x.d %}{% set b = x.b %}{% set s = b.top %}{% set a = d.about or {} %}{% set h = d.head or {} %}{% set voice = voice_of(c) %}{% macro day(t) %}{{ t[8:10] }}.{{ t[5:7] }}.{{ t[:4] }}{% endmacro %}
 <div class="lead-card camp-card{{ ' can-fold mini' if mini }}" id="lead-{{ c.id }}">
   <div class="lead-head">
     {% if is_admin and team and path == '/' %}<input type="checkbox" class="sel" name="ids" value="{{ c.id }}" form="assign" data-owner="{{ c.owner_id or '' }}" autocomplete="off" aria-label="Выбрать {{ c.name or c.domain }}">{% endif %}
@@ -45,6 +45,7 @@
           {% if mini %}<a href="/leads/{{ c.id }}">{{ _('Открыть страницу лида') }}</a>{% endif %}
           <button type="button" onclick="showPane(this, 'about')">{{ _('О компании') }}</button>
           <button type="button" onclick="showPane(this, 'signals')">{{ _('Сигналы') }}</button>
+          {% if voice %}<button type="button" onclick="showPane(this, 'voice')">{{ _('Жалобы и отзывы клиентов') }}</button>{% endif %}
           {% if x.texts|length > 1 or is_admin %}<button type="button" onclick="showPane(this, 'texts')">{{ _('Другой вариант текста') }}</button>{% endif %}
         </div></details></div>
   </div>
@@ -70,6 +71,11 @@
     {% for t in x.texts %}<button type="button" class="pick {{ 'yes' if loop.first }}" data-tr="{{ t.tr }}" data-ru="{{ hint(t.ru) }}" onclick="pickText(this)">{{ hint(t.ru) or t.tr }}</button>{% endfor %}
     {% if is_admin %}<form method="post" action="/leads/{{ c.id }}/texts" onsubmit="this.querySelector('button').textContent='Пишу…'"><input type="hidden" name="next" value="{{ next }}"><button title="Платный запрос к AI">Новые тексты (AI)</button></form>{% endif %}
   </div>
+  {% if voice %}<div class="card-more" data-pane="voice" hidden>
+    <div class="row"><h3>{{ _('Жалобы и отзывы клиентов') }}</h3><div class="spacer"></div><button type="button" class="more-btn" aria-label="{{ _('Закрыть') }}" onclick="showPane(this)">×</button></div>
+    {% for v in voice %}<div class="voice {{ 'bad' if v.stars <= 3 }}"><div class="small muted">{{ v.src }} · {{ '★' * v.stars if v.src == 'Google' else _('жалоба') }} · {{ day(v.at) }}{% for t in v.topics %} · {{ _(t) }}{% endfor %}</div>
+      <p>{{ v.ru if v.ru and lang_of() == 'ru' else v.text }}</p>{% if v.ru and lang_of() == 'ru' and v.ru != v.text %}<details class="small"><summary>{{ _('Оригинал') }}</summary>{{ v.text }}</details>{% endif %}{% if v.url %}<a class="small" href="{{ v.url }}" target="_blank" rel="noopener noreferrer">{{ _('Открыть отзыв') }} ↗</a>{% endif %}</div>{% endfor %}
+    <p class="small muted">{{ _('В сообщении клиенту отзывы не упоминайте.') }}</p></div>{% endif %}
   <div class="card-more" data-pane="signals" hidden>
     <div class="row"><h3>{{ _('Сигналы') }}</h3><div class="spacer"></div><button type="button" class="more-btn" aria-label="{{ _('Закрыть') }}" onclick="showPane(this)">×</button></div>
     {% if s %}<div class="reason"><b>{{ _(SIGNAL_LABELS.get(s.type, s.type)) }}</b><span class="muted small"> · {{ _('дата не указана') if s.detail and s.detail.undated else s.detected_at.strftime('%d.%m.%Y') if s.detected_at }}</span>
@@ -83,7 +89,6 @@
     <div class="parts small">{% for key, p in CAMP_PARTS.items() %}<span>{{ _(p[0]) }} <b>{{ b.parts[key]|round|int }}</b>/{{ p[1] }}</span>{% endfor %}</div>
     {% if d.russia_office %}<div class="small bad-text">{{ _('Есть офис в России: программы для управления бизнесом туда поставлять нельзя.') }}</div>{% endif %}
     {% set f = x.facts %}{% macro row(label, v, note='', url='') %}<div class="fact"><i class="{{ 'yes' if v is sameas true else 'no' if v is sameas false else '' }}" aria-hidden="true">{{ '✓' if v is sameas true else '–' if v is sameas false else '?' }}</i><span class="grow">{% if url %}<a href="{{ url }}" target="_blank" rel="noopener">{{ label }} ↗</a>{% else %}{{ label }}{% endif %}{% if note %} <small class="muted">{{ note }}</small>{% endif %}</span>{{ caller() if caller }}</div>{% endmacro %}
-    {% macro day(t) %}{{ t[8:10] }}.{{ t[5:7] }}.{{ t[:4] }}{% endmacro %}
     <form method="post" action="/leads/{{ c.id }}/signal" class="row add-contact mark-signal"><input type="hidden" name="next" value="{{ next }}">
       <select name="type" required aria-label="{{ _('Увидели сигнал в LinkedIn или отзывах?') }}" onchange="const a=this.form.querySelector('a');a.href=this.selectedOptions[0].dataset.url;a.hidden=false"><option value="" data-url="#">{{ _('Увидели сигнал в LinkedIn или отзывах?') }}</option>
         {% for t, where in CAMP_MARKS.items() %}<option value="{{ t }}" data-url="{{ x.links[where] or x.search }}">{{ _(SIGNAL_LABELS[t]) }}</option>{% endfor %}</select>
@@ -98,7 +103,7 @@
       {% if v is not none and not f[key].by and (key == 'ads_google' or f[key].src == 'apify') %}{{ row(_(label), v, note, x.links[key]) }}{% else %}{% call row(_(label), v, note, x.links[key]) %}<form method="post" action="/leads/{{ c.id }}/check"><input type="hidden" name="key" value="{{ key }}"><input type="hidden" name="next" value="{{ next }}">
         <button name="value" value="{{ '' if v is sameas true and f[key].by else 'yes' }}" class="tog {{ 'yes' if v is sameas true }}" aria-pressed="{{ 'true' if v is sameas true else 'false' }}">{{ _('есть') }}</button>
         <button name="value" value="{{ '' if v is sameas false and f[key].by else 'no' }}" class="tog {{ 'no' if v is sameas false }}" aria-pressed="{{ 'true' if v is sameas false else 'false' }}">{{ _('нет') }}</button></form>{% endcall %}{% endif %}{% endfor %}
-      {% for key, label in (('reviews', _('Жалобы в отзывах Google')), ('sikayet', _('Жалобы на Şikayetvar'))) %}{% set r = f[key] %}{% if r.src %}{{ row(label, r.v, _('не нашли страницу компании') if r.none else _('за 3 месяца отзывов: {n}, похожих жалоб: {h}', n=r.n, h=r.hits), r.url or '') }}{% endif %}{% endfor %}
+      {% for key, label in (('reviews', _('Жалобы в отзывах Google')), ('sikayet', _('Жалобы на Şikayetvar'))) %}{% set r = f[key] %}{% if r.src %}{{ row(label, r.v, _('не нашли страницу компании') if r.none else _('всего: {n}, похожих свежих жалоб: {h}', n=r.n, h=r.hits), r.url or '') }}{% endif %}{% endfor %}
       {% if f.talk.src %}{{ row(_('ЛПР реагирует на нашу тему в LinkedIn'), f.talk.v, _('комментариев: {c}, лайков: {l}', c=f.talk.comments, l=f.talk.likes) if f.talk.v else '', f.talk.url or '') }}{% endif %}
       {{ row(_('Инвестиции в новостях'), f.investment.v, day(f.investment.last) if f.investment.last else '', f.investment.url) }}
       {{ row(_('Санкции ЕС'), f.sanctions.v, '', '' if f.sanctions.v is not none else x.links.sanctions) }}

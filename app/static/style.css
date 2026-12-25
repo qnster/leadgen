@@ -480,3 +480,6 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .can-fold.mini:hover{border-color:var(--accent)}
 .camp-card:has(details.menu[open]){position:relative;z-index:6}
 .paid h2{margin-top:0}.paid .steps{margin:8px 0;padding-left:20px;line-height:1.7}.paid code{user-select:all}
+.voice{padding:8px 10px;margin:8px 0;border-left:3px solid var(--border);overflow-wrap:anywhere}.voice.bad{border-color:var(--bad)}.voice p{margin:4px 0}
+.ins h3{margin:16px 0 6px}.ins-text{line-height:1.6}.ins-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;font-size:13px}.ins-nums b{display:block;font-size:20px}
+.mood{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px}.mood .g{background:var(--ok)}.mood .m{background:var(--warn)}.mood .b{background:var(--bad)}

@@ -1,8 +1,8 @@
 """Отзывы Google Карт, жалобы Şikayetvar, реклама Meta и активность ЛПР в LinkedIn через Apify. Платно, поэтому
 запускает человек, порциями.
 
-Тексты отзывов и постов проверяем по ключевым словам (без AI) и сразу выбрасываем. Храним только темы, число, дату и
-ссылку. Картинки и авторов не берём. Исключение: короткая вырезка из комментария самого ЛПР, если он написал по теме.
+Тексты проверяем по ключевым словам, без AI. Из отзывов и жалоб храним до 4 главных с текстом и ссылкой, из постов —
+только тему, число реакций и ссылку плюс короткую вырезку, если сам ЛПР написал по теме. Имён авторов и картинок не берём.
 Ключ APIFY_TOKEN живёт в настройках сервера. Перед каждым шагом смотрим расход за месяц, у каждого запуска свой потолок.
 """
 import re
@@ -26,7 +26,9 @@ API = "https://api.apify.com/v2"
 PLACES, REVIEWS = "compass~crawler-google-places", "compass~google-maps-reviews-scraper"
 COMMENTS, REACTIONS = "harvestapi~linkedin-profile-comments", "harvestapi~linkedin-profile-reactions"
 SIKAYET, META = "tamgadev~sikayetvar-monitor", "automation-lab~facebook-ads-library"
-BATCH, AGAIN_DAYS, WINDOW = 40, 30, 90                      # лидов за запуск; повтор не раньше; отзывы за сколько дней
+BATCH, AGAIN_DAYS, WINDOW = 40, 30, 90                      # лидов в порции; повтор не раньше; жалобы за сколько дней дают сигнал
+YEAR_REVIEWS, SHAPE = 15, 2                                 # отзывов на лида за год; версия данных: подняли — спросим заново
+LEAD_USD = 0.024                                            # самое большее на одного лида
 KEEP = 0.3                                                  # столько долларов месячного лимита не трогаем
 TOPICS = {
     "не отвечают": r"donus (yapm|yapilm|alam|yok)|ulasam|ulasilam|cevap (verm|alam|yok)|telefon\w* (acm|bakm|cevap)|"
@@ -48,6 +50,11 @@ THEMES = {                                                  # о чём пост
 }
 RIVALS = re.compile(r"\b(logo yazilim|mikro yazilim|nebim|uyumsoft|workcube|netsis|canias|ias|uipath|parasut|bizimhesap|dia yazilim|odoo|zoho)\b")
 
+MINOR = {                                                   # на сигнал не влияют, но видны в выводах
+    "цена и доплаты": r"\b(fiyat|pahali|ucret|kazik|para iade|iade)\w*|expensive|overpriced|refund",
+    "грубость или безразличие": r"\b(kaba|saygisiz|ilgisiz|terbiyesiz|umursam|azarl)\w*|rude|unprofessional",
+    "качество, чистота или порча": r"\b(hasar|kirik|kirdi|bozuk|kalitesiz|kirli|pislik|berbat)\w*|damaged|dirty|broken",
+}
 
 class ApifyError(RuntimeError):
     pass
@@ -108,13 +115,37 @@ def host(url: str) -> str:
     return re.sub(r"^(https?://)?(www\.)?", "", (url or "").lower()).split("/")[0].split("?")[0]
 
 
-def summary(rows: list[tuple[str, str]], total: int, url: str) -> dict:
-    """rows — (дата, текст) плохих отзывов. Храним только вывод."""
-    hits = [(d, t) for d, txt in rows if (t := topics(txt))]
-    names = [k for k in TOPICS if any(k in t for _, t in hits)]
-    out = {"v": len(hits) >= 2, "n": total, "bad": len(rows), "hits": len(hits), "topics": names, "url": url}
+def also(text: str) -> list[str]:
+    t = fold(text)
+    return [k for k, pat in MINOR.items() if re.search(pat, t)]
+
+
+def tidy(text: str, size: int = 400) -> str:
+    """Текст для карточки: одной строкой, без телефонов и почты, не длиннее size."""
+    t = re.sub(r"\S+@\S+|\+?\d[\d\s().-]{8,}\d", "…", " ".join((text or "").split()))
+    return t if len(t) <= size else t[:size].rsplit(" ", 1)[0] + "…"
+
+
+def summary(rows: list[dict], url: str) -> dict:
+    """rows — {at, text, ru, stars, url}; у жалоб stars = 1. Сигнал дают две похожие жалобы за 90 дней."""
+    edge = f"{utcnow() - timedelta(days=WINDOW):%Y-%m-%d}"
+    bad = [r for r in rows if r["stars"] <= 3]
+    for r in bad:
+        r["topics"], r["also"] = topics(r["text"]), also(r["text"])
+    hits = [r for r in bad if r["topics"] and r["at"] >= edge]
+    count = {k: sum(k in r["topics"] + r["also"] for r in bad) for k in (*TOPICS, *MINOR)}
+    out = {"v": len(hits) >= 2, "r": SHAPE, "n": len(rows), "bad": len(bad), "hits": len(hits), "url": url,
+           "topics": [k for k in TOPICS if any(k in r["topics"] for r in hits)], "about": {k: n for k, n in count.items() if n},
+           "pos": sum(r["stars"] >= 4 for r in rows), "neg": sum(r["stars"] <= 2 for r in rows)}
+    if rows:
+        out["avg"] = round(sum(r["stars"] for r in rows) / len(rows), 1)
     if hits:
-        out["last"] = max(d for d, _ in hits)
+        out["last"] = max(r["at"] for r in hits)
+    said = [r for r in rows if len((r["text"] or "").strip()) >= 15]
+    best = sorted(said, key=lambda r: (bool(r.get("topics")), r["stars"] <= 3, r["at"]), reverse=True)
+    best = [r for r in best if r["stars"] <= 3][:3] or best[:1]            # жалоб нет — один свежий отзыв
+    out["items"] = [{"text": tidy(r["text"]), "ru": tidy(r.get("ru")), "at": r["at"], "stars": r["stars"], "url": r["url"] or url,
+                     "topics": r.get("topics", []) + r.get("also", [])} for r in best]
     return out
 
 
@@ -130,18 +161,18 @@ def google(jobs: list[dict]) -> dict[int, dict]:
                 places[j["id"]] = {"id": r["placeId"], "url": r.get("url"), "n": r.get("reviewsCount") or 0}
     for j in jobs:
         if j["id"] not in places:
-            out[j["id"]] = {"v": None, "none": True}         # места нет или на карте другой сайт: чужие отзывы не берём
+            out[j["id"]] = {"v": None, "none": True, "r": SHAPE}   # места нет или на карте другой сайт: чужие отзывы не берём
     with_reviews = {p["id"]: cid for cid, p in places.items() if p["n"]}
     found: dict[int, list] = {}
     if with_reviews:
-        for r in actor(REVIEWS, {"placeIds": list(with_reviews), "maxReviews": 20, "reviewsSort": "newest", "language": "tr",
-                                 "reviewsStartDate": f"{WINDOW} days", "reviewsOrigin": "google", "personalData": False}, 0.5, fields="placeId,publishedAtDate,stars,text"):
+        for r in actor(REVIEWS, {"placeIds": list(with_reviews), "maxReviews": YEAR_REVIEWS, "reviewsSort": "newest", "language": "ru",
+                                 "reviewsStartDate": "12 months", "reviewsOrigin": "google", "personalData": True},   # иначе нет ссылки на отзыв
+                       round(.0006 * YEAR_REVIEWS * len(with_reviews) + .02, 2), fields="placeId,publishedAtDate,stars,text,textTranslated,reviewUrl"):   # авторов не скачиваем
             if r.get("placeId") in with_reviews and r.get("publishedAtDate"):
                 found.setdefault(with_reviews[r["placeId"]], []).append(r)
     for cid, p in places.items():
-        rows = found.get(cid, [])
-        bad = [(r["publishedAtDate"][:10], r.get("text") or "") for r in rows if (r.get("stars") or 5) <= 3]
-        out[cid] = {**summary(bad, len(rows), p["url"]), "place": p["id"]}
+        out[cid] = {**summary([{"at": r["publishedAtDate"][:10], "text": r.get("text") or "", "ru": r.get("textTranslated"),
+                                "stars": r.get("stars") or 5, "url": r.get("reviewUrl")} for r in found.get(cid, [])], p["url"]), "place": p["id"]}
     return out
 
 
@@ -161,18 +192,18 @@ def sikayetvar(jobs: list[dict]) -> dict[int, dict]:
         if slug and slug not in slugs:
             slugs[slug] = j["id"]
         else:
-            out[j["id"]] = {"v": None, "none": True}
+            out[j["id"]] = {"v": None, "none": True, "r": SHAPE}
     if not slugs:
         return out
     found: dict[int, list] = {}
-    for r in actor(SIKAYET, {"brands": list(slugs), "sinceHours": WINDOW * 24, "maxComplaints": 150, "maxPagesPerBrand": 1,
-                                 "weeklyDigest": False}, 0.35, fields="brand,title,body,createdAt,brandResponseHours"):
+    for r in actor(SIKAYET, {"brands": list(slugs), "sinceHours": 720, "maxComplaints": 60, "maxPagesPerBrand": 1,
+                                 "weeklyDigest": False}, 0.15, fields="brand,title,body,createdAt,brandResponseHours,url"):
         if r.get("brand") in slugs and r.get("createdAt"):
             found.setdefault(slugs[r["brand"]], []).append(r)
     for slug, cid in slugs.items():
         rows = found.get(cid, [])
-        out[cid] = summary([(r["createdAt"][:10], f"{r.get('title') or ''} {r.get('body') or ''}") for r in rows], len(rows),
-                           f"https://www.sikayetvar.com/{slug}")
+        out[cid] = summary([{"at": r["createdAt"][:10], "text": f"{r.get('title') or ''}. {r.get('body') or ''}", "stars": 1,
+                             "url": r.get("url")} for r in rows], f"https://www.sikayetvar.com/{slug}")
         slow = [float(r["brandResponseHours"]) for r in rows if r.get("brandResponseHours") is not None]
         if slow:
             out[cid]["reply_h"] = round(sorted(slow)[len(slow) // 2])
@@ -268,13 +299,23 @@ def run_linkedin(db: Session, log=print) -> dict:
     return out
 
 
+def missing(c: Company) -> set[str]:
+    """Чего о лиде ещё не спрашивали за последние 30 дней."""
+    edge, d = f"{utcnow() - timedelta(days=AGAIN_DAYS):%Y-%m-%d}", campaigns.data(c)
+    f, soc = d.get("facts") or {}, d.get("socials") or {}
+    old = lambda x: x.get("r") != SHAPE or x.get("at", "") < edge
+    out = {k for k in ("reviews", "sikayet") if old(f.get(k) or {})}
+    if (soc.get("facebook") or soc.get("instagram")) and (d.get("paid_at") or "") < edge:
+        out.add("ads_meta")
+    return out
+
+
 def queue(db: Session) -> list[Company]:
-    """Кого ещё не проверяли: сильные вперёд, по очереди из каждой кампании."""
-    edge = f"{utcnow() - timedelta(days=AGAIN_DAYS):%Y-%m-%d}"
+    """Кого ещё проверить: сильные вперёд, по очереди из каждой кампании."""
     by: dict[str, list] = {}
     for c in db.scalars(select(Company).where(Company.campaign.isnot(None), Company.status.in_(campaigns.TODO))
                         .order_by(Company.score.desc(), Company.id)):
-        if campaigns.get(c.campaign) and (campaigns.data(c).get("paid_at") or "") < edge:
+        if campaigns.get(c.campaign) and missing(c):
             by.setdefault(c.campaign, []).append(c)
     ranked = [(i, -(c.score or 0), c.id, c) for rows in by.values() for i, c in enumerate(rows)]
     return [x[-1] for x in sorted(ranked, key=lambda x: x[:3])]
@@ -299,7 +340,7 @@ def save(db: Session, cid: int, out: dict) -> None:
         if f.get("v"):
             add_signal(db, c, "ops_complaints", SIGNAL_LABELS["ops_complaints"],
                        {"verified": True, "source_kind": "origin", "by": key,
-                        "quote_ru": f"За 3 месяца похожих жалоб: {f['hits']}. Темы: {', '.join(f['topics'])}"},
+                        "quote_ru": f"{'За 30 дней' if key == 'sikayet' else 'За 3 месяца'} похожих жалоб: {f['hits']}. Темы: {', '.join(f['topics'])}"},
                        f["url"], 0.9, datetime.strptime(f["last"], "%Y-%m-%d"))
     if "talk" in out:
         for s in [s for s in c.signals if s.type in ("topic_engaged", "competitor_engaged") and (s.detail or {}).get("by") == "linkedin"]:
@@ -325,71 +366,160 @@ def status(db: Session) -> dict:
             "li_left": len(li_queue(db)), "li_last": (li.value if li else None) or None}
 
 
-def run(db: Session, log=print, limit: int = BATCH) -> dict:
+TOTALS = ("checked", "places", "with_reviews", "brands", "complaints", "ads", "ads_checked")
+
+
+def run(db: Session, log=print, limit: int = 1000) -> dict:
+    """Идёт порциями, пока не кончатся лиды или месячный лимит. Каждая порция сохраняется сразу."""
     if not ready():
         log("Нет APIFY_TOKEN: добавьте его в Render → Environment")
         return {"checked": 0}
-    before, todo = budget(), queue(db)[:limit]
-    log(f"Apify: потрачено за месяц ${before['spent']:.2f}, остановимся на ${before['cap']:.2f}")
+    start, seen = budget(), set()
+    log(f"Apify: потрачено за месяц ${start['spent']:.2f}, остановимся на ${start['cap']:.2f}")
+    out = {**dict.fromkeys(TOTALS, 0), "at": f"{utcnow():%d.%m.%Y}", "spent": 0, "errors": []}
+    while len(seen) < limit:
+        todo = [c for c in queue(db) if c.id not in seen]
+        if not todo:
+            break
+        now = budget()
+        out["spent"] = round(max(0, now["spent"] - start["spent"]), 2)
+        size = min(BATCH, limit - len(seen), int((now["left"] - KEEP - .15) / LEAD_USD))
+        if size < min(5, len(todo)):
+            out["errors"].append(f"Остановились у лимита ${now['cap']:.0f} в месяц: не проверено лидов {len(todo)}")
+            log(out["errors"][-1])
+            break
+        part = _batch(db, todo[:size], log)
+        seen |= {c.id for c in todo[:size]}
+        for k in TOTALS:
+            out[k] += part[k]
+        out["errors"] += [e for e in part["errors"] if e not in out["errors"]]
+        _last(db, out)
+        if part["stop"]:
+            break
+    try:
+        out["spent"] = round(max(0, budget()["spent"] - start["spent"]), 2)
+    except ApifyError:
+        pass
+    _last(db, out)
+    log(f"Всего {out['checked']}: на карте {out['places']}, с отзывами {out['with_reviews']}, с жалобами {out['complaints']}, с рекламой Meta {out['ads']}")
+    return out
+
+
+def _last(db: Session, out: dict) -> None:
+    db.merge(KV(key="apify_last", value=dict(out)))
+    db.commit()
+
+
+def _batch(db: Session, todo: list[Company], log) -> dict:
     jobs = []
     for c in todo:
         d = campaigns.data(c)
         f = (d.get("facts") or {}).get("reviews") or {}
         jobs.append({"id": c.id, "name": c.name or c.domain, "domain": c.domain, "city": d.get("city") or "", "socials": d.get("socials") or {},
-                     "place": f.get("place"), "place_url": f.get("url")})
+                     "place": f.get("place"), "place_url": f.get("url"), "need": missing(c)})
     db.commit()                                             # не держим соединение с базой, пока ждём
-    res, errors = {j["id"]: {} for j in jobs}, []
-
-    def step(title, need, fn):
-        try:
-            left = budget()["left"] - KEEP
-            if left < need:
-                raise ApifyError(f"остановились у лимита: осталось ${max(left, 0):.2f}, нужно до ${need:.2f}")
-            fn()
-            log(f"{title}: готово")
-        except ApifyError as exc:
-            errors.append(f"{title}: {exc}")
-            log(errors[-1])
+    res, errors, stop = {j["id"]: {} for j in jobs}, [], False
+    pick = lambda key: [j for j in jobs if key in j["need"]]
 
     def put(key, rows):
         for cid, fact in rows.items():
             res[cid][key] = fact
             save(db, cid, {key: fact})
-
-    def ads():
-        failed = []
-
-        def one(j):
-            try:
-                return meta(j)
-            except ApifyError as exc:
-                failed.append(str(exc))
-                return {}
-        with ThreadPoolExecutor(4) as pool:
-            put("ads_meta", {j["id"]: f for j, f in zip(jobs, pool.map(one, jobs)) if f})
-        if failed:
-            errors.append(f"Реклама Meta: не проверено {len(failed)} ({failed[0]})")
+    for title, key, fn in (("Отзывы Google", "reviews", google), ("Şikayetvar", "sikayet", sikayetvar)):
+        try:
+            if pick(key):
+                put(key, fn(pick(key)))
+        except ApifyError as exc:
+            errors.append(f"{title}: {exc}")
             log(errors[-1])
-    if jobs:
-        step("Отзывы Google", 1.0, lambda: put("reviews", google(jobs)))
-        step("Şikayetvar", 0.35, lambda: put("sikayet", sikayetvar(jobs)))
-        step("Реклама Meta", 0.02 * sum(1 for j in jobs if j["socials"].get("facebook") or j["socials"].get("instagram")), ads)
-    if not any(e.startswith("Отзывы Google") for e in errors):   # сорвались отзывы — лиды остаются в очереди
-        for cid in res:
-            c = db.get(Company, cid, populate_existing=True)
-            if c is not None:
-                c.audit = {**(c.audit or {}), "camp": {**campaigns.data(c), "paid_at": f"{utcnow():%Y-%m-%d}"}}
-        db.commit()
-    count = lambda key, test: sum(1 for r in res.values() if key in r and test(r[key]))
-    try:
-        spent = round(max(0, budget()["spent"] - before["spent"]), 2)
-    except ApifyError:
-        spent = None
-    out = {"at": f"{utcnow():%d.%m.%Y}", "checked": len(jobs), "places": count("reviews", lambda f: f.get("place")),
-           "with_reviews": count("reviews", lambda f: f.get("n")), "brands": count("sikayet", lambda f: f.get("n")),
-           "complaints": sum(1 for r in res.values() if (r.get("reviews") or {}).get("v") or (r.get("sikayet") or {}).get("v")),
-           "ads": count("ads_meta", lambda f: f["v"]), "ads_checked": count("ads_meta", lambda f: True), "spent": spent, "errors": errors}
-    db.merge(KV(key="apify_last", value=out))
+            stop = stop or key == "reviews"                  # без главного источника дальше не тратим
+    failed = []
+
+    def one(j):
+        try:
+            return meta(j)
+        except ApifyError as exc:
+            failed.append(str(exc))
+            return {}
+    with ThreadPoolExecutor(4) as pool:
+        put("ads_meta", {j["id"]: f for j, f in zip(pick("ads_meta"), pool.map(one, pick("ads_meta"))) if f})
+    if failed:
+        errors.append(f"Реклама Meta: часть страниц не открылась ({failed[0]})")
+        log(f"{errors[-1]}: {len(failed)}")
+    for j in pick("ads_meta"):
+        c = db.get(Company, j["id"], populate_existing=True)
+        if c is not None:
+            c.audit = {**(c.audit or {}), "camp": {**campaigns.data(c), "paid_at": f"{utcnow():%Y-%m-%d}"}}
     db.commit()
-    log(f"Проверено {len(jobs)}: нашли на карте {out['places']}, с отзывами {out['with_reviews']}, с жалобами {out['complaints']}, с рекламой Meta {out['ads']}")
+    count = lambda key, test: sum(1 for r in res.values() if key in r and test(r[key]))
+    out = {"checked": len(jobs), "places": count("reviews", lambda f: f.get("place")), "with_reviews": count("reviews", lambda f: f.get("n")),
+           "brands": count("sikayet", lambda f: f.get("n")),
+           "complaints": sum(1 for r in res.values() if (r.get("reviews") or {}).get("v") or (r.get("sikayet") or {}).get("v")),
+           "ads": count("ads_meta", lambda f: f["v"]), "ads_checked": count("ads_meta", lambda f: True), "errors": errors, "stop": stop}
+    log(f"Порция {len(jobs)}: " + ", ".join(f"{k} {out[k]}" for k in TOTALS[1:]))
+    return out
+
+
+def voice(company: Company) -> list[dict]:
+    """Жалобы и отзывы клиентов для карточки: свежие и по теме сверху."""
+    f = campaigns.data(company).get("facts") or {}
+    rows = [{**x, "src": src} for key, src in (("sikayet", "Şikayetvar"), ("reviews", "Google")) for x in (f.get(key) or {}).get("items") or []]
+    return sorted(rows, key=lambda x: (x["stars"] <= 3, x["at"]), reverse=True)
+
+
+def mood(pos: int, neg: int, total: int) -> str:
+    if total < 5:
+        return "мало данных"
+    share = pos / total
+    return "хорошее" if share >= .75 and neg / total <= .2 else "плохое" if share < .5 else "смешанное"
+
+
+def insights(db: Session, camp: dict) -> dict:
+    """Что принёс API по одной кампании: отзывы, жалобы, реклама, активность ЛПР и вывод словами."""
+    rows = [c for c in db.scalars(select(Company).where(Company.campaign == camp["id"], Company.is_demo.is_(False), Company.status != "disqualified"))]
+    f = {c.id: campaigns.facts(c) for c in rows}
+    has = lambda key: [c for c in rows if f[c.id][key].get("src") == "apify"]
+    rev, sik, ads, talk = (has(k) for k in ("reviews", "sikayet", "ads_meta", "talk"))
+    num = lambda cs, key, field: sum(f[c.id][key].get(field) or 0 for c in cs)
+    n, pos, neg = num(rev, "reviews", "n"), num(rev, "reviews", "pos"), num(rev, "reviews", "neg")
+    claims = num(sik, "sikayet", "n")
+    about: dict[str, int] = {}
+    for cs, key in ((rev, "reviews"), (sik, "sikayet")):
+        for c in cs:
+            for k, v in (f[c.id][key].get("about") or {}).items():
+                about[k] = about.get(k, 0) + v
+    tops = sorted(about.items(), key=lambda x: -x[1])[:5]
+    live = [c for c in ads if f[c.id]["ads_meta"]["v"] is True]
+    out = {"total": len(rows), "checked": len(rev), "places": sum(bool(f[c.id]["reviews"].get("place")) for c in rev),
+           "reviewed": sum(bool(f[c.id]["reviews"].get("n")) for c in rev), "reviews": n, "pos": pos, "neg": neg, "mid": n - pos - neg,
+           "avg": round(sum((f[c.id]["reviews"].get("avg") or 0) * (f[c.id]["reviews"].get("n") or 0) for c in rev) / n, 1) if n else None,
+           "claims": claims, "mood": mood(pos, neg + claims, n + claims), "topics": tops,
+           "ads_checked": len(ads), "ads": len(live), "big": sum(campaigns.big_ads({**f[c.id], "ads_google": {"v": None}}) for c in live),
+           "paid_manual": sum(f[c.id]["intake"]["v"] is True for c in live), "talk_checked": len(talk),
+           "talk": [{"id": c.id, "name": c.name or c.domain, **f[c.id]["talk"]} for c in talk if f[c.id]["talk"]["v"]][:5]}
+    hot = [c for c in rows if f[c.id]["reviews"].get("v") or f[c.id]["sikayet"].get("v")]
+    out["hot"] = len(hot)
+    said = [{"id": c.id, "name": c.name or c.domain, "hot": c in hot, **x} for c in rows for x in voice(c) if x["stars"] <= 3]
+    said.sort(key=lambda x: (x["hot"], bool(set(x["topics"]) & set(TOPICS)), x["at"]), reverse=True)
+    picked, names = [], set()
+    for x in said:                                          # по одному примеру от компании
+        if x["id"] not in names:
+            names.add(x["id"])
+            picked.append(x)
+    out["examples"] = picked[:4]
+    top_ads = sorted(live, key=lambda c: ((f[c.id]["ads_meta"].get("live") or 0), f[c.id]["ads_meta"].get("days") or 0), reverse=True)[:4]
+    out["ad_examples"] = [{"id": c.id, "name": c.name or c.domain, "live": f[c.id]["ads_meta"].get("live"), "days": f[c.id]["ads_meta"].get("days"),
+                           "manual": f[c.id]["intake"]["v"] is True} for c in top_ads]
+    text = []
+    if n + claims:
+        text.append(f"Настроение клиентов {out['mood']}: хороших отзывов {pos} из {n}" + (f", жалоб на Şikayetvar {claims}." if claims else "."))
+        if tops:
+            text.append("Чаще всего недовольны: " + ", ".join(f"{k} ({v})" for k, v in tops[:3]) + ".")
+        text.append(f"Повторяются жалобы на беспорядок у {len(hot)}: им можно писать про порядок в заявках." if hot
+                    else "Повторяющихся жалоб на беспорядок за последние месяцы нет.")
+    elif rev:
+        text.append("Отзывов почти нет, по ним настроение не определить.")
+    if ads:
+        text.append(f"Реклама в Facebook или Instagram идёт у {len(live)} из {len(ads)}" + (f", у {out['paid_manual']} из них заявки принимают вручную." if out["paid_manual"] else "."))
+    out["text"] = " ".join(text)
     return out
