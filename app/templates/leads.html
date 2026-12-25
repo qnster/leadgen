@@ -20,11 +20,10 @@
 </div>
 {% if rows %}<label class="check pick-all"><input type="checkbox" autocomplete="off" onclick="document.querySelectorAll('.sel').forEach(c => c.checked = this.checked); upd()">{{ _('Выбрать всех') }}</label>{% endif %}
 </form>{% endif %}
-{% set grp = namespace(cur='') %}
-{% for x in rows %}{% set c = x.c %}
-{% if not cur and (switch|length > 1) and grp.cur != (c.campaign or 'none') %}{% set grp.cur = c.campaign or 'none' %}
-<h2 class="queue">{{ _(campaign_of(c.campaign).name) if campaign_of(c.campaign) else _('Без кампании') }}</h2>{% endif %}
-{{ camp_card(x, here ~ '#lead-' ~ c.id, mini=True, flag=due.get(c.id, '') if due else '') }}
+{% from "_block.html" import block %}{% set found = f.q or f.owner or f.wrote or f.claims or f.stage or request.query_params.get('due') %}
+{% set ids = rows|map(attribute='c.campaign')|map('default', '', true)|unique|list %}
+{% for cid in ids %}{% set k = campaign_of(cid) %}{% set mine = rows|selectattr('c.campaign', 'equalto', cid)|list if cid else rows|rejectattr('c.campaign')|list %}
+{% call block('work-' ~ (cid or 'none'), _(k.name) if k else _('Без кампании'), mine|length, (k.icon if k else '') or '📁', found or ids|length == 1) %}{% for x in mine %}{{ camp_card(x, here ~ '#lead-' ~ x.c.id, mini=True, flag=due.get(x.c.id, '') if due else '') }}{% endfor %}{% endcall %}
 {% else %}
 <div class="card empty muted">{{ _('Здесь появятся лиды, у которых вы сменили статус.') }} <a href="/">{{ _('Перейти к новым') }}</a></div>
 {% endfor %}

@@ -2,6 +2,8 @@
 {% block title %}{{ _('Новые лиды') }}{% endblock %}
 {% block content %}
 {% from "_campaign.html" import camp_card with context %}
+{% from "_block.html" import block %}
+{% set found = f.q or f.owner or f.wrote or f.claims %}
 <div class="row page-head{{ ' mgr' if not is_admin }}"><h1>{{ _('Новые лиды') }} <span class="muted">{{ new_n }}</span></h1><div class="spacer"></div>
   {% if is_admin %}{% include '_filter_btn.html' %}{% endif %}
   {% if is_admin and groups %}{% if team %}<button type="button" class="primary head-btn" id="assign-open" onclick="openAssign()">Назначить</button>{% else %}<a class="btn primary head-btn" href="/team">Добавить менеджера</a>{% endif %}{% endif %}</div>
@@ -19,13 +21,12 @@
   <button type="submit" class="primary wide">Назначить</button>
 </form></dialog>{% endif %}
 
-{% for g in groups %}<section class="campaign" id="camp-{{ g.camp.id }}">
-  {% if groups|length > 1 %}<h2>{{ _(g.camp.name) }}</h2>{% endif %}
-  {% for title, items in g.queues %}{% if items %}{% if title and is_admin %}<h2 class="queue">{{ _(title) }} <span class="muted">{{ items|length }}</span></h2>{% endif %}
-  {% for x in items %}{{ camp_card(x, '/#lead-' ~ x.c.id, mini=True) }}{% endfor %}{% endif %}{% endfor %}
-</section>{% endfor %}
-{% if other and not is_admin %}{% if groups %}<h2>{{ _('Другие лиды') }}</h2>{% endif %}
-  {% for x in other %}{{ camp_card(x, '/#lead-' ~ x.c.id, mini=True) }}{% endfor %}{% endif %}
+{% macro queues(g) %}{% for title, items in g.queues %}{% if items %}
+  {% if title and is_admin %}{% call block('q-' ~ g.camp.id ~ '-' ~ loop.index, _(title), items|length, open=found) %}{% for x in items %}{{ camp_card(x, '/#lead-' ~ x.c.id, mini=True) }}{% endfor %}{% endcall %}
+  {% else %}{% for x in items %}{{ camp_card(x, '/#lead-' ~ x.c.id, mini=True) }}{% endfor %}{% endif %}{% endif %}{% endfor %}{% endmacro %}
+{% for g in groups %}{% set size = g.queues|map(attribute=1)|map('length')|sum %}
+{% call block('camp-' ~ g.camp.id, _(g.camp.name), size, g.camp.icon or '📣', found or groups|length == 1) %}{{ queues(g) }}{% endcall %}{% endfor %}
+{% if other and not is_admin %}{% call block('camp-other', _('Другие лиды'), other|length, '📁', found or not groups) %}{% for x in other %}{{ camp_card(x, '/#lead-' ~ x.c.id, mini=True) }}{% endfor %}{% endcall %}{% endif %}
 {% if not groups and (is_admin or not other) %}<div class="card empty"><b>{{ _('Новых лидов нет') }}</b><div class="muted">{{ 'Новые компании появятся здесь после поиска или загрузки.' if is_admin else _('Когда вам назначат новых, они появятся здесь.') }}</div></div>{% endif %}
 {% include "_fold.html" %}
 {% if is_admin and team and groups %}<script>

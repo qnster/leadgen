@@ -470,3 +470,7 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .hires summary{cursor:pointer;list-style:none}.hires summary::-webkit-details-marker{display:none}.hires summary .grow::after{content:'▾';margin-left:8px;color:var(--muted)}.hires[open] summary .grow::after{content:'▴'}
 .hire{padding:6px 0 6px 30px;overflow-wrap:anywhere}
 .note-claims summary{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:var(--bg);cursor:pointer;list-style:none}.note-claims summary::-webkit-details-marker{display:none}.note-claims summary::after{content:'▾';margin-left:auto;color:var(--muted)}.note-claims[open] summary::after{content:'▴'}
+.block>summary{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer;list-style:none}.block>summary::-webkit-details-marker{display:none}.block>summary h2{margin:0;min-width:0;overflow-wrap:anywhere}
+.block>summary::after{content:'▾';margin-left:auto;padding:0 8px;color:var(--muted)}.block[open]>summary::after{content:'▴'}
+.block.camp{margin-bottom:12px}.block.camp>summary{min-height:64px;padding:8px 14px;background:var(--card);border:1px solid var(--border);border-radius:12px}.block.camp[open]>summary{margin-bottom:10px}
+.block.queue>summary{padding:0 14px}.camp-logo{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;background:var(--accent-bg,var(--bg));font-size:24px}
