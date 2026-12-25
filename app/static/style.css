@@ -467,4 +467,4 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .note-kinds .call-file{flex:none;width:44px;min-height:44px;padding:0;border:0;background:none;color:var(--muted);align-self:center}.note-kinds .call-file:hover{color:var(--accent)}
 .filter-grid .check{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;cursor:pointer}.check input{width:20px;height:20px;min-height:0;margin:0;flex:none}.check .dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}.check .dot.own{background:var(--ok)}
 .pick-all{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding-left:14px;cursor:pointer}
-@container (max-width:520px){.camp-card .head-side select.stage{padding-left:8px;padding-right:22px}.camp-card .head-side{gap:6px}}
+@container (max-width:520px){.camp-card .head-side select.stage{padding-left:4px;padding-right:16px}.camp-card .head-side{gap:4px}.camp-card .head-side .more-btn{width:36px;min-width:36px;padding-left:0;padding-right:0}}
