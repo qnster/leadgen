@@ -1,14 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ _('В работе') }}{% endblock %}
 {% block content %}
-{% from "_avatar.html" import user_avatar %}
-{% from "_notes.html" import note_btn with context %}
-{% from "_macros.html" import channel_icons, tag_chips with context %}
-{% from "_campaign.html" import stage_select with context %}
-{% macro sort_link(key, label) -%}
-  {%- set args = request.query_params.multi_items()|rejectattr(0, 'equalto', 'sort')|list -%}
-  <a href="?{% for k, v in args %}{{ k }}={{ v|urlencode }}&{% endfor %}sort={{ key }}" style="color:inherit">{{ label }}{{ ' ↓' if f.sort == key }}</a>
-{%- endmacro %}
+{% from "_campaign.html" import camp_card with context %}
+{% set here = path ~ ('?' ~ request.url.query if request.url.query) %}
 <div class="row" style="margin-bottom:12px">
   <h1 style="margin:0">{{ _(STAGES[f.stage][0]) if f.stage in STAGES else _('Все лиды') if f.stage == 'all' else _('В работе') }} <span class="muted">{{ total }}</span></h1><div class="spacer"></div>{% if is_admin %}{% include '_filter_btn.html' %}{% endif %}
 </div>
@@ -16,42 +10,28 @@
 {% if due %}<p style="margin:0 0 12px"><a class="pill {{ 'accent' if request.query_params.get('due') else 'warn' }}" href="/leads{{ '' if request.query_params.get('due') else '?due=1' }}">{{ _('Требуют внимания ·') }} {{ due|length }}{{ ' ×' if request.query_params.get('due') }}</a></p>{% endif %}
 {% include "_filters.html" %}
 
-<form method="post" action="/leads/bulk-status" id="bulk">
-{% if is_admin %}<div class="card row small" id="bulkbar" hidden style="gap:8px;padding:10px 16px">
+{% if is_admin %}<form method="post" action="/leads/bulk-status" id="bulk">
+<div class="card row small" id="bulkbar" hidden style="gap:8px;padding:10px 16px">
   <span class="muted">{{ _('Выбрано:') }} <b id="selcount">0</b></span>
   <select name="status">{% for key, s in STAGES.items() %}<option value="{{ key }}">{{ STAGE_ICONS[key] }} {{ s[0] }}</option>{% endfor %}</select>
   <button type="submit">{{ _('Сменить статус выбранным') }}</button>
   {% if team %}<select name="user" aria-label="{{ _('Кому назначить') }}"><option value="-">{{ _('Кому назначить') }}</option>{% for u in team %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}<option value="">{{ _('Снять назначение') }}</option></select>
   <button type="submit" formaction="/leads/bulk-assign">{{ _('Назначить выбранных') }}</button>{% else %}<a href="/team">{{ _('Добавить сотрудников') }}</a>{% endif %}
-</div>{% endif %}
-<div class="card leads-box">
-<table class="leads">
-  <tr class="head">{% if is_admin %}<th><label><input type="checkbox" aria-label="{{ _('Выбрать всех') }}" onclick="document.querySelectorAll('.sel').forEach(c => c.checked = this.checked); upd()"><span>{{ _('Выбрать всех') }}</span></label></th>{% endif %}
-    <th>{{ sort_link('name', _('Компания')) }}</th>
-    <th>{{ _('Главный сигнал') }}</th><th class="num">{{ sort_link('score', _('Сила')) }}</th><th>{{ sort_link('status', _('Статус')) }}</th>{% if is_admin %}<th>{{ _('Ответственный') }}</th>{% endif %}<th>{{ sort_link('new', _('Добавлена')) }}</th></tr>
-  {% set grp = namespace(cur='') %}
-  {% for c in rows %}
-  {% if not cur and (switch|length > 1) and grp.cur != (c.campaign or 'none') %}{% set grp.cur = c.campaign or 'none' %}
-  <tr class="group"><td colspan="10"><a href="/leads?campaign={{ grp.cur }}">{{ _(campaign_of(c.campaign).name) if campaign_of(c.campaign) else _('Без кампании') }}</a></td></tr>{% endif %}
-  {% set sig = c.primary_signal or ((c.signals|sort(attribute='strength', reverse=true)|first).type if c.signals else None) %}
-  <tr>
-    {% if is_admin %}<td class="l-sel"><input type="checkbox" class="sel" name="ids" aria-label="Выбрать {{ c.name or c.domain }}" value="{{ c.id }}" onchange="upd()"></td>{% endif %}
-    <td class="l-name"><a href="/leads/{{ c.id }}" class="lead-name" title="{{ c.name or c.domain }}">{{ c.name or c.domain }}</a> {{ tag_chips(c) }}
-      <div class="small muted">{{ c.domain }}</div></td>
-    <td class="small l-sig">{{ _(SIGNAL_LABELS.get(sig, '—')) }}<div class="muted">{{ _('сигналов:') }} {{ c.signals|length }}</div></td>
-    <td class="num l-num"{% if is_admin %} title="{{ explain_score(c)|join(' · ') }}"{% endif %}><b>{{ c.score|round|int if c.score else '—' }}</b><span>{{ _('сила') }}</span></td>
-    <td class="l-stage"><div class="stage-cell">{{ note_btn(c) }}{{ stage_select(c) }}</div>{% if due and c.id in due %}<div class="pill warn" style="margin-top:4px">{{ _(due[c.id]) }}</div>{% endif %}{% if c.error %}<div class="small" style="color:var(--bad)">{{ c.error[:60] }}</div>{% endif %}</td>
-    {% if is_admin %}<td class="small l-own"><span class="owner-link">{{ user_avatar(c.owner_id, owner_names.get(c.owner_id)) }}{% if team %}<select class="owner" data-id="{{ c.id }}" autocomplete="off" aria-label="Ответственный: {{ c.name or c.domain }}" onchange="setOwner(this)"><option value="">Не назначен</option>{% for u in team %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
-        {% if c.owner_id is not none and c.owner_id not in team|map(attribute='id')|list %}<option value="{{ c.owner_id }}" selected disabled>{{ owner_names.get(c.owner_id, '—') }} (заблокирован)</option>{% endif %}</select>{% else %}<a href="/team">Добавить</a>{% endif %}</span></td>{% endif %}
-    <td class="small muted l-date">{{ c.created_at.strftime('%d.%m.%Y') }}</td>
-  </tr>
-  {% else %}
-  <tr><td colspan="10" class="muted">{{ _('Здесь появятся лиды, у которых вы сменили статус.') }} <a href="/">{{ _('Перейти к новым') }}</a></td></tr>
-  {% endfor %}
-</table>
 </div>
-</form>
+{% if rows %}<label class="check pick-all"><input type="checkbox" autocomplete="off" onclick="document.querySelectorAll('.sel').forEach(c => c.checked = this.checked); upd()">{{ _('Выбрать всех') }}</label>{% endif %}
+</form>{% endif %}
+{% set grp = namespace(cur='') %}
+{% for x in rows %}{% set c = x.c %}
+{% if not cur and (switch|length > 1) and grp.cur != (c.campaign or 'none') %}{% set grp.cur = c.campaign or 'none' %}
+<h2 class="queue">{{ _(campaign_of(c.campaign).name) if campaign_of(c.campaign) else _('Без кампании') }}</h2>{% endif %}
+{{ camp_card(x, here ~ '#lead-' ~ c.id, mini=True, flag=due.get(c.id, '') if due else '') }}
+{% else %}
+<div class="card empty muted">{{ _('Здесь появятся лиды, у которых вы сменили статус.') }} <a href="/">{{ _('Перейти к новым') }}</a></div>
+{% endfor %}
+{% include "_fold.html" %}
 {% if total > rows|length %}<p class="small muted">{{ _('Показаны первые') }} {{ rows|length }} {{ _('из') }} {{ total }} {{ _('— уточните фильтр.') }}</p>{% endif %}
-<script>async function setOwner(s){ if(await save(`/leads/${s.dataset.id}/assign`, {user: s.value})) location.reload(); }
-function upd(){const n=document.querySelectorAll('.sel:checked').length,b=document.getElementById('bulkbar'); if(b){b.hidden=!n; document.getElementById('selcount').textContent=n}} upd()</script>
+{% if is_admin %}<script>
+function upd() { const n = document.querySelectorAll('.sel:checked').length; document.getElementById('bulkbar').hidden = !n; document.getElementById('selcount').textContent = n; }
+document.querySelectorAll('.sel').forEach(c => c.addEventListener('change', upd)); upd();
+</script>{% endif %}
 {% endblock %}

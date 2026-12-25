@@ -405,6 +405,8 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
          "owner": p.get("owner", "") if admin else "", "wrote": p.get("wrote", ""), "claims": p.get("claims", "")}
     groups, other = campaigns.fresh(db, cur, *_lead_filter(f), sort=f["sort"])
     ctx = {}
+    if not admin:
+        other = [campaigns.card(c) for c in other]
     if admin:
         ctx = dict(about=campaigns.about(db))
     return render(request, db, "tasks.html", cur=cur, groups=groups, other=other, f=f, sorts=NEW_SORTS,
@@ -502,7 +504,7 @@ def leads(request: Request, country: str = "", signal: str = "", q: str = "",
                       .limit(500)).all()
     countries = sorted({c for (c,) in db.execute(select(Company.country).distinct()).all() if c})
     about = [] if manager else campaigns.about(db)
-    return render(request, db, "leads.html", about=about, cur=campaign, switch=campaigns.switcher(db, done), rows=rows, countries=countries, total=total, sorts=LEAD_SORTS,
+    return render(request, db, "leads.html", about=about, cur=campaign, switch=campaigns.switcher(db, done), rows=[campaigns.card(c) for c in rows], countries=countries, total=total, sorts=LEAD_SORTS,
                   f={"stage": stage, "country": country, "signal": signal,
                                     "q": q, **note_f, "sort": sort, "analyzed": analyzed, "niche": niche,
                                     "campaign": campaign, "owner": owner})

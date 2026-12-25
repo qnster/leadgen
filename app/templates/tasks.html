@@ -22,29 +22,12 @@
 {% for g in groups %}<section class="campaign" id="camp-{{ g.camp.id }}">
   {% if groups|length > 1 %}<h2>{{ _(g.camp.name) }}</h2>{% endif %}
   {% for title, items in g.queues %}{% if items %}{% if title and is_admin %}<h2 class="queue">{{ _(title) }} <span class="muted">{{ items|length }}</span></h2>{% endif %}
-  {% for x in items %}{{ camp_card(x, '/#lead-' ~ x.c.id, mini=is_admin) }}{% endfor %}{% endif %}{% endfor %}
+  {% for x in items %}{{ camp_card(x, '/#lead-' ~ x.c.id, mini=True) }}{% endfor %}{% endif %}{% endfor %}
 </section>{% endfor %}
-{% if other and not is_admin %}<div class="card"><h2>{{ _('Другие лиды') }}</h2>
-  {% for c in other %}<div class="row line"><a href="/leads/{{ c.id }}" class="grow">{{ c.name or c.domain }}</a>{% if c.score %}<span class="pill">{{ _('Сила') }} {{ c.score|round|int }}</span>{% endif %}</div>{% endfor %}</div>{% endif %}
+{% if other and not is_admin %}{% if groups %}<h2>{{ _('Другие лиды') }}</h2>{% endif %}
+  {% for x in other %}{{ camp_card(x, '/#lead-' ~ x.c.id, mini=True) }}{% endfor %}{% endif %}
 {% if not groups and (is_admin or not other) %}<div class="card empty"><b>{{ _('Новых лидов нет') }}</b><div class="muted">{{ 'Новые компании появятся здесь после поиска или загрузки.' if is_admin else _('Когда вам назначат новых, они появятся здесь.') }}</div></div>{% endif %}
-{% if is_admin and groups %}<script>
-// Карточки свёрнуты: клик по строке разворачивает. После сохранения внутри карточки она остаётся открытой
-function foldCard(card, open) {
-  card.classList.toggle('mini', !open);
-  card.querySelector('.lead-name').setAttribute('aria-expanded', open);
-  if (!open) card.querySelectorAll('.card-more').forEach(p => { p.hidden = true; });
-  try { open ? sessionStorage.setItem('openLead', card.id) : sessionStorage.removeItem('openLead'); } catch (e) {}
-}
-document.addEventListener('click', e => {
-  const head = e.target.closest('.can-fold > .lead-head'); if (!head) return;
-  const name = e.target.closest('.lead-name');
-  if (name && (e.ctrlKey || e.metaKey || e.shiftKey)) return;
-  if (!name && (e.target.closest('a,button,input,select,label,summary,details,form,dialog') || String(getSelection()))) return;
-  e.preventDefault(); foldCard(head.parentNode, head.parentNode.classList.contains('mini'));
-});
-document.addEventListener('keydown', e => { if (e.key === ' ' && e.target.matches('.can-fold .lead-name')) { e.preventDefault(); e.target.click(); } });
-try { const c = location.hash && sessionStorage.getItem('openLead') === location.hash.slice(1) && document.getElementById(location.hash.slice(1)); if (c && c.matches('.can-fold')) foldCard(c, true); } catch (e) {}
-</script>{% endif %}
+{% include "_fold.html" %}
 {% if is_admin and team and groups %}<script>
 const boxes = [...document.querySelectorAll('.sel')], box = document.getElementById('assign-box'), form = document.getElementById('assign');
 const chosen = scope => boxes.filter(b => scope === 'all' || (scope === 'free' ? !b.dataset.owner : b.checked));

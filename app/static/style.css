@@ -431,26 +431,7 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 @container (max-width:520px){.camp-card .lead-head:has(.sel)>.grow{flex-basis:calc(100% - 120px)}
   .head-side select.stage{min-width:0;width:0}.head-side .more-btn{flex-shrink:0}}
 /* название компании: не больше двух строк, дальше многоточие */
-.camp-card .lead-name,.leads .lead-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-/* «В работе»: на компьютере таблица, на телефоне карточки */
-.leads-box{padding:0;overflow-x:auto}.leads .head span,.leads .l-num span{display:none}.leads .l-num b{font-weight:inherit}
-@media (max-width:900px){
-  .leads-box{background:none;border:0;box-shadow:none;border-radius:0;overflow:visible}
-  .leads,.leads tbody{display:block}.leads th,.leads td{display:block;padding:0;border:0;min-width:0;text-align:left}
-  .leads tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"sel name num" "sig sig sig" "own own own" "stage stage stage";gap:10px;margin-bottom:10px;padding:14px;background:var(--card);border:1px solid var(--border);border-radius:12px;position:relative}
-  .leads tr:not(:has(.l-sel)){grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name num" "sig sig" "stage stage"}
-  .leads tr:hover td{background:none}
-  .leads tr.head{display:block;padding:0 14px;background:none;border:0}.leads .head th:not(:has(input)){display:none}
-  .leads .head label{display:flex;align-items:center;gap:10px;min-height:32px}.leads .head span{display:inline}.leads .head:not(:has(input)){display:none}
-  .leads tr.group{display:block;padding:4px 0;background:none;border:0}.leads td[colspan]{grid-column:1/-1}
-  .leads .l-sel{grid-area:sel;align-self:center}.leads .l-sel input,.leads .head input{width:20px;height:20px;margin:0}
-  .leads .l-name{grid-area:name;align-self:center}.leads .l-name .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .leads .l-num{grid-area:num;align-self:start;min-width:52px;padding:6px 8px;border-radius:10px;background:var(--bg);text-align:center;line-height:1.15}
-  .leads .l-num b{display:block;font-size:20px;font-weight:700}.leads .l-num span{display:block;font-size:11px;color:var(--muted)}
-  .leads .l-sig{grid-area:sig;padding-right:84px}.leads .l-date{grid-area:sig;justify-self:end;align-self:start}
-  .leads .l-own{grid-area:own}.leads .owner-link select{flex:1;min-height:40px}
-  .leads .l-stage{grid-area:stage}.leads .stage-cell{display:flex;gap:8px;align-items:center}.leads .stage-cell select.stage{flex:1;width:0;min-width:0;max-width:none;min-height:44px;font-size:16px}
-}
+.camp-card .lead-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .sent-kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}.sent-kpi>div{padding:14px 6px;border-radius:10px;background:var(--bg)}
 .sent-kpi b{display:block;font-size:32px;line-height:1.1;font-variant-numeric:tabular-nums}.sent-kpi span{color:var(--muted);font-size:13px}.sent-table td{vertical-align:middle}
 .mark-signal select{flex:1 1 220px;min-width:0;max-width:100%;text-overflow:ellipsis}
@@ -485,3 +466,5 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .note-btn:not(.mic-btn).has::after{background:var(--bad);opacity:1}.note-btn:not(.mic-btn).has.own::after{background:var(--ok)}
 .note-kinds .call-file{flex:none;width:44px;min-height:44px;padding:0;border:0;background:none;color:var(--muted);align-self:center}.note-kinds .call-file:hover{color:var(--accent)}
 .filter-grid .check{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;cursor:pointer}.check input{width:20px;height:20px;min-height:0;margin:0;flex:none}.check .dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}.check .dot.own{background:var(--ok)}
+.pick-all{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding-left:14px;cursor:pointer}
+@container (max-width:520px){.camp-card .head-side select.stage{padding-left:8px;padding-right:22px}.camp-card .head-side{gap:6px}}

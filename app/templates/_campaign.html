@@ -22,16 +22,17 @@
 {%- endmacro %}
 
 {# Лид: сверху название и статус, слева текст, справа контакты с галочками. За «⋯»: о компании, сигналы, другой текст #}
-{% macro camp_card(x, next, index=None, open=False, repeat=None, mini=False) -%}
+{% macro camp_card(x, next, index=None, open=False, repeat=None, mini=False, flag='') -%}
 {% set c = x.c %}{% set d = x.d %}{% set b = x.b %}{% set s = b.top %}{% set a = d.about or {} %}{% set h = d.head or {} %}{% set voice = voice_of(c) %}{% macro day(t) %}{{ t[8:10] }}.{{ t[5:7] }}.{{ t[:4] }}{% endmacro %}
 <div class="lead-card camp-card{{ ' can-fold mini' if mini }}" id="lead-{{ c.id }}">
   <div class="lead-head">
-    {% if is_admin and team and path == '/' %}<input type="checkbox" class="sel" name="ids" value="{{ c.id }}" form="assign" data-owner="{{ c.owner_id or '' }}" autocomplete="off" aria-label="Выбрать {{ c.name or c.domain }}">{% endif %}
+    {% if is_admin and mini and (team or path != '/') %}<input type="checkbox" class="sel" name="ids" value="{{ c.id }}" form="{{ 'assign' if path == '/' else 'bulk' }}" data-owner="{{ c.owner_id or '' }}" autocomplete="off" aria-label="Выбрать {{ c.name or c.domain }}">{% endif %}
     <div class="strength {{ c.tier or 'C' }}" title="{{ _('Сила сигналов, максимум 100') }}"><b>{{ b.total|round|int }}</b><span>{{ _('сила') }}</span></div>
     <div class="grow">
       <a href="/leads/{{ c.id }}" class="lead-name" title="{{ c.name or c.domain }}"{% if mini %} role="button" aria-expanded="false"{% endif %}>{{ c.name or c.domain }}</a>
       <div class="small muted">{{ [d.city, _('{n} чел.', n=_(d.size)) if d.size]|select|join(' · ') }}</div>
       {% if repeat %}<span class="pill warn">{{ _('пора повторить · писали') }} {{ repeat.strftime('%d.%m') }}</span>{% endif %}
+      {% if flag %}<span class="pill warn">{{ _(flag) }}</span>{% endif %}
       {% if d.reject %}<div class="small bad-text">{{ _('Отсеяли:') }} {{ _(d.reject) }}</div>{% endif %}
       {% if d.court_url %}<div class="small bad-text">{{ _('Возможна защита от кредиторов:') }} <a href="{{ d.court_url }}" target="_blank" rel="noopener">{{ _('проверить ↗') }}</a></div>{% endif %}
     </div>
