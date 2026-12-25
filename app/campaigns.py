@@ -65,9 +65,6 @@ SINGLE_MANUAL = 60                                      # одна свежая 
 GROUP = {**dict.fromkeys(("dev_hire", "system_hire", "process_hire"), "system"), "manual_hire": "manual", "ops_hire": "manual",
          "manual_site": "manual", "new_ops_head": "people", "job_change": "people", "dept_growth": "growth", "geo_expansion": "growth",
          "new_site": "growth", "fleet_growth": "growth", "acquisition": "growth", "competitor_engaged": "talk", "topic_engaged": "talk"}
-# Это видно только в LinkedIn и в отзывах, а собирать их автоматически нельзя: отмечает человек. Тип → куда смотреть
-MARKS = {"ops_complaints": "reviews", "new_ops_head": "people", "job_change": "people", "system_hire": "jobs", "dept_growth": "people", "geo_expansion": "jobs",
-         "competitor_engaged": "posts", "topic_engaged": "posts", "rfp": "posts"}
 RELIABILITY = {"origin": 1.0, "retold": 0.8, "headline": 0.5, "undated": 0.5}
 # Сила (0–100): часть → (название, максимум). Главное — точный подтверждённый сигнал
 PARTS = {"demand": ("Сигнал", 50), "second": ("Второй сигнал", 15), "ads": ("Реклама", 15), "contact": ("Контакт", 10),
@@ -311,10 +308,25 @@ def search_url(company: Company) -> str:
     return "https://www.linkedin.com/search/results/people/?keywords=" + quote_plus(f"{who} {company.name or company.domain}")
 
 
+def hires(company: Company) -> list[dict]:
+    """Кого нанимают: слова из вакансии и ссылка. Открытые и свежие сверху, одна ссылка — одна строка."""
+    out, seen = [], set()
+    rows = [s for s in company.signals if s.type in VACANCY or s.type == "hiring_any"]
+    for s in sorted(rows, key=lambda s: (s.type == "hiring_any", (s.detail or {}).get("open") is False, _age(s))):
+        d, url = s.detail or {}, s.evidence_url if (s.evidence_url or "").startswith(("https://", "http://")) else ""
+        who = "" if s.type == "hiring_any" else (d.get("quote_ru") or d.get("quote") or SIGNAL_LABELS.get(s.type, s.type))
+        if (url or who) in seen or not (url or who):
+            continue
+        seen.add(url or who)
+        out.append({"who": who, "url": url, "count": int(d.get("count") or 0), "closed": d.get("open") is False,
+                    "at": "" if d.get("undated") or not s.detected_at else s.detected_at.isoformat()})
+    return out
+
+
 def card(company: Company) -> dict:
     rows = contacts(company)
     return {"c": company, "d": data(company), "b": breakdown(company), "links": _links(company), "search": search_url(company),
-            "facts": facts(company), "contacts": rows, "texts": variants(company)}
+            "facts": facts(company), "contacts": rows, "texts": variants(company), "hires": hires(company)}
 
 
 REPEAT_DAYS = 7
@@ -410,8 +422,8 @@ def overview(db: Session, camp: dict) -> dict:
         if r[2] and r[0] != "disqualified":
             main[r[2]] = main.get(r[2], 0) + 1
     signals = [{"type": t, "w": w, "points": round(w / 100 * PARTS["demand"][1]), "icon": SIGNAL_ICONS.get(t, "•"), "n": main.get(t, 0),
-                "by": "программа (Apify) или вы" if t in ("ops_complaints", "competitor_engaged", "topic_engaged") else "отмечаете вы" if t in ONLY_HUMAN else "считает программа" if t == "paid_manual"
-                      else "поиск или вы" if t in MARKS else "находит поиск"}
+                "by": "программа (Apify)" if t in ("ops_complaints", "competitor_engaged", "topic_engaged") else "пока не собираем" if t in ONLY_HUMAN else "считает программа" if t == "paid_manual"
+                      else "находит поиск"}
                for t, w in sorted(camp["reasons"].items(), key=lambda x: -x[1])]
     return {"total": len(rows), "rejected": sum(r[0] == "disqualified" for r in rows), "started": len(rows) - len(new) - sum(r[0] == "disqualified" for r in rows),
             "first": sum(r[1] == "A" for r in sized), "second": sum(r[1] == "B" for r in sized),

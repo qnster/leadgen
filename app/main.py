@@ -129,7 +129,7 @@ from .people import people_of as _people_of  # noqa: E402
 from . import campaigns as campaigns_mod  # noqa: E402
 from . import paid as paid_mod  # noqa: E402
 templates.env.globals.update(voice_of=paid_mod.voice, people_of=_people_of, ALL_CAMPAIGNS=campaigns_mod.all_campaigns,
-                             campaign_of=campaigns_mod.get, CAMP_CHECKS=campaigns_mod.CHECKS, CAMP_PARTS=campaigns_mod.PARTS, CAMP_MARKS=campaigns_mod.MARKS,
+                             campaign_of=campaigns_mod.get, CAMP_CHECKS=campaigns_mod.CHECKS, CAMP_PARTS=campaigns_mod.PARTS,
                              CONTACT_LABELS=campaigns_mod.CONTACT_LABELS, CONTACT_KINDS=campaigns_mod.CONTACT_KINDS)
 from . import texts as texts_mod  # noqa: E402
 from . import team as team_mod  # noqa: E402
@@ -854,35 +854,6 @@ def lead_check(request: Request, cid: int, key: str = Form(...), value: str = Fo
     return back(request, next if next.startswith("/") and not next.startswith("//") else "/",
                 f"{c.name}: сохранено, сила {c.score:.0f}")
 
-
-@app.post("/leads/{cid}/signal", dependencies=[Depends(auth)])
-def lead_signal(request: Request, cid: int, type: str = Form(""), url: str = Form(""), remove: int = Form(0), next: str = Form("/"),
-                db: Session = Depends(get_db)):
-    """Сигнал, который человек увидел в LinkedIn. Отмеченный по ошибке можно убрать."""
-    from .collectors.common import add_signal
-    from .models import Signal
-    c = db.get(Company, cid)
-    to = next if next.startswith("/") and not next.startswith("//") else "/"
-    if not c or not campaigns_mod.get(c.campaign):
-        return back(request, "/", "Лид не найден")
-    if remove:
-        s = db.get(Signal, remove)
-        if s and s.company_id == cid and (s.detail or {}).get("by") == "me":
-            db.delete(s)
-    elif type in campaigns_mod.MARKS:
-        url = url.strip()[:500]
-        url = url if url.startswith(("https://", "http://")) else None
-        for old in [s for s in c.signals if s.type == type and (s.detail or {}).get("by") == "me"]:
-            db.delete(old)
-        db.flush()
-        add_signal(db, c, type, SIGNAL_LABELS[type], {"verified": True, "source_kind": "origin", "by": "me", "open": type == "system_hire"}, url, 0.8)
-    else:
-        return back(request, to)
-    db.flush()
-    db.refresh(c, ["signals"])
-    campaigns_mod.apply(c)
-    db.commit()
-    return back(request, to, f"{c.name}: сохранено, сила {c.score:.0f}")
 
 
 def _camp_update(c: Company, **fields) -> None:

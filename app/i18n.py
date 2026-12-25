@@ -93,12 +93,8 @@ _TABLE = """
 ЛПР обсуждает нашу тему | Decision maker discusses our topic | Karar verici konumuz hakkında yazıyor
 Новый руководитель: CEO, COO, CTO, CIO или CMO | New executive: CEO, COO, CTO, CIO or CMO | Yeni yönetici: CEO, COO, CTO, CIO veya CMO
 Ручной труд не справляется: ищут нескольких людей или вакансия висит дольше 30 дней | Manual work is not keeping up: several people wanted or the job is open for over 30 days | Elle yapılan iş yetişmiyor: birkaç kişi aranıyor veya ilan 30 günden uzun süredir açık
-Увидели сигнал в LinkedIn или отзывах? | Saw a signal on LinkedIn or in reviews? | LinkedIn'de veya yorumlarda sinyal gördünüz mü?
 В свежих отзывах жалуются на хаос в работе | Recent reviews complain about messy operations | Yeni yorumlarda işleyiş karmaşasından şikayet var
-Отзывы в сообщении не упоминайте: спросите мягко, как у них устроен приём заявок | Do not mention the reviews: ask gently how they handle requests | Mesajda yorumlardan bahsetmeyin: talepleri nasıl aldıklarını nazikçe sorun
-Жалобы отмечайте, если за 3 месяца их две и больше: не отвечают, потеряли заказ или бронь, путаница между менеджерами | Mark complaints if there are two or more in 3 months: no reply, lost order or booking, managers mixing things up | 3 ayda iki veya daha fazla şikayet varsa işaretleyin: yanıt yok, kayıp sipariş veya rezervasyon, yöneticiler arasında karışıklık
 Отметить | Mark | İşaretle
-обычный найм баллов не даёт | ordinary hiring gives no points | sıradan işe alım puan vermez
 Заявки принимают вручную | Requests handled by hand | Talepler elle alınıyor
 Проверить | Check | Kontrol et
 Убрать | Remove | Kaldır
@@ -106,7 +102,13 @@ _TABLE = """
 вакансий: {n} | open jobs: {n} | açık ilan: {n}
 последняя {d} | last seen {d} | son görülme {d}
 последний {d} | last post {d} | son paylaşım {d}
-отметили вы | marked by you | siz işaretlediniz
+Все вакансии: {n} | All vacancies: {n} | Tüm ilanlar: {n}
+Открыть вакансию | Open the vacancy | İlanı aç
+закрыта | closed | kapandı
+Посмотреть вакансии в LinkedIn | See vacancies on LinkedIn | LinkedIn'de ilanlara bak
+пока не собираем | not collected yet | henüz toplanmıyor
+программа (Apify) | the program (Apify) | program (Apify)
+Жалобы клиентов | Customer complaints | Müşteri şikayetleri
 на сайте нет соцсетей | no social media on the website | sitede sosyal medya yok
 нужно посмотреть | needs a look | bakılması gerekiyor
 Инвестиции в новостях | Investment in the news | Haberlerde yatırım
@@ -171,7 +173,6 @@ _TABLE = """
 Есть запись менеджера | Has a manager's note | Yönetici notu var
 Есть жалобы клиентов | Has customer complaints | Müşteri şikayeti var
 Перевод ещё не подключён | Translation is not connected yet | Çeviri henüz bağlı değil
-В сообщении клиенту отзывы не упоминайте. | Do not mention reviews in your message. | Mesajınızda yorumlardan bahsetmeyin.
 не отвечают | no reply | cevap vermiyorlar
 потеряли заказ или бронь | lost order or booking | kaybolan sipariş veya rezervasyon
 путаница между сотрудниками | staff confusion | çalışanlar arasında karışıklık

@@ -106,7 +106,13 @@
       rows.push({at: n.at, text: n.text, secs: n.secs, kind: n.kind, server: n.sent && n.sid, state: [!n.sent && T.problems[n.problem], T.cuts[n.state]].filter(Boolean).join(' · '),
         play: (n.audio || n.parts) && (() => voice(n)), remove: n.rec ? null : () => hide(n)});
     }
-    list.replaceChildren(...rows.filter(r => box.dataset.mode !== 'rec' || r.play).sort((a, b) => b.at - a.at).map(row));
+    const all = rows.filter(r => box.dataset.mode !== 'rec' || r.play).sort((a, b) => b.at - a.at);
+    const claim = r => /^(Google|Şikayetvar)/.test(r.src || ''), claims = all.filter(claim), was = list.querySelector('.note-claims')?.open;
+    list.replaceChildren(...all.filter(r => !claim(r)).map(row));
+    if (claims.length) {                          // жалобы одной строкой, развернуть можно нажатием
+      const fold = el('details', 'note-claims'), sum = el('summary', '', T.claims + ': '); sum.append(el('b', '', claims.length));
+      fold.open = !!was; fold.append(sum, ...claims.map(row)); list.prepend(fold);
+    }
   }
 
   async function voice(n) {                       // из телефона, а если место уже освободили — с сервера

@@ -434,7 +434,6 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .camp-card .lead-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .sent-kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}.sent-kpi>div{padding:14px 6px;border-radius:10px;background:var(--bg)}
 .sent-kpi b{display:block;font-size:32px;line-height:1.1;font-variant-numeric:tabular-nums}.sent-kpi span{color:var(--muted);font-size:13px}.sent-table td{vertical-align:middle}
-.mark-signal select{flex:1 1 220px;min-width:0;max-width:100%;text-overflow:ellipsis}
 /* страница «Кампании» */
 .camp-pick{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}.camp-pick a{display:flex;align-items:center;gap:10px;flex:1 1 220px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);color:var(--text);font-weight:500}
 .camp-pick a span{font-size:22px;line-height:1}.camp-pick a.active{border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}.camp-pick a:hover{text-decoration:none;border-color:var(--accent)}
@@ -468,3 +467,6 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .filter-grid .check{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;cursor:pointer}.check input{width:20px;height:20px;min-height:0;margin:0;flex:none}.check .dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}.check .dot.own{background:var(--ok)}
 .pick-all{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding-left:14px;cursor:pointer}
 @container (max-width:520px){.camp-card .head-side select.stage{padding-left:4px;padding-right:16px}.camp-card .head-side{gap:4px}.camp-card .head-side .more-btn{width:36px;min-width:36px;padding-left:0;padding-right:0}}
+.hires summary{cursor:pointer;list-style:none}.hires summary::-webkit-details-marker{display:none}.hires summary .grow::after{content:'▾';margin-left:8px;color:var(--muted)}.hires[open] summary .grow::after{content:'▴'}
+.hire{padding:6px 0 6px 30px;overflow-wrap:anywhere}
+.note-claims summary{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:var(--bg);cursor:pointer;list-style:none}.note-claims summary::-webkit-details-marker{display:none}.note-claims summary::after{content:'▾';margin-left:auto;color:var(--muted)}.note-claims[open] summary::after{content:'▴'}
