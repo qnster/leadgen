@@ -23,13 +23,13 @@
   </ol></section>
 {% if ins.checked or ins.ads_checked %}<section class="card ins" id="insights"><h2>Что узнали через API</h2>
   <p class="ins-text">{{ ins.text }}</p>
-  <div class="ins-nums"><div><b>{{ ins.checked }} из {{ ins.total }}</b>проверено</div><div><b>{{ ins.reviewed }}</b>с отзывами Google</div><div><b>{{ ins.avg or '–' }}</b>средняя оценка</div><div><b>{{ ins.claims }}</b>жалоб на Şikayetvar</div><div><b>{{ ins.hot }}</b>с повторными жалобами</div><div><b>{{ ins.ads }}</b>с рекламой Meta</div></div>
+  <div class="ins-nums"><div><b>{{ ins.checked }} из {{ ins.total }}</b>проверено</div><div><b>{{ ins.reviewed }}</b>с отзывами Google</div><div><b>{{ ins.avg or '–' }}</b>средняя оценка</div><div><b>{{ ins.claims }}</b>жалоб на Şikayetvar, спросили {{ ins.asked }}</div><div><b>{{ ins.hot }}</b>с повторными жалобами</div><div><b>{{ ins.ads }}</b>с рекламой Meta</div></div>
   {% if ins.reviews %}<h3>Настроение: {{ ins.mood }}</h3><div class="mood" role="img" aria-label="Хороших {{ ins.pos }}, средних {{ ins.mid }}, плохих {{ ins.neg }}">{% if ins.pos %}<i class="g" style="flex:{{ ins.pos }}"></i>{% endif %}{% if ins.mid %}<i class="m" style="flex:{{ ins.mid }}"></i>{% endif %}{% if ins.neg %}<i class="b" style="flex:{{ ins.neg }}"></i>{% endif %}</div>
   <p class="small muted">Отзывы за год: хороших {{ ins.pos }}, средних {{ ins.mid }}, плохих {{ ins.neg }}</p>{% endif %}
   {% if ins.topics %}<h3>На что жалуются</h3><div class="chips">{% for t, n in ins.topics %}<span>{{ t }} · {{ n }}</span>{% endfor %}</div>{% endif %}
   {% if ins.examples %}<h3>Примеры жалоб</h3>{% for v in ins.examples %}<div class="voice bad"><div class="small muted"><a href="/leads/{{ v.id }}">{{ v.name }}</a> · {{ v.src }} · {{ v.at }}{% for t in v.topics %} · {{ t }}{% endfor %}</div><p>{{ (v.ru or v.text)|truncate(220) }}</p>{% if v.url %}<a class="small" href="{{ v.url }}" target="_blank" rel="noopener noreferrer">Открыть отзыв ↗</a>{% endif %}</div>{% endfor %}{% endif %}
   {% if ins.ad_examples %}<h3>Кто рекламируется в Facebook и Instagram</h3><ul class="small">{% for a in ins.ad_examples %}<li><a href="/leads/{{ a.id }}">{{ a.name }}</a>: объявлений {{ a.live }}{{ '+' if a.live and a.live >= 10 }}, дней {{ a.days }}{% if a.manual %}, заявки вручную{% endif %}</li>{% endfor %}</ul>{% endif %}
-  <h3>Комментарии ЛПР в LinkedIn</h3>{% if ins.talk %}{% for t in ins.talk %}<div class="voice"><div class="small muted"><a href="/leads/{{ t.id }}">{{ t.name }}</a> · {{ t.themes|join(', ') }} · комментариев {{ t.comments }}, лайков {{ t.likes }}</div>{% if t.said %}<p>{{ t.said }}</p>{% endif %}{% if t.url %}<a class="small" href="{{ t.url }}" target="_blank" rel="noopener noreferrer">Открыть пост ↗</a>{% endif %}</div>{% endfor %}{% else %}<p class="small muted">{{ 'Реакций на нашу тему не нашли.' if ins.talk_checked else 'Не проверяли: в лидах нет личных страниц ЛПР.' }}</p>{% endif %}
+  {% if ins.talk %}<h3>Комментарии ЛПР в LinkedIn</h3>{% for t in ins.talk %}<div class="voice"><div class="small muted"><a href="/leads/{{ t.id }}">{{ t.name }}</a> · {{ t.themes|join(', ') }} · комментариев {{ t.comments }}, лайков {{ t.likes }}</div>{% if t.said %}<p>{{ t.said }}</p>{% endif %}{% if t.url %}<a class="small" href="{{ t.url }}" target="_blank" rel="noopener noreferrer">Открыть пост ↗</a>{% endif %}</div>{% endfor %}{% endif %}
 </section>{% endif %}
 <section class="card paid" id="apify"><h2>Отзывы и реклама (Apify)</h2>
   <p class="small muted">Отзывы Google Карт, жалобы Şikayetvar и реклама Facebook и Instagram. Две похожие жалобы за 3 месяца (на Şikayetvar за 30 дней) дают сигнал «{{ SIGNAL_LABELS.ops_complaints }}».</p>
@@ -40,12 +40,7 @@
   {% else %}{% if paid.last %}<p>{{ paid.last.at }}: проверено {{ paid.last.checked }}. Нашли на карте {{ paid.last.places }}, с отзывами {{ paid.last.with_reviews }}, на Şikayetvar {{ paid.last.brands }}, <b>с жалобами {{ paid.last.complaints }}</b>, реклама Meta у {{ paid.last.ads }} из {{ paid.last.ads_checked }}.{% if paid.last.spent is not none %} Потрачено ${{ '%.2f'|format(paid.last.spent) }}.{% endif %}</p>{% for e in paid.last.errors %}<p class="small bad-text">{{ e }}</p>{% endfor %}{% endif %}
     {% if running %}<p class="small muted">Сейчас идёт другая проверка. Обновите страницу через несколько минут.</p>
     {% elif paid.left %}<form method="post" action="/runs/apify"><button class="primary">Проверить {{ paid.left }} лидов</button> <span class="small muted">примерно $0,01 за лида, больше $5 в месяц не потратит</span></form>
-    {% else %}<p class="small muted">Все лиды проверены. Повтор через 30 дней.</p>{% endif %}
-    <details class="li-run"><summary>Комментарии и лайки ЛПР в LinkedIn</summary>
-      <p class="small muted">Программа смотрит, о чём пост, и сохраняет только тему, число реакций, ссылку и короткую вырезку, если ЛПР сам написал по теме. LinkedIn запрещает такой сбор, поэтому сам он не запускается.</p>
-      {% if paid.li_last %}<p class="small">{{ paid.li_last.at }}: проверено ЛПР {{ paid.li_last.checked }}, реагируют на нашу тему {{ paid.li_last.found }}.</p>{% endif %}
-      {% if running %}<p class="small muted">Сейчас идёт другая проверка.</p>{% elif paid.li_left %}<form method="post" action="/runs/apify_li"><button>Проверить {{ [25, paid.li_left]|min }} ЛПР</button> <span class="small muted">не больше $1</span></form>
-      {% else %}<p class="small muted">Сейчас проверять некого: нужны лиды с личной страницей ЛПР в LinkedIn.</p>{% endif %}</details>{% endif %}
+    {% else %}<p class="small muted">Все лиды проверены. Повтор через 30 дней.</p>{% endif %}{% endif %}
 </section>
 <div class="filter-cards">
   <section class="card yes"><h2>✓ Кого берём</h2><ul>{% for i in k.requirements %}<li>{{ i }}</li>{% endfor %}</ul></section>

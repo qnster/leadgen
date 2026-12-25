@@ -27,7 +27,8 @@ PLACES, REVIEWS = "compass~crawler-google-places", "compass~google-maps-reviews-
 COMMENTS, REACTIONS = "harvestapi~linkedin-profile-comments", "harvestapi~linkedin-profile-reactions"
 SIKAYET, META = "tamgadev~sikayetvar-monitor", "automation-lab~facebook-ads-library"
 BATCH, AGAIN_DAYS, WINDOW = 40, 30, 90                      # лидов в порции; повтор не раньше; жалобы за сколько дней дают сигнал
-YEAR_REVIEWS, SHAPE = 15, 2                                 # отзывов на лида за год; версия данных: подняли — спросим заново
+YEAR_REVIEWS = 15                                          # отзывов на лида за год
+SHAPE = {"reviews": 2, "sikayet": 3}                        # версия данных: подняли — спросим заново
 LEAD_USD = 0.024                                            # самое большее на одного лида
 KEEP = 0.3                                                  # столько долларов месячного лимита не трогаем
 TOPICS = {
@@ -134,7 +135,7 @@ def summary(rows: list[dict], url: str) -> dict:
         r["topics"], r["also"] = topics(r["text"]), also(r["text"])
     hits = [r for r in bad if r["topics"] and r["at"] >= edge]
     count = {k: sum(k in r["topics"] + r["also"] for r in bad) for k in (*TOPICS, *MINOR)}
-    out = {"v": len(hits) >= 2, "r": SHAPE, "n": len(rows), "bad": len(bad), "hits": len(hits), "url": url,
+    out = {"v": len(hits) >= 2, "n": len(rows), "bad": len(bad), "hits": len(hits), "url": url,
            "topics": [k for k in TOPICS if any(k in r["topics"] for r in hits)], "about": {k: n for k, n in count.items() if n},
            "pos": sum(r["stars"] >= 4 for r in rows), "neg": sum(r["stars"] <= 2 for r in rows)}
     if rows:
@@ -161,7 +162,7 @@ def google(jobs: list[dict]) -> dict[int, dict]:
                 places[j["id"]] = {"id": r["placeId"], "url": r.get("url"), "n": r.get("reviewsCount") or 0}
     for j in jobs:
         if j["id"] not in places:
-            out[j["id"]] = {"v": None, "none": True, "r": SHAPE}   # места нет или на карте другой сайт: чужие отзывы не берём
+            out[j["id"]] = {"v": None, "none": True}   # места нет или на карте другой сайт: чужие отзывы не берём
     with_reviews = {p["id"]: cid for cid, p in places.items() if p["n"]}
     found: dict[int, list] = {}
     if with_reviews:
@@ -176,23 +177,33 @@ def google(jobs: list[dict]) -> dict[int, dict]:
     return out
 
 
-def brand(name: str, domain: str) -> str | None:
-    """Страница бренда на Şikayetvar. Берём, только если имя совпадает с доменом: иначе легко взять чужие жалобы."""
-    root, words = re.sub(r"[^a-z0-9]", "", domain.split(".")[0]), re.findall(r"[a-z0-9]+", fold(name))
+LEGAL = set("a s as ltd sti limited sirketi anonim san sanayi tic ticaret ve ic dis ihracat ithalat ihr ith inc llc co".split())
+
+
+def brands(name: str, domain: str) -> list[str]:
+    """Как компания может называться на Şikayetvar: имя, равное домену, и полное имя без «Ltd. Şti.».
+    Одно слово, не равное домену, не берём: под ним легко окажется другая компания."""
+    clean = fold(re.sub(r"\(.*?\)", " ", name)).replace("a.s.", " ").replace("&", " ")
+    words, root = re.findall(r"[a-z0-9]+", clean), re.sub(r"[^a-z0-9]", "", domain.split(".")[0])
+    out = []
     for n in range(1, min(4, len(words)) + 1):
-        if "".join(words[:n]) == root and len(root) >= 5 and not all(w in GENERIC for w in words[:n]):
-            return "-".join(words[:n])
-    return None
+        if "".join(words[:n]) == root and len(root) >= 4:
+            out.append("-".join(words[:n]))
+    full = [w for w in words if w not in LEGAL]
+    if len(full) >= 2:
+        out.append("-".join(full[:5]))
+    return list(dict.fromkeys(out))
 
 
 def sikayetvar(jobs: list[dict]) -> dict[int, dict]:
-    out, slugs = {}, {}
+    out, slugs, mine = {}, {}, {}
     for j in jobs:
-        slug = brand(j["name"], j["domain"])
-        if slug and slug not in slugs:
-            slugs[slug] = j["id"]
+        names = [x for x in brands(j["name"], j["domain"]) if x not in slugs]
+        slugs.update(dict.fromkeys(names, j["id"]))
+        if names:
+            mine[j["id"]] = names
         else:
-            out[j["id"]] = {"v": None, "none": True, "r": SHAPE}
+            out[j["id"]] = {"v": None, "none": True}
     if not slugs:
         return out
     found: dict[int, list] = {}
@@ -200,10 +211,12 @@ def sikayetvar(jobs: list[dict]) -> dict[int, dict]:
                                  "weeklyDigest": False}, 0.15, fields="brand,title,body,createdAt,brandResponseHours,url"):
         if r.get("brand") in slugs and r.get("createdAt"):
             found.setdefault(slugs[r["brand"]], []).append(r)
-    for slug, cid in slugs.items():
+    for cid, names in mine.items():
         rows = found.get(cid, [])
+        page = rows[0]["brand"] if rows else names[0]
         out[cid] = summary([{"at": r["createdAt"][:10], "text": f"{r.get('title') or ''}. {r.get('body') or ''}", "stars": 1,
-                             "url": r.get("url")} for r in rows], f"https://www.sikayetvar.com/{slug}")
+                             "url": r.get("url")} for r in rows], f"https://www.sikayetvar.com/{page}")
+        out[cid]["asked"] = names
         slow = [float(r["brandResponseHours"]) for r in rows if r.get("brandResponseHours") is not None]
         if slow:
             out[cid]["reply_h"] = round(sorted(slow)[len(slow) // 2])
@@ -303,8 +316,8 @@ def missing(c: Company) -> set[str]:
     """Чего о лиде ещё не спрашивали за последние 30 дней."""
     edge, d = f"{utcnow() - timedelta(days=AGAIN_DAYS):%Y-%m-%d}", campaigns.data(c)
     f, soc = d.get("facts") or {}, d.get("socials") or {}
-    old = lambda x: x.get("r") != SHAPE or x.get("at", "") < edge
-    out = {k for k in ("reviews", "sikayet") if old(f.get(k) or {})}
+    old = lambda k, x: x.get("r") != SHAPE[k] or x.get("at", "") < edge
+    out = {k for k in SHAPE if old(k, f.get(k) or {})}
     if (soc.get("facebook") or soc.get("instagram")) and (d.get("paid_at") or "") < edge:
         out.add("ads_meta")
     return out
@@ -328,7 +341,7 @@ def save(db: Session, cid: int, out: dict) -> None:
     camp, day = dict(campaigns.data(c)), f"{utcnow():%Y-%m-%d}"
     have = dict(camp.get("facts") or {})
     for key, fact in out.items():
-        have[key] = {**fact, "at": day, "src": "apify", "paid_at": day}
+        have[key] = {**fact, "r": SHAPE.get(key), "at": day, "src": "apify", "paid_at": day}
     c.audit = {**(c.audit or {}), "camp": {**camp, "facts": have}}
     for key in ("reviews", "sikayet"):
         if key not in out:
@@ -480,6 +493,7 @@ def insights(db: Session, camp: dict) -> dict:
     f = {c.id: campaigns.facts(c) for c in rows}
     has = lambda key: [c for c in rows if f[c.id][key].get("src") == "apify"]
     rev, sik, ads, talk = (has(k) for k in ("reviews", "sikayet", "ads_meta", "talk"))
+    rev, sik = ([c for c in cs if f[c.id][k].get("r") == SHAPE[k]] for k, cs in (("reviews", rev), ("sikayet", sik)))   # старые данные без оценок не считаем
     num = lambda cs, key, field: sum(f[c.id][key].get(field) or 0 for c in cs)
     n, pos, neg = num(rev, "reviews", "n"), num(rev, "reviews", "pos"), num(rev, "reviews", "neg")
     claims = num(sik, "sikayet", "n")
@@ -493,7 +507,7 @@ def insights(db: Session, camp: dict) -> dict:
     out = {"total": len(rows), "checked": len(rev), "places": sum(bool(f[c.id]["reviews"].get("place")) for c in rev),
            "reviewed": sum(bool(f[c.id]["reviews"].get("n")) for c in rev), "reviews": n, "pos": pos, "neg": neg, "mid": n - pos - neg,
            "avg": round(sum((f[c.id]["reviews"].get("avg") or 0) * (f[c.id]["reviews"].get("n") or 0) for c in rev) / n, 1) if n else None,
-           "claims": claims, "mood": mood(pos, neg + claims, n + claims), "topics": tops,
+           "claims": claims, "asked": sum(not f[c.id]["sikayet"].get("none") for c in sik), "sik_checked": len(sik), "mood": mood(pos, neg + claims, n + claims), "topics": tops,
            "ads_checked": len(ads), "ads": len(live), "big": sum(campaigns.big_ads({**f[c.id], "ads_google": {"v": None}}) for c in live),
            "paid_manual": sum(f[c.id]["intake"]["v"] is True for c in live), "talk_checked": len(talk),
            "talk": [{"id": c.id, "name": c.name or c.domain, **f[c.id]["talk"]} for c in talk if f[c.id]["talk"]["v"]][:5]}
