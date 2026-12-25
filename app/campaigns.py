@@ -138,6 +138,8 @@ def _reasons(company: Company, camp: dict) -> list[tuple[float, object]]:
             w = camp["reasons"][s.type]
             if s.type == "manual_hire" and not busy:
                 w = SINGLE_MANUAL
+            if d.get("by") == "linkedin":                   # комментарий сильнее лайка, несколько реакций сильнее одной
+                w *= (1.4 if d.get("comments") else 1) * (1.2 if (d.get("comments") or 0) + (d.get("likes") or 0) >= 3 else 1)
             v = w * RELIABILITY.get(d.get("source_kind"), 0.5) * _freshness(s)
             if v > 0:
                 out.append((v, s))
@@ -148,7 +150,7 @@ def facts(company: Company) -> dict:
     """Проверки лида: {ключ: {v, by, ...}}. Ответ человека важнее автоматического. v: true, false, "hint" или None."""
     d = data(company)
     auto, mine = d.get("facts") or {}, d.get("checks") or {}
-    out = {k: dict(auto.get(k) or {"v": None}) for k in ("ads_meta", "ads_google", "social_active", "investment", "court", "sanctions", "intake", "reviews", "sikayet")}
+    out = {k: dict(auto.get(k) or {"v": None}) for k in ("ads_meta", "ads_google", "social_active", "investment", "court", "sanctions", "intake", "reviews", "sikayet", "talk")}
     for k in CHECKS:
         if isinstance(mine.get(k), bool):
             out[k] = {"v": mine[k], "by": "me"}
@@ -168,6 +170,12 @@ def breakdown(company: Company) -> dict:
         if other:
             parts["second"] = round(min(PARTS["second"][1], other[0] * .2), 1)
             lines.append((SIGNAL_LABELS.get(other[1].type, other[1].type), round(parts["second"])))
+    talk = next(((v, x) for v, x in reasons[1:] if GROUP.get(x.type) == "talk"), None)
+    if talk and other and talk[1] is not other[1]:              # интерес ЛПР к теме усиливает любой другой сигнал
+        extra = round(min(PARTS["second"][1] - parts["second"], talk[0] * .2), 1)
+        if extra > 0:
+            parts["second"] = round(parts["second"] + extra, 1)
+            lines.append((SIGNAL_LABELS[talk[1].type], round(extra)))
     hired = max([int((s.detail or {}).get("count") or 0) for s in company.signals
                  if s.type == "hiring_any" and _freshness(s) > 0] or [0])
     if not hired and any(s.type in VACANCY for _, s in reasons):   # повод сам и есть вакансия
@@ -202,7 +210,7 @@ def apply(company: Company) -> None:
         company.tier = "B" if b["total"] >= camp["second"] else "C"
 
 
-RULES = 2                                                # подняли — сервер при запуске пересчитает всех лидов
+RULES = 3                                                # подняли — сервер при запуске пересчитает всех лидов
 
 
 def rescore(db: Session) -> int:
@@ -402,7 +410,7 @@ def overview(db: Session, camp: dict) -> dict:
         if r[2] and r[0] != "disqualified":
             main[r[2]] = main.get(r[2], 0) + 1
     signals = [{"type": t, "w": w, "points": round(w / 100 * PARTS["demand"][1]), "icon": SIGNAL_ICONS.get(t, "•"), "n": main.get(t, 0),
-                "by": "программа (Apify) или вы" if t == "ops_complaints" else "отмечаете вы" if t in ONLY_HUMAN else "считает программа" if t == "paid_manual"
+                "by": "программа (Apify) или вы" if t in ("ops_complaints", "competitor_engaged", "topic_engaged") else "отмечаете вы" if t in ONLY_HUMAN else "считает программа" if t == "paid_manual"
                       else "поиск или вы" if t in MARKS else "находит поиск"}
                for t, w in sorted(camp["reasons"].items(), key=lambda x: -x[1])]
     return {"total": len(rows), "rejected": sum(r[0] == "disqualified" for r in rows), "started": len(rows) - len(new) - sum(r[0] == "disqualified" for r in rows),

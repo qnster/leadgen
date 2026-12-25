@@ -99,6 +99,7 @@
         <button name="value" value="{{ '' if v is sameas true and f[key].by else 'yes' }}" class="tog {{ 'yes' if v is sameas true }}" aria-pressed="{{ 'true' if v is sameas true else 'false' }}">{{ _('есть') }}</button>
         <button name="value" value="{{ '' if v is sameas false and f[key].by else 'no' }}" class="tog {{ 'no' if v is sameas false }}" aria-pressed="{{ 'true' if v is sameas false else 'false' }}">{{ _('нет') }}</button></form>{% endcall %}{% endif %}{% endfor %}
       {% for key, label in (('reviews', _('Жалобы в отзывах Google')), ('sikayet', _('Жалобы на Şikayetvar'))) %}{% set r = f[key] %}{% if r.src %}{{ row(label, r.v, _('не нашли страницу компании') if r.none else _('за 3 месяца отзывов: {n}, похожих жалоб: {h}', n=r.n, h=r.hits), r.url or '') }}{% endif %}{% endfor %}
+      {% if f.talk.src %}{{ row(_('ЛПР реагирует на нашу тему в LinkedIn'), f.talk.v, _('комментариев: {c}, лайков: {l}', c=f.talk.comments, l=f.talk.likes) if f.talk.v else '', f.talk.url or '') }}{% endif %}
       {{ row(_('Инвестиции в новостях'), f.investment.v, day(f.investment.last) if f.investment.last else '', f.investment.url) }}
       {{ row(_('Санкции ЕС'), f.sanctions.v, '', '' if f.sanctions.v is not none else x.links.sanctions) }}
       {{ row(_('Банкротство в новостях'), f.court.v, day(f.court.last) if f.court.last else '', f.court.url or x.links.court) }}

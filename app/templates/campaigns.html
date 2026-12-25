@@ -30,7 +30,12 @@
   {% else %}{% if paid.last %}<p>{{ paid.last.at }}: проверено {{ paid.last.checked }}. Нашли на карте {{ paid.last.places }}, с отзывами {{ paid.last.with_reviews }}, на Şikayetvar {{ paid.last.brands }}, <b>с жалобами {{ paid.last.complaints }}</b>, реклама Meta у {{ paid.last.ads }} из {{ paid.last.ads_checked }}.{% if paid.last.spent is not none %} Потрачено ${{ '%.2f'|format(paid.last.spent) }}.{% endif %}</p>{% for e in paid.last.errors %}<p class="small bad-text">{{ e }}</p>{% endfor %}{% endif %}
     {% if running %}<p class="small muted">Сейчас идёт другая проверка. Обновите страницу через несколько минут.</p>
     {% elif paid.left %}<form method="post" action="/runs/apify"><button class="primary">Проверить {{ [40, paid.left]|min }} лидов</button> <span class="small muted">не больше $2 за запуск · осталось {{ paid.left }}</span></form>
-    {% else %}<p class="small muted">Все лиды проверены. Повтор через 30 дней.</p>{% endif %}{% endif %}
+    {% else %}<p class="small muted">Все лиды проверены. Повтор через 30 дней.</p>{% endif %}
+    <details class="li-run"><summary>Комментарии и лайки ЛПР в LinkedIn</summary>
+      <p class="small muted">Программа смотрит, о чём пост, и сохраняет только тему, число реакций и ссылку. LinkedIn запрещает такой сбор, поэтому сам он не запускается.</p>
+      {% if paid.li_last %}<p class="small">{{ paid.li_last.at }}: проверено ЛПР {{ paid.li_last.checked }}, реагируют на нашу тему {{ paid.li_last.found }}.</p>{% endif %}
+      {% if running %}<p class="small muted">Сейчас идёт другая проверка.</p>{% elif paid.li_left %}<form method="post" action="/runs/apify_li"><button>Проверить {{ [25, paid.li_left]|min }} ЛПР</button> <span class="small muted">не больше $1</span></form>
+      {% else %}<p class="small muted">Сейчас проверять некого: нужны лиды с личной страницей ЛПР в LinkedIn.</p>{% endif %}</details>{% endif %}
 </section>
 <div class="filter-cards">
   <section class="card yes"><h2>✓ Кого берём</h2><ul>{% for i in k.requirements %}<li>{{ i }}</li>{% endfor %}</ul></section>

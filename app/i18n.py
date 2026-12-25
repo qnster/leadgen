@@ -165,6 +165,8 @@ _TABLE = """
 Другой вариант текста | Another message | Başka bir mesaj
 Открыть страницу лида | Open lead page | Müşteri sayfasını aç
 Жалобы в отзывах Google | Complaints in Google reviews | Google yorumlarında şikayet
+ЛПР реагирует на нашу тему в LinkedIn | Decision maker engages with our topic on LinkedIn | Karar verici LinkedIn'de konumuzla ilgileniyor
+комментариев: {c}, лайков: {l} | comments: {c}, likes: {l} | yorum: {c}, beğeni: {l}
 Жалобы на Şikayetvar | Complaints on Şikayetvar | Şikayetvar'da şikayet
 не нашли страницу компании | company page not found | şirket sayfası bulunamadı
 за 3 месяца отзывов: {n}, похожих жалоб: {h} | reviews in 3 months: {n}, similar complaints: {h} | 3 ayda yorum: {n}, benzer şikayet: {h}

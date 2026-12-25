@@ -1752,7 +1752,7 @@ def run_start(request: Request, kind: str):
     if kind not in pipeline.RUN_KINDS:
         return back(request, "/runs")
     ok = pipeline.run_async(kind)
-    return back(request, "/" if kind == "collect_tr" else "/campaigns" if kind == "apify" else "/runs", "Задача запущена" if ok else "Уже выполняется другая задача")
+    return back(request, "/" if kind == "collect_tr" else "/campaigns" if kind.startswith("apify") else "/runs", "Задача запущена" if ok else "Уже выполняется другая задача")
 
 
 @app.get("/settings", response_class=HTMLResponse, dependencies=[Depends(auth)])

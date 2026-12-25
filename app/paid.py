@@ -1,12 +1,15 @@
-"""Отзывы Google Карт, жалобы Şikayetvar и реклама Meta через Apify. Платно, поэтому запускает человек, порциями.
+"""Отзывы Google Карт, жалобы Şikayetvar, реклама Meta и активность ЛПР в LinkedIn через Apify. Платно, поэтому
+запускает человек, порциями.
 
-Имена авторов не запрашиваем, тексты отзывов не храним: только число, темы, дату и ссылку.
+Тексты отзывов и постов проверяем по ключевым словам (без AI) и сразу выбрасываем. Храним только темы, число, дату и
+ссылку. Картинки и авторов не берём. Исключение: короткая вырезка из комментария самого ЛПР, если он написал по теме.
 Ключ APIFY_TOKEN живёт в настройках сервера. Перед каждым шагом смотрим расход за месяц, у каждого запуска свой потолок.
 """
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from urllib.parse import unquote
 
 import httpx
 from sqlalchemy import select
@@ -21,6 +24,7 @@ from .utils import utcnow
 
 API = "https://api.apify.com/v2"
 PLACES, REVIEWS = "compass~crawler-google-places", "compass~google-maps-reviews-scraper"
+COMMENTS, REACTIONS = "harvestapi~linkedin-profile-comments", "harvestapi~linkedin-profile-reactions"
 SIKAYET, META = "tamgadev~sikayetvar-monitor", "automation-lab~facebook-ads-library"
 BATCH, AGAIN_DAYS, WINDOW = 40, 30, 90                      # лидов за запуск; повтор не раньше; отзывы за сколько дней
 KEEP = 0.3                                                  # столько долларов месячного лимита не трогаем
@@ -33,6 +37,16 @@ TOPICS = {
                                    r"oyala|different (answer|person)|разное говор",
     "задержки": r"gecik(ti|me|iyor|mis)|gunlerdir|haftalardir|aylardir|zamaninda (gelm|teslim ed)|delay|задерж",
 }
+
+LI_BATCH, LI_ITEMS, EXCERPT = 25, 10, 140                   # ЛПР за запуск; комментариев и лайков на каждого; длина вырезки
+THEMES = {                                                  # о чём пост: только то, что мы продаём
+    "ERP, CRM и учёт": r"\b(erp|crm|wms|tms|sap|hubspot|salesforce)\b",
+    "автоматизация": r"otomasyon|otomatiklestir|\brpa\b|automation|automat(e|ing)|автоматизац",
+    "цифровизация": r"dijital ?donusum|dijitalles|digital transformation|digiti[sz]|цифровизац|цифров\w+ трансформ",
+    "порядок в процессах": r"(is )?surec\w* (iyiles|yonet|optim)|operasyonel verimlilik|process (improv|optim)|operational efficiency|оптимизац\w+ процесс",
+    "AI в работе": r"(yapay zeka|artificial intelligence|\bai\b).{0,150}(surec|operasyon|verimlilik|process|operation|workflow)",
+}
+RIVALS = re.compile(r"\b(logo yazilim|mikro yazilim|nebim|uyumsoft|workcube|netsis|canias|ias|uipath|parasut|bizimhesap|dia yazilim|odoo|zoho)\b")
 
 
 class ApifyError(RuntimeError):
@@ -65,7 +79,7 @@ def budget() -> dict:
     return {"spent": round(spent, 2), "cap": cap, "left": round(cap - spent, 2)}
 
 
-def actor(name: str, body: dict, usd: float, minutes: int = 12) -> list[dict]:
+def actor(name: str, body: dict, usd: float, minutes: int = 12, fields: str = "") -> list[dict]:
     """Запускает скрапер с потолком цены, ждёт и отдаёт строки. Не успел — останавливаем, чтобы не платить дальше."""
     run = _call("POST", f"/acts/{name}/runs", params={"maxTotalChargeUsd": usd, "timeout": minutes * 60}, json=body)["data"]
     end = time.time() + minutes * 60 + 60
@@ -82,7 +96,7 @@ def actor(name: str, body: dict, usd: float, minutes: int = 12) -> list[dict]:
         raise
     if run["status"] != "SUCCEEDED":
         raise ApifyError(f"Скрапер {name.split('~')[1]} закончился статусом {run['status']}")
-    return _call("GET", f"/datasets/{run['defaultDatasetId']}/items", params={"clean": "true", "limit": 5000})
+    return _call("GET", f"/datasets/{run['defaultDatasetId']}/items", params={"clean": "true", "limit": 5000, **({"fields": fields} if fields else {})})
 
 
 def topics(text: str) -> list[str]:
@@ -121,7 +135,7 @@ def google(jobs: list[dict]) -> dict[int, dict]:
     found: dict[int, list] = {}
     if with_reviews:
         for r in actor(REVIEWS, {"placeIds": list(with_reviews), "maxReviews": 20, "reviewsSort": "newest", "language": "tr",
-                                 "reviewsStartDate": f"{WINDOW} days", "reviewsOrigin": "google", "personalData": False}, 0.5):
+                                 "reviewsStartDate": f"{WINDOW} days", "reviewsOrigin": "google", "personalData": False}, 0.5, fields="placeId,publishedAtDate,stars,text"):
             if r.get("placeId") in with_reviews and r.get("publishedAtDate"):
                 found.setdefault(with_reviews[r["placeId"]], []).append(r)
     for cid, p in places.items():
@@ -151,7 +165,8 @@ def sikayetvar(jobs: list[dict]) -> dict[int, dict]:
     if not slugs:
         return out
     found: dict[int, list] = {}
-    for r in actor(SIKAYET, {"brands": list(slugs), "sinceHours": WINDOW * 24, "maxComplaints": 150, "maxPagesPerBrand": 1}, 0.35):
+    for r in actor(SIKAYET, {"brands": list(slugs), "sinceHours": WINDOW * 24, "maxComplaints": 150, "maxPagesPerBrand": 1,
+                                 "weeklyDigest": False}, 0.35, fields="brand,title,body,createdAt,brandResponseHours"):
         if r.get("brand") in slugs and r.get("createdAt"):
             found.setdefault(slugs[r["brand"]], []).append(r)
     for slug, cid in slugs.items():
@@ -169,13 +184,88 @@ def meta(job: dict) -> dict:
     page = job["socials"].get("facebook") or job["socials"].get("instagram")
     if not page:
         return {}
-    got = actor(META, {"pageUrls": [page], "country": "ALL", "activeStatus": "active", "maxAds": 10}, 0.02, 5)
+    got = actor(META, {"pageUrls": [page], "country": "ALL", "activeStatus": "active", "maxAds": 10}, 0.02, 5, "adArchiveId,isActive,startDate")
     if got and not any(r.get("adArchiveId") for r in got):
         raise ApifyError("страница не открылась")           # строка с ошибкой, а не ответ «рекламы нет»
     rows = [r for r in got if r.get("isActive")]
     starts = [r["startDate"][:10] for r in rows if r.get("startDate")]
     days = (utcnow() - datetime.strptime(min(starts), "%Y-%m-%d")).days if starts else 0
     return {"v": bool(rows), "live": len(rows), "days": days}
+
+
+def person(url: str) -> str:
+    m = re.search(r"linkedin\.com/in/([^/?#]+)", url or "")
+    return unquote(m[1]).lower() if m else ""
+
+
+def profile(company: Company) -> str:
+    """Личная страница ЛПР. Страницы компаний и ссылки на поиск не подходят."""
+    return next((x["value"] for x in campaigns.data(company).get("contacts") or []
+                 if x.get("kind") == "linkedin" and x.get("level") == "lpr" and person(x.get("value") or "")), "")
+
+
+def themes(text: str) -> list[str]:
+    t = fold(text)
+    return [k for k, pat in THEMES.items() if re.search(pat, t)]
+
+
+def activity(comments: list[dict], likes: list[dict]) -> dict:
+    """Комментарии и лайки одного ЛПР. Пост читаем только ради темы, сам текст никуда не сохраняем."""
+    hits = []
+    for kind, rows in (("comment", comments), ("like", likes)):
+        for r in rows:
+            post = r.get("post") or {}
+            own = themes(r.get("commentary") or "") if kind == "comment" else []
+            found = own or themes(post.get("content") or "")
+            rival = bool(RIVALS.search(fold((post.get("author") or {}).get("name"))))
+            when = str(r.get("createdAt") or (post.get("postedAt") or {}).get("date") or "")[:10]
+            if (found or rival) and when:
+                hits.append({"kind": kind, "themes": found, "rival": rival, "at": when, "url": post.get("linkedinUrl") or r.get("linkedinUrl"),
+                             "said": " ".join(r["commentary"].split())[:EXCERPT] if own else ""})
+    out = {"v": bool(hits), "seen": len(comments) + len(likes)}
+    if hits:
+        best = max(hits, key=lambda h: (h["kind"] == "comment", bool(h["said"]), h["at"]))
+        out.update(comments=sum(h["kind"] == "comment" for h in hits), likes=sum(h["kind"] == "like" for h in hits),
+                   themes=[k for k in THEMES if any(k in h["themes"] for h in hits)], rival=any(h["rival"] for h in hits),
+                   last=max(h["at"] for h in hits), url=best["url"], said=best["said"])
+    return out
+
+
+def li_queue(db: Session) -> list[Company]:
+    edge = f"{utcnow() - timedelta(days=AGAIN_DAYS):%Y-%m-%d}"
+    rows = db.scalars(select(Company).where(Company.campaign.isnot(None), Company.status.in_(campaigns.TODO))
+                      .order_by(Company.score.desc(), Company.id))
+    return [c for c in rows if campaigns.get(c.campaign) and profile(c)
+            and ((campaigns.data(c).get("facts") or {}).get("talk") or {}).get("at", "") < edge]
+
+
+def run_linkedin(db: Session, log=print) -> dict:
+    if not ready():
+        log("Нет APIFY_TOKEN: добавьте его в Render → Environment")
+        return {"checked": 0}
+    todo = {person(profile(c)): (c.id, profile(c)) for c in li_queue(db)[:LI_BATCH]}
+    before, need = budget(), round(len(todo) * LI_ITEMS * .004 + .02, 2)
+    db.commit()
+    if not todo:
+        log("Нет лидов с личной страницей ЛПР в LinkedIn")
+        return {"checked": 0}
+    if before["left"] - KEEP < need:
+        raise ApifyError(f"Остановились у лимита: осталось ${max(before['left'] - KEEP, 0):.2f}, нужно до ${need:.2f}")
+    rows = {}
+    for name, extra in ((COMMENTS, "commentary,createdAt,linkedinUrl,actor,post"), (REACTIONS, "createdAt,linkedinUrl,actor,post")):
+        rows[name] = actor(name, {"profiles": [u for _, u in todo.values()], "maxItems": LI_ITEMS, "postedLimit": "3months"},
+                           round(need / 2, 2), fields=extra)
+    got = 0
+    for slug, (cid, _) in todo.items():
+        mine = [[r for r in rows[n] if person((r.get("actor") or {}).get("linkedinUrl")) == slug] for n in (COMMENTS, REACTIONS)]
+        fact = activity(*mine)
+        got += fact["v"]
+        save(db, cid, {"talk": fact})
+    out = {"at": f"{utcnow():%d.%m.%Y}", "checked": len(todo), "found": got}
+    db.merge(KV(key="apify_linkedin", value=out))
+    db.commit()
+    log(f"Проверено ЛПР: {len(todo)}, реагируют на нашу тему: {got}")
+    return out
 
 
 def queue(db: Session) -> list[Company]:
@@ -211,6 +301,18 @@ def save(db: Session, cid: int, out: dict) -> None:
                        {"verified": True, "source_kind": "origin", "by": key,
                         "quote_ru": f"За 3 месяца похожих жалоб: {f['hits']}. Темы: {', '.join(f['topics'])}"},
                        f["url"], 0.9, datetime.strptime(f["last"], "%Y-%m-%d"))
+    if "talk" in out:
+        for s in [s for s in c.signals if s.type in ("topic_engaged", "competitor_engaged") and (s.detail or {}).get("by") == "linkedin"]:
+            db.delete(s)
+        db.flush()
+        f = out["talk"]
+        if f.get("v"):
+            kind = "competitor_engaged" if f["rival"] else "topic_engaged"
+            text = f"По теме: комментариев {f['comments']}, лайков {f['likes']}." + (f" О чём: {', '.join(f['themes'])}." if f["themes"] else "") \
+                + (f" ЛПР написал: «{f['said']}»" if f["said"] else "")
+            add_signal(db, c, kind, SIGNAL_LABELS[kind], {"verified": True, "source_kind": "origin", "by": "linkedin", "quote_ru": text,
+                                                          "comments": f["comments"], "likes": f["likes"]},
+                       f["url"], 0.4, datetime.strptime(f["last"], "%Y-%m-%d"))
     db.flush()
     db.refresh(c, ["signals"])
     campaigns.apply(c)
@@ -218,8 +320,9 @@ def save(db: Session, cid: int, out: dict) -> None:
 
 
 def status(db: Session) -> dict:
-    row = db.get(KV, "apify_last")
-    return {"ready": ready(), "left": len(queue(db)), "last": (row.value if row else None) or None}
+    row, li = db.get(KV, "apify_last"), db.get(KV, "apify_linkedin")
+    return {"ready": ready(), "left": len(queue(db)), "last": (row.value if row else None) or None,
+            "li_left": len(li_queue(db)), "li_last": (li.value if li else None) or None}
 
 
 def run(db: Session, log=print, limit: int = BATCH) -> dict:
