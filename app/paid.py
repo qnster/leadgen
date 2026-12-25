@@ -19,7 +19,7 @@ from . import campaigns
 from .collectors.common import add_signal
 from .collectors.tr_logistics import GENERIC, fold
 from .config import settings
-from .models import KV, SIGNAL_LABELS, Company, LeadNote
+from .models import KV, SIGNAL_LABELS, Company, LeadNote, NoteText
 from .utils import utcnow
 
 API = "https://api.apify.com/v2"
@@ -199,6 +199,17 @@ def brands(name: str, domain: str) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def ours(url: str, text: str, names: list[str]) -> bool:
+    """Жалоба точно на эту компанию: лежит на её странице или называет её по имени.
+    Если страницы нет, скрапер молча отдаёт поиск по слову: по «Volkan» приходили жалобы на автошколу и Instagram."""
+    m = re.search(r"sikayetvar\.com/([^/?#]+)", url or "")
+    if m and m[1].lower() in names:
+        return True
+    said = " " + " ".join(re.findall(r"[a-z0-9]+", fold(text))) + " "
+    pairs = {" ".join(n.split("-")[:2]) for n in names if "-" in n}
+    return any(len(x) >= 10 and f" {x} " in said for x in pairs)
+
+
 def sikayetvar(jobs: list[dict]) -> dict[int, dict]:
     out, slugs, mine = {}, {}, {}
     for j in jobs:
@@ -213,7 +224,8 @@ def sikayetvar(jobs: list[dict]) -> dict[int, dict]:
     found: dict[int, list] = {}
     for r in actor(SIKAYET, {"brands": list(slugs), "sinceHours": 720, "maxComplaints": 60, "maxPagesPerBrand": 1,
                                  "weeklyDigest": False}, 0.15, fields="brand,title,body,createdAt,brandResponseHours,url"):
-        if r.get("brand") in slugs and r.get("createdAt"):
+        if r.get("brand") in slugs and r.get("createdAt") \
+                and ours(r.get("url"), f"{r.get('title') or ''}. {r.get('body') or ''}", mine[slugs[r["brand"]]]):
             found.setdefault(slugs[r["brand"]], []).append(r)
     for cid, names in mine.items():
         rows = found.get(cid, [])
@@ -546,6 +558,7 @@ def refill(db: Session, log=print) -> dict:
         for x in (f.get("sikayet") or {}).get("asked") or []:
             page.setdefault(x, c)
     edge, n = f"{utcnow() - timedelta(days=7):%Y-%m-%d}", 0
+    theirs: dict[int, dict] = {}                             # все жалобы Şikayetvar по лидам: {лид: {ссылка: жалоба}}
     for name, key, fields in ((REVIEWS, "reviews", "placeId,publishedAtDate,stars,text,textTranslated,reviewUrl"),
                               (SIKAYET, "sikayet", "brand,title,body,createdAt,url")):
         for run_ in _call("GET", f"/acts/{name}/runs", params={"desc": "true", "limit": 60})["data"]["items"]:
@@ -556,13 +569,46 @@ def refill(db: Session, log=print) -> dict:
                 c = place.get(r.get("placeId")) if key == "reviews" else page.get(r.get("brand"))
                 at, stars = str(r.get("publishedAtDate") or r.get("createdAt") or "")[:10], r.get("stars") or (5 if key == "reviews" else 1)
                 text = r.get("text") or "" if key == "reviews" else f"{r.get('title') or ''}. {r.get('body') or ''}"
+                if c is not None and at and key == "sikayet":
+                    asked = campaigns.data(c)["facts"]["sikayet"]["asked"]
+                    mine = ours(r.get("url"), text, asked)
+                    theirs.setdefault(c.id, {})[r.get("url")] = {"at": at, "text": text, "stars": 1, "url": r.get("url"), "ours": mine}
+                    if not mine:
+                        continue
                 if c is not None and at and stars <= 3 and len(text.strip()) >= 15 and (key != "reviews" or r.get("reviewUrl")):
                     by.setdefault(c, []).append({"text": text, "ru": r.get("textTranslated"), "at": at, "stars": stars, "url": r.get("reviewUrl") or r.get("url")})
             for c, rows in by.items():
                 n += add_notes(db, c, SOURCES[key], rows)
             db.commit()
     log(f"Жалоб добавлено в заметки: {n}")
-    return {"notes": n}
+    return {"notes": n, "cleaned": clean(db, theirs, log)}
+
+
+def clean(db: Session, theirs: dict[int, dict], log) -> int:
+    """Убирает у лидов чужие жалобы Şikayetvar и пересчитывает сигнал и силу. Заметки сотрудников не трогает."""
+    fixed = 0
+    for cid, rows in theirs.items():
+        c = db.get(Company, cid)
+        old = (campaigns.data(c).get("facts") or {}).get("sikayet") or {}
+        good = [r for r in rows.values() if r["ours"]]
+        if len(good) == len(rows):
+            continue
+        keep = {r["url"] for r in good}
+        bad = db.scalars(select(LeadNote).where(LeadNote.company_id == cid, LeadNote.source == SOURCES["sikayet"], LeadNote.user_id.is_(None),
+                                                LeadNote.uid.like("api-%"), LeadNote.link.not_in(keep))).all()
+        for n in bad:
+            t = db.get(NoteText, n.id)
+            if t:
+                db.delete(t)
+            db.delete(n)
+        db.flush()
+        was, page = c.score or 0, (old.get("asked") or [""])[0]
+        save(db, cid, {"sikayet": {**summary([{k: r[k] for k in ("at", "text", "stars", "url")} for r in good], f"https://www.sikayetvar.com/{page}"),
+                                   "asked": old.get("asked") or []}})
+        fixed += 1
+        log(f"Лид {cid}: чужих жалоб {len(rows) - len(good)}, своих {len(good)}, сила {was:.0f} → {c.score:.0f}")
+    log(f"Лидов с чужими жалобами исправлено: {fixed}")
+    return fixed
 
 
 def voice(company: Company) -> list[dict]:
