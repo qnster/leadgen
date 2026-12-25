@@ -269,6 +269,8 @@ follow-up | follow-up | takip
 Турция, производители оборудования | Turkey, equipment manufacturers | Türkiye, ekipman üreticileri
 Делает или экспортирует оборудование, запчасти, электротехнику | Makes or exports equipment, spare parts or electrical goods | Ekipman, yedek parça veya elektrik ürünleri üretir ya da ihraç eder
 Турция, импортёры и дистрибьюторы | Turkey, importers and distributors | Türkiye, ithalatçılar ve distribütörler
+Турция, отели и туризм | Turkey, hotels and tourism | Türkiye, oteller ve turizm
+Турция, недвижимость | Turkey, real estate | Türkiye, gayrimenkul
 Свой отдел логистики, склада или внешней торговли | Own logistics, warehouse or foreign trade department | Kendi lojistik, depo veya dış ticaret departmanı
 больше 400 | more than 400 | 400'den fazla
 Ищут разработчика или IT-специалиста | Hiring a developer or IT specialist | Yazılımcı veya BT uzmanı arıyorlar
