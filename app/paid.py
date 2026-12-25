@@ -8,7 +8,6 @@
 import hashlib
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from urllib.parse import unquote
 
@@ -28,9 +27,9 @@ PLACES, REVIEWS = "compass~crawler-google-places", "compass~google-maps-reviews-
 COMMENTS, REACTIONS = "harvestapi~linkedin-profile-comments", "harvestapi~linkedin-profile-reactions"
 SIKAYET, META = "tamgadev~sikayetvar-monitor", "automation-lab~facebook-ads-library"
 BATCH, AGAIN_DAYS, WINDOW = 40, 30, 90                      # лидов в порции; повтор не раньше; жалобы за сколько дней дают сигнал
-YEAR_REVIEWS = 15                                          # отзывов на лида за год
+YEAR_REVIEWS = 8                                           # отзывов на лида за год
 SHAPE = {"reviews": 2, "sikayet": 3}                        # версия данных: подняли — спросим заново
-LEAD_USD = 0.024                                            # самое большее на одного лида
+LEAD_USD = 0.014                                            # самое большее на одного лида
 KEEP = 0.3                                                  # столько долларов месячного лимита не трогаем
 TOPICS = {
     "не отвечают": r"donus (yapm|yapilm|alam|yok)|ulasam|ulasilam|cevap (verm|alam|yok)|telefon\w* (acm|bakm|cevap)|"
@@ -228,18 +227,37 @@ def sikayetvar(jobs: list[dict]) -> dict[int, dict]:
     return out
 
 
-def meta(job: dict) -> dict:
-    """Живые объявления страницы Facebook или профиля Instagram. Отдельный запуск на лида, чтобы не спутать страницы."""
-    page = job["socials"].get("facebook") or job["socials"].get("instagram")
-    if not page:
-        return {}
-    got = actor(META, {"pageUrls": [page], "country": "ALL", "activeStatus": "active", "maxAds": 10}, 0.02, 5, "adArchiveId,isActive,startDate")
-    if got and not any(r.get("adArchiveId") for r in got):
-        raise ApifyError("страница не открылась")           # строка с ошибкой, а не ответ «рекламы нет»
-    rows = [r for r in got if r.get("isActive")]
-    starts = [r["startDate"][:10] for r in rows if r.get("startDate")]
-    days = (utcnow() - datetime.strptime(min(starts), "%Y-%m-%d")).days if starts else 0
-    return {"v": bool(rows), "live": len(rows), "days": days}
+def page_key(url: str) -> str:
+    """Имя или номер страницы Facebook и Instagram из ссылки."""
+    m = re.search(r"[?&]id=(\d+)", url or "") or re.search(r"(?:facebook|instagram|fb)\.com/(?:people/[^/]+/|p/|pg/)?([^/?#]+)", url or "", re.I)
+    return unquote(m[1]).lower().rstrip("/") if m else ""
+
+
+def meta(jobs: list[dict]) -> dict[int, dict]:
+    """Живые объявления нескольких компаний за один запуск: так дешевле. Чьё объявление, узнаём по странице или сайту в ссылке."""
+    pages = {j["id"]: j["socials"].get("facebook") or j["socials"].get("instagram") for j in jobs}
+    got = actor(META, {"pageUrls": list(dict.fromkeys(pages.values())), "country": "ALL", "activeStatus": "active", "maxAds": 10},
+                round(.01 + .006 * len(jobs), 3), 8, "adArchiveId,isActive,startDate,pageUrl,pageId,linkUrl,pageName")
+    mine, lost = {j["id"]: [] for j in jobs}, False
+    for r in got:
+        if not r.get("adArchiveId"):
+            lost = True                                      # строка с ошибкой: какая-то страница не открылась
+            continue
+        keys, link, name = {page_key(r.get("pageUrl")), str(r.get("pageId") or "")} - {""}, host(r.get("linkUrl")), fold(r.get("pageName"))
+        fit = [j for j in jobs if page_key(pages[j["id"]]) in keys] or [j for j in jobs if link and (link == j["domain"] or link.endswith("." + j["domain"]))] \
+            or [j for j in jobs if name and re.sub(r"[^a-z0-9]", "", name) == re.sub(r"[^a-z0-9]", "", page_key(pages[j["id"]]))]
+        if len(fit) == 1:
+            mine[fit[0]["id"]].append(r)
+        else:
+            lost = True
+    out = {}
+    for j in jobs:
+        rows = [r for r in mine[j["id"]] if r.get("isActive")]
+        if not rows and lost:
+            continue                                         # не знаем, чьё объявление: «рекламы нет» не пишем
+        starts = [r["startDate"][:10] for r in rows if r.get("startDate")]
+        out[j["id"]] = {"v": bool(rows), "live": len(rows), "days": (utcnow() - datetime.strptime(min(starts), "%Y-%m-%d")).days if starts else 0}
+    return out
 
 
 def person(url: str) -> str:
@@ -473,19 +491,18 @@ def _batch(db: Session, todo: list[Company], log) -> dict:
             errors.append(f"{title}: {exc}")
             log(errors[-1])
             stop = stop or key == "reviews"                  # без главного источника дальше не тратим
-    failed = []
-
-    def one(j):
+    want, unknown = pick("ads_meta"), 0
+    for part in [want[i:i + 10] for i in range(0, len(want), 10)]:
         try:
-            return meta(j)
+            found = meta(part)
+            put("ads_meta", found)
+            unknown += len(part) - len(found)
         except ApifyError as exc:
-            failed.append(str(exc))
-            return {}
-    with ThreadPoolExecutor(4) as pool:
-        put("ads_meta", {j["id"]: f for j, f in zip(pick("ads_meta"), pool.map(one, pick("ads_meta"))) if f})
-    if failed:
-        errors.append(f"Реклама Meta: часть страниц не открылась ({failed[0]})")
-        log(f"{errors[-1]}: {len(failed)}")
+            unknown += len(part)
+            errors.append(f"Реклама Meta: {exc}")
+            log(errors[-1])
+    if unknown:
+        log(f"Реклама Meta: не удалось узнать у {unknown}")
     for j in pick("ads_meta"):
         c = db.get(Company, j["id"], populate_existing=True)
         if c is not None:
