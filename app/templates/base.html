@@ -25,6 +25,7 @@
     <a href="/leads" class="{{ 'active' if path.startswith('/leads') and not on_new }}">{{ _('В работе') }}{% if due %} <span class="badge warn" title="{{ _('Требуют внимания') }}">{{ due|length }}</span>{% endif %}</a>
     {% if is_admin %}<a href="/campaigns" class="{{ 'active' if path == '/campaigns' }}">Кампании</a>{% endif %}
     <a href="/stats" class="{{ 'active' if path == '/stats' }}">{{ _('Статистика') }}</a>
+    <a href="/about" class="{{ 'active' if path == '/about' }}">{{ _('О компании') }}</a>
     {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}">{{ _('Команда') }}</a>{% endif %}
     <div class="side-foot">
       {% if real and real.id %}<div class="small muted who">{{ _(real.name) }}</div>{% endif %}
@@ -54,6 +55,7 @@
   <a href="/leads" class="{{ 'active' if path.startswith('/leads') and not on_new }}"><span>☰</span>{{ _('В работе') }}{% if due %} <i class="badge warn">{{ due|length }}</i>{% endif %}</a>
   {% if is_admin %}<a href="/campaigns" class="{{ 'active' if path == '/campaigns' }}"><span>◎</span>Кампании</a>{% endif %}
   <a href="/stats" class="{{ 'active' if path == '/stats' }}"><span>▤</span>{{ _('Статистика') }}</a>
+  {% if not is_admin %}<a href="/about" class="{{ 'active' if path == '/about' }}"><span>ⓘ</span>{{ _('О нас') }}</a>{% endif %}
   {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}"><span>☺</span>{{ _('Команда') }}</a>{% endif %}
 </nav>
 <datalist id="tag-suggestions">{% for t in TAG_SUGGESTIONS %}<option value="{{ _(t) }}">{% endfor %}</datalist>

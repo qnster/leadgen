@@ -27,7 +27,7 @@ OWNER = SimpleNamespace(id=0, name="Владелец", login="", role="superadmi
 MIN_PASSWORD = 10
 
 MANAGER_ROUTES = {
-    ("GET", "/"), ("GET", "/leads"), ("GET", "/leads/{cid}"), ("GET", "/leads/rows"), ("GET", "/leads/{cid}/card"), ("GET", "/leads/{cid}/shot.jpg"), ("GET", "/install"), ("GET", "/stats"),
+    ("GET", "/"), ("GET", "/leads"), ("GET", "/leads/{cid}"), ("GET", "/leads/rows"), ("GET", "/leads/{cid}/card"), ("GET", "/leads/{cid}/shot.jpg"), ("GET", "/install"), ("GET", "/stats"), ("GET", "/about"),
     ("POST", "/leads/{cid}/status"), ("POST", "/leads/{cid}/check"), ("POST", "/leads/{cid}/contact-sent"),
     ("POST", "/leads/{cid}/contact-add"), ("POST", "/leads/{cid}/log"), ("POST", "/leads/{cid}/awaiting"),
     ("POST", "/leads/{cid}/next"), ("POST", "/leads/{cid}/tags"),

@@ -4,8 +4,8 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, select
 
-from .. import campaigns as campaigns_mod, listing, paid as paid_mod, team as team_mod
-from ..models import Company
+from .. import campaigns as campaigns_mod, i18n, listing, paid as paid_mod, team as team_mod
+from ..models import KV, Company
 from ..web import auth, back, get_db, render, saved
 from .lists import _lead_filter, _new_filter
 
@@ -15,6 +15,14 @@ router = APIRouter()
 def _member(db: Session, uid: int):
     from ..models import User
     return db.get(User, uid)
+
+
+@router.get("/about", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def about_page(request: Request, db: Session = Depends(get_db)):
+    """О компании: услуги, шаги, цены и кейсы. Тексты лежат в базе, а не в коде: в них цены, а код открыт."""
+    row = db.get(KV, "about")
+    a = (row.value if row else None) or {}
+    return render(request, db, "about.html", a=a.get(i18n.pick(request)) or a.get("ru"))
 
 
 @router.get("/stats", response_class=HTMLResponse, dependencies=[Depends(auth)])

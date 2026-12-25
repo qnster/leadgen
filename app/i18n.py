@@ -357,6 +357,8 @@ follow-up | follow-up | takip
 Готового текста нет. | No ready text. | Hazır metin yok.
 Написал ещё раз | Wrote again | Tekrar yazdım
 Текст скопирован | Text copied | Metin kopyalandı
+О нас | About us | Hakkımızda
+Материалы скоро появятся | Materials are coming soon | Materyaller yakında eklenecek
 Статус сохранён | Status saved | Durum kaydedildi
 Не сохранилось. Обновите страницу и попробуйте ещё раз | Not saved. Refresh the page and try again | Kaydedilmedi. Sayfayı yenileyip tekrar deneyin
 Здесь появятся лиды, у которых вы сменили статус. | Leads whose status you changed will appear here. | Durumunu değiştirdiğiniz adaylar burada görünür.

@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import campaigns
-from .models import Company, Contact, Signal, Social
+from .models import KV, Company, Contact, Signal, Social
 
 FIELDS = ["name", "country", "source", "status", "fit", "fit_reason", "score", "tier", "primary_signal", "brief",
           "channel", "compliance_note", "audit", "page_text", "niche", "campaign"]
@@ -74,6 +74,9 @@ def import_companies(db: Session, items: list[dict]) -> dict:
         if isinstance(it.get("i18n"), dict):                    # переводы данных для менеджеров, не лид
             from .i18n import merge
             merge(db, it["i18n"])
+            continue
+        if isinstance(it.get("about"), dict):                   # материалы вкладки «О компании»
+            db.merge(KV(key="about", value=it["about"]))
             continue
         domain = (it.get("domain") or "").lower()
         if not domain or is_suppressed(db, domain):
