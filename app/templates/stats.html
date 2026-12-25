@@ -7,6 +7,6 @@
   <div class="sent-kpi">{% for label in ['Сегодня', 'В этом месяце', 'Всего'] %}<div><b>{{ total[loop.index0] }}</b><span>{{ _(label) }}</span></div>{% endfor %}</div></div>
 {% if people %}<div class="card"><h2>По сотрудникам</h2><table class="sent-table">
   <tr><th>Сотрудник</th><th class="num">Сегодня</th><th class="num">Месяц</th><th class="num">Всего</th></tr>
-  {% for id, name, n in people %}<tr><td><span class="row" style="gap:8px;flex-wrap:nowrap">{{ user_avatar(id, name) }}{% if id %}<a href="/team/{{ id }}">{{ name }}</a>{% else %}{{ name or 'Удалённые сотрудники' }}{% endif %}</span></td>
+  {% for id, name, n in people %}<tr><td><span class="row" style="gap:8px;flex-wrap:nowrap">{{ user_avatar(id, _(name)) }}{% if id %}<a href="/team/{{ id }}">{{ name }}</a>{% else %}{{ name or 'Удалённые сотрудники' }}{% endif %}</span></td>
     {% for x in n %}<td class="num">{{ x }}</td>{% endfor %}</tr>{% endfor %}</table></div>{% endif %}
 {% endblock %}

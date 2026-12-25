@@ -474,3 +474,6 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .block>summary::after{content:'▾';margin-left:auto;padding:0 8px;color:var(--muted)}.block[open]>summary::after{content:'▴'}
 .block.camp{margin-bottom:12px}.block.camp>summary{min-height:64px;padding:8px 14px;background:var(--card);border:1px solid var(--border);border-radius:12px}.block.camp[open]>summary{margin-bottom:10px}
 .block.queue>summary{padding:0 14px}.camp-logo{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;background:var(--accent-bg,var(--bg));font-size:24px}
+/* язык внизу меню: список открывается вверх */
+.foot-row .lang .menu-box{top:auto;bottom:46px;right:-44px;min-width:150px}
+@media (min-width:901px){nav.side .foot-row .exit{width:36px}.foot-row .lang>summary{min-width:38px}.foot-row .lang .menu-box{right:-36px}}

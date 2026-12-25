@@ -402,13 +402,13 @@ def tr(s: str | None, lang: str, data: dict | None = None) -> str | None:
 
 
 def pick(request) -> str:
-    """Язык страницы. В админке всегда русский; у менеджера — выбранный, иначе язык телефона или браузера."""
+    """Язык страницы: выбранный, иначе язык телефона или браузера. У суперадмина, пока не выбрал, — русский."""
     user = getattr(request.state, "user", None)
-    if user and user.role == "superadmin":
-        return "ru"
     lang = request.cookies.get(COOKIE)
     if lang in LANGS:
         return lang
+    if user and user.role == "superadmin":
+        return "ru"
     for part in request.headers.get("accept-language", "").lower().split(","):
         if part.strip()[:2] in LANGS:
             return part.strip()[:2]
@@ -448,6 +448,9 @@ def untag(request, t: str) -> str:
 @pass_context
 def _(ctx, s, **kw):
     out = say(ctx["request"], s)
+    if out == s and s and pick(ctx["request"]) != "ru" and getattr(getattr(ctx["request"].state, "user", None), "role", "") == "superadmin":
+        from .i18n_admin import translator               # фразы суперадмина, которые попадают в скрипты: готовую страницу там не переводим
+        out = translator(pick(ctx["request"]), lambda x: x)(s)
     return out.format(**kw) if kw and out else out
 
 

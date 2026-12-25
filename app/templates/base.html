@@ -30,6 +30,7 @@
       {% if real and real.id %}<div class="small muted who">{{ _(real.name) }}</div>{% endif %}
       <div class="foot-row"><button type="button" class="theme-toggle" id="theme-toggle" role="switch" aria-checked="false" aria-label="{{ _('Тёмная тема') }}" title="{{ _('Тёмная тема') }}" onclick="toggleTheme()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><i aria-hidden="true"></i></button>
         <a href="/install" class="exit phone {{ 'active' if path == '/install' }}" aria-label="{{ _('Приложение на телефон') }}" title="{{ _('Приложение на телефон') }}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg></a>
+        {% if is_admin %}{% include '_lang.html' %}{% endif %}
         <a href="/logout" class="exit" aria-label="{{ _('Выйти') }}" title="{{ _('Выйти') }}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></a></div>
     </div>
   </nav>
@@ -76,8 +77,8 @@ addEventListener('hashchange', openHash); addEventListener('DOMContentLoaded', o
 }
 function copyAccess(btn) {
   const f = btn.form.elements;
-  if (!f.login.value || !f.password.value) return toast('Сначала заполните логин и пароль');
-  navigator.clipboard.writeText(`${location.origin}\nЛогин: ${f.login.value.trim().toLowerCase()}\nПароль: ${f.password.value}`).then(() => toast('Логин и пароль скопированы'));
+  if (!f.login.value || !f.password.value) return toast({{ _('Сначала заполните логин и пароль')|tojson }});
+  navigator.clipboard.writeText(`${location.origin}\n{{ _('Логин') }}: ${f.login.value.trim().toLowerCase()}\n{{ _('Пароль') }}: ${f.password.value}`).then(() => toast({{ _('Логин и пароль скопированы')|tojson }}));
 }{% endif %}
 function toggleMenu() { document.body.classList.toggle('menu-open'); }
 function toggleColl(key) {
@@ -145,12 +146,12 @@ async function setStage(sel) {
   toast({{ _('Статус сохранён')|tojson }});
 }
 function copyOpenVal(id, url, btn) {
-  navigator.clipboard.writeText(document.getElementById(id).value).then(() => { btn.textContent = 'Скопировано ✓'; });
+  navigator.clipboard.writeText(document.getElementById(id).value).then(() => { btn.textContent = {{ _('скопировано ✓')|tojson }}; });
   if (url) window.open(url, '_blank', 'noopener');
 }
 function copyOpen(id, url, btn) {
   const text = document.getElementById(id).innerText;
-  navigator.clipboard.writeText(text).then(() => { btn.textContent = 'Скопировано ✓'; });
+  navigator.clipboard.writeText(text).then(() => { btn.textContent = {{ _('скопировано ✓')|tojson }}; });
   if (url) window.open(url, '_blank', 'noopener');
 }
 </script>

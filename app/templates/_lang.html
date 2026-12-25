@@ -1,4 +1,4 @@
-{# Язык: виден только текущий, остальные по нажатию. Есть у менеджера и на странице входа #}
+{# Язык: виден только текущий, остальные по нажатию. Есть у всех сотрудников и на странице входа. У суперадмина — внизу меню #}
 <details class="menu lang"><summary aria-label="{{ _('Язык') }}: {{ LANGS[lang_of()] }}">{{ lang_of()|upper }}</summary>
 <form method="post" action="/lang" class="menu-box">
   <input type="hidden" name="next" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">

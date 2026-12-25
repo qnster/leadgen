@@ -70,7 +70,7 @@
   <div class="card-more ct-other" data-pane="texts" hidden>
     <div class="row"><h3>{{ _('Другой вариант текста') }}</h3><div class="spacer"></div><button type="button" class="more-btn" aria-label="{{ _('Закрыть') }}" onclick="showPane(this)">×</button></div>
     {% for t in x.texts %}<button type="button" class="pick {{ 'yes' if loop.first }}" data-tr="{{ t.tr }}" data-ru="{{ hint(t.ru) }}" onclick="pickText(this)">{{ hint(t.ru) or t.tr }}</button>{% endfor %}
-    {% if is_admin %}<form method="post" action="/leads/{{ c.id }}/texts" onsubmit="this.querySelector('button').textContent='Пишу…'"><input type="hidden" name="next" value="{{ next }}"><button title="Платный запрос к AI">Новые тексты (AI)</button></form>{% endif %}
+    {% if is_admin %}<form method="post" action="/leads/{{ c.id }}/texts" onsubmit="this.querySelector('button').textContent='…'"><input type="hidden" name="next" value="{{ next }}"><button title="Платный запрос к AI">Новые тексты (AI)</button></form>{% endif %}
   </div>
   {% if voice %}<div class="card-more" data-pane="voice" hidden>
     <div class="row"><h3>{{ _('Жалобы и отзывы клиентов') }}</h3><div class="spacer"></div><button type="button" class="more-btn" aria-label="{{ _('Закрыть') }}" onclick="showPane(this)">×</button></div>

@@ -34,7 +34,7 @@ const boxes = [...document.querySelectorAll('.sel')], box = document.getElementB
 const chosen = scope => boxes.filter(b => scope === 'all' || (scope === 'free' ? !b.dataset.owner : b.checked));
 function showPicked() {
   const n = chosen('picked').length;
-  document.getElementById('assign-open').textContent = n ? 'Назначить: ' + n : 'Назначить';
+  document.getElementById('assign-open').textContent = {{ _('Назначить')|tojson }} + (n ? ': ' + n : '');
 }
 function openAssign() {
   for (const k of ['picked', 'free', 'all']) {
@@ -47,7 +47,7 @@ function openAssign() {
 function checkAssign() {
   const list = chosen(form.elements.scope.value), to = form.elements.user.value;
   const n = list.filter(b => b.dataset.owner && b.dataset.owner !== to).length;
-  if (n && !confirm('Уже назначены другому: ' + n + '. Передать их?')) return false;
+  if (n && !confirm({{ _('Уже назначены другому, передать их?')|tojson }} + ' ' + n)) return false;
   boxes.forEach(b => { b.checked = list.includes(b); });
   return true;
 }

@@ -199,7 +199,14 @@ def render(request: Request, db: Session, name: str, **ctx):
         css_v=CSS_V,
         flash=request.session.pop("flash", None),
     )
-    return templates.TemplateResponse(request, name, ctx)
+    r = templates.TemplateResponse(request, name, ctx)
+    lang = i18n.pick(request)
+    if admin and lang != "ru":                    # страницы суперадмина переводим готовыми, см. i18n_admin
+        from . import i18n_admin
+        data = i18n.data_of(request)
+        r.body = r.render(i18n_admin.page(r.body.decode(), lang, lambda s: i18n.tr(s, lang, data)))
+        r.headers["content-length"] = str(len(r.body))
+    return r
 
 
 def saved(request: Request, ok: bool = True):

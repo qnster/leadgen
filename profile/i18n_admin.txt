@@ -1,0 +1,459 @@
+# Страницы суперадмина: русский | английский | турецкий. {} — число, имя или вложенная фраза. Порядок {} во всех трёх одинаковый
+О кампании | About campaign | Kampanya hakkında
+Не назначен | Not assigned | Atanmadı
+Не назначены | Not assigned | Atanmamış
+За 3 месяца похожих жалоб: {}. Темы: {} | Similar complaints in 3 months: {}. Topics: {} | 3 ayda benzer şikâyet: {}. Konular: {}
+За 30 дней похожих жалоб: {}. Темы: {} | Similar complaints in 30 days: {}. Topics: {} | 30 günde benzer şikâyet: {}. Konular: {}
+Назначить лидов | Assign leads | Müşteri adayı ata
+Отмеченных галочками | Ticked ones | İşaretlenenler
+Каких | Which | Hangileri
+Кому | To whom | Kime
+Все сотрудники | All members | Tüm ekip
+Ответственный | Owner | Sorumlu
+Платный запрос к AI | Paid AI request | Ücretli AI isteği
+Кампании | Campaigns | Kampanyalar
+Кампания | Campaign | Kampanya
+AI выключен (нет ANTHROPIC_API_KEY): брифы и письма собираются по шаблонам. | AI is off (no ANTHROPIC_API_KEY): briefs and emails are built from templates. | AI kapalı (ANTHROPIC_API_KEY yok): özetler ve e-postalar şablonlardan hazırlanıyor.
+Задайте свой ADMIN_PASSWORD в .env перед публикацией админки в интернете. | Set your own ADMIN_PASSWORD in .env before putting the admin panel online. | Yönetim panelini yayına almadan önce .env içinde kendi ADMIN_PASSWORD değerinizi belirleyin.
+Новые тексты (AI) | New texts (AI) | Yeni metinler (AI)
+Назначить | Assign | Ata
+Назначить: {} | Assign: {} | Ata: {}
+Уже назначены другому, передать их? | Already assigned to someone else, transfer them? | Başkasına atanmış, devredilsin mi?
+Команда | Team | Ekip
+Всех в списке | Everyone in the list | Listedekilerin tümü
+Без менеджера | Without a manager | Yöneticisi olmayanlar
+Выбрать {} | Select {} | Seç: {}
+Выбрать всех | Select all | Tümünü seç
+Выбрано: | Selected: | Seçilen:
+Добавить менеджера | Add a manager | Yönetici ekle
+Добавить сотрудников | Add members | Ekip üyesi ekle
+Сначала заполните логин и пароль | Fill in the login and password first | Önce kullanıcı adı ve şifreyi girin
+Логин и пароль скопированы | Login and password copied | Kullanıcı adı ve şifre kopyalandı
+Новые компании появятся здесь после поиска или загрузки. | New companies will appear here after a search or an upload. | Yeni şirketler arama veya yükleme sonrası burada görünür.
+Ещё: страна, сигнал, экспорт, загрузка | More: country, signal, export, upload | Daha fazla: ülke, sinyal, dışa aktarma, yükleme
+Агентства недвижимости и управляющие компании | Real estate agencies and property managers | Emlak ofisleri ve yönetim şirketleri
+Ищут подрядчика | Looking for a contractor | Yüklenici arıyor
+AI-продукты, которым нужно приложение | AI products that need an app | Uygulamaya ihtiyacı olan AI ürünleri
+B2B SaaS (HR, продажи, операции) | B2B SaaS (HR, sales, operations) | B2B SaaS (İK, satış, operasyon)
+SSL-сертификат истекает | SSL certificate is expiring | SSL sertifikasının süresi doluyor
+Продукт на no-code / AI-конструкторе | Product built with no-code / an AI builder | No-code / AI aracıyla yapılmış ürün
+Салоны красоты и барбершопы | Beauty salons and barbershops | Güzellik salonları ve berberler
+домен компании | company domain | şirket alan adı
+страна (US) | country (US) | ülke (US)
+Снять назначение | Remove assignment | Atamayı kaldır
+Магазины и автосервисы | Shops and car services | Mağazalar ve oto servisler
+Ветклиники | Vet clinics | Veteriner klinikleri
+Слабый сайт (оценка AI) | Weak website (AI score) | Zayıf site (AI puanı)
+Ниша | Niche | Niş
+Не наш клиент (игры, крипто, гемблинг, агентства-конкуренты) | Not our client (games, crypto, gambling, competing agencies) | Müşterimiz değil (oyun, kripto, kumar, rakip ajanslar)
+Финтех | Fintech | Fintek
+Устаревший сайт | Outdated website | Eski site
+Назначить выбранных | Assign selected | Seçilenleri ata
+Экспорт CSV | Export CSV | CSV dışa aktar
+Сменить статус выбранным | Change status of selected | Seçilenlerin durumunu değiştir
+Страна | Country | Ülke
+Все страны | All countries | Tüm ülkeler
+Сигнал | Signal | Sinyal
+Бухгалтеры и финансовые консультанты | Accountants and financial advisers | Muhasebeciler ve mali danışmanlar
+Загрузить лидов из файла | Upload leads from a file | Dosyadan müşteri adayı yükle
+Клиники, медспа, физиотерапия | Clinics, med spas, physiotherapy | Klinikler, medikal spa, fizyoterapi
+Ремонт и сервис на дому (HVAC, сантехники, электрики) | Home repair and services (HVAC, plumbers, electricians) | Ev tamir ve servis (klima, tesisatçı, elektrikçi)
+Нанимают разработчиков | Hiring developers | Yazılımcı alıyor
+Рестораны и кафе | Restaurants and cafes | Restoranlar ve kafeler
+Смотрел наш аудит / прототип | Viewed our audit / prototype | Denetimimize / prototipimize baktı
+Медленный сайт | Slow website | Yavaş site
+Все сигналы | All signals | Tüm sinyaller
+Сайт без HTTPS | Website without HTTPS | HTTPS olmayan site
+Несколько филиалов | Several branches | Birden fazla şube
+Все ниши | All niches | Tüm nişler
+Сайт не адаптирован под телефон | Website not adapted for phones | Site telefona uyumlu değil
+Путешествия и туризм | Travel and tourism | Seyahat ve turizm
+Фитнес, йога и пилатес-студии | Fitness, yoga and pilates studios | Fitness, yoga ve pilates stüdyoları
+Логистика, доставка, выездные команды | Logistics, delivery, field teams | Lojistik, teslimat, saha ekipleri
+Отели и гостевые дома | Hotels and guest houses | Oteller ve pansiyonlar
+Образование (edtech) | Education (edtech) | Eğitim (edtech)
+Устаревшая платформа сайта | Outdated website platform | Eski site altyapısı
+Инфраструктура, dev-tools, железо, наука | Infrastructure, dev tools, hardware, science | Altyapı, geliştirici araçları, donanım, bilim
+Стоматологии | Dental clinics | Diş klinikleri
+Тег | Tag | Etiket
+Добавить компанию | Add company | Şirket ekle
+Маркетинговые и дизайн-агентства (white-label) | Marketing and design agencies (white-label) | Pazarlama ve tasarım ajansları (white-label)
+Частные школы, курсы, автошколы | Private schools, courses, driving schools | Özel okullar, kurslar, sürücü kursları
+Низкий рейтинг приложения | Low app rating | Düşük uygulama puanı
+Недвижимость и управление объектами (proptech) | Real estate and facility management (proptech) | Gayrimenkul ve tesis yönetimi (proptech)
+Маркетплейсы и потребительские приложения | Marketplaces and consumer apps | Pazaryerleri ve tüketici uygulamaları
+Агентство без своих разработчиков | Agency without its own developers | Kendi yazılımcısı olmayan ajans
+Файл с лидами | File with leads | Müşteri adayı dosyası
+Цифровое здоровье и wellness-приложения | Digital health and wellness apps | Dijital sağlık ve wellness uygulamaları
+Стартап YC, нанимает | YC startup, hiring | YC girişimi, işe alıyor
+Кому назначить | Assign to | Kime atanacak
+Юридические фирмы | Law firms | Hukuk büroları
+Проблемы доступности | Accessibility problems | Erişilebilirlik sorunları
+Приложение не обновляется | App is not updated | Uygulama güncellenmiyor
+Привлекли инвестиции | Raised investment | Yatırım aldı
+Месяц | Month | Ay
+По сотрудникам | By member | Ekip üyelerine göre
+Сотрудник | Member | Ekip üyesi
+Удалённые сотрудники | Deleted members | Silinen üyeler
+Удалить {}? Вернуть сотрудника будет нельзя. | Delete {}? This cannot be undone. | {} silinsin mi? Bu işlem geri alınamaz.
+Удалить {}? Вернуть сотрудника будет нельзя. Его лиды ({}) останутся и станут свободными. | Delete {}? This cannot be undone. Their leads ({}) stay and become free. | {} silinsin mi? Bu işlem geri alınamaz. Müşteri adayları ({}) kalır ve boşa çıkar.
+Удалить | Delete | Sil
+свободно {} | free {} | boşta {}
+Действия: {} | Actions: {} | İşlemler: {}
+Действия | Actions | İşlemler
+обработано | processed | işlendi
+Заблокировать | Block | Engelle
+Разблокировать | Unblock | Engeli kaldır
+заблокирован | blocked | engelli
+Скопировать сайт, логин и пароль для сотрудника | Copy the site, login and password for the member | Ekip üyesi için site, kullanıcı adı ve şifreyi kopyala
+Скопируйте логин и пароль до сохранения и отправьте сотруднику: потом пароль посмотреть нельзя, только задать новый. Менеджер видит только своих лидов: вкладки «Новые» и «В работе». Суперадмин видит и может всё, как вы. | Copy the login and password before saving and send them to the member: the password cannot be viewed later, only replaced. A manager sees only their own leads: the New and In progress tabs. A superadmin sees and can do everything, like you. | Kaydetmeden önce kullanıcı adı ve şifreyi kopyalayıp ekip üyesine gönderin: şifre sonra görüntülenemez, yalnızca yenisi belirlenir. Yönetici yalnızca kendi müşteri adaylarını görür: Yeni ve İşlemde sekmeleri. Süper yönetici sizin gibi her şeyi görür ve yapar.
+Права | Role | Yetki
+не начато | not started | başlanmadı
+Каких лидов | Which leads | Hangi müşteri adayları
+от {} символов | at least {} characters | en az {} karakter
+активен | active | aktif
+Назначить целую кампанию | Assign a whole campaign | Tüm kampanyayı ata
+Ещё не входил(а) | Has not signed in yet | Henüz giriş yapmadı
+Был(а) {} | Last seen {} | Son görülme {}
+Имя | Name | Ad
+Логин | Login | Kullanıcı adı
+Пароль | Password | Şifre
+Новый пароль | New password | Yeni şifre
+нужен пароль | needs a password | şifre gerekli
+Выберите | Choose | Seçin
+Только свободных | Only free ones | Yalnızca boştakiler
+Всех, даже чужих | All, even assigned to others | Tümü, başkasınınkiler dahil
+Логин и пароль | Login and password | Kullanıcı adı ve şifre
+написал | contacted | yazdı
+ответили | replied | yanıtladı
+Суперадмин | Superadmin | Süper yönetici
+Менеджер | Manager | Yönetici
+Придумать | Generate | Oluştur
+⧉ Скопировать | ⧉ Copy | ⧉ Kopyala
+назначено | assigned | atandı
+Добавить | Add | Ekle
+Добавить сотрудника | Add a member | Ekip üyesi ekle
+Пока никого нет. Добавьте первого сотрудника. | Nobody here yet. Add the first member. | Henüz kimse yok. İlk ekip üyesini ekleyin.
+Отсеянные и закрытые лиды не назначаются. Отдельные компании назначайте в карточке лида или галочками на вкладке «Новые». | Rejected and closed leads are not assigned. Assign single companies on the lead card or with ticks on the New tab. | Elenen ve kapanan müşteri adayları atanmaz. Tek tek şirketleri kartından veya Yeni sekmesinde işaretleyerek atayın.
+Всё время | All time | Tüm zamanlar
+{} дней | {} days | {} gün
+Отправил сообщений | Messages sent | Gönderilen mesaj
+Лидов обработано | Leads processed | İşlenen müşteri adayı
+Действий пока нет. | No actions yet. | Henüz işlem yok.
+Лиды ещё не назначены. | No leads assigned yet. | Henüz müşteri adayı atanmadı.
+Смотреть как {} | View as {} | {} olarak görüntüle
+Передать все лиды | Transfer all leads | Tüm müşteri adaylarını devret
+пусто — не менять | empty: keep the same | boş: değişmez
+Лиды | Leads | Müşteri adayları
+Встречи | Meetings | Toplantılar
+Обработан: лиду написали, записали его ответ или сменили статус с «Новый». Засчитывается тому, кто это сделал. | Processed: the lead was contacted, a reply was logged or the status was changed from New. It counts for whoever did it. | İşlendi: müşteri adayına yazıldı, yanıtı kaydedildi veya durumu Yeni'den değiştirildi. İşlemi yapana sayılır.
+ждут ответа | waiting for a reply | yanıt bekliyor
+Последние действия | Recent actions | Son işlemler
+отправил сообщение | sent a message | mesaj gönderdi
+записал ответ клиента | logged a client reply | müşteri yanıtını kaydetti
+сменил статус: «{}» | changed status: {} | durumu değiştirdi: {}
+Отказы | Refusals | Retler
+Ответили | Replied | Yanıtladı
+Менять их может только суперадмин. С новым паролем сотрудник выходит со всех устройств и входит заново. | Only a superadmin can change them. With a new password the member is signed out everywhere and signs in again. | Bunları yalnızca süper yönetici değiştirebilir. Yeni şifreyle üye tüm cihazlardan çıkar ve yeniden giriş yapar.
+Заблокировать или удалить сотрудника можно в меню «⋯» справа сверху. Заблокированный сразу выходит со всех устройств, его лиды остаются за ним. | You can block or delete a member in the ⋯ menu at the top right. A blocked member is signed out everywhere at once and keeps their leads. | Üyeyi sağ üstteki ⋯ menüsünden engelleyebilir veya silebilirsiniz. Engellenen üye tüm cihazlardan hemen çıkar, müşteri adayları onda kalır.
+Сейчас | Now | Şimdi
+Сделано | Done | Yapılanlar
+Написал лидам | Leads contacted | Yazılan müşteri adayı
+Передать | Transfer | Devret
+Сохранить | Save | Kaydet
+← Команда | ← Team | ← Ekip
+Права и лиды | Role and leads | Yetki ve müşteri adayları
+Никому, снять назначение | Nobody, remove assignment | Hiç kimse, atamayı kaldır
+Сигналы: инвестраунды в Европе, UK, Канаде, Австралии (новости) | Signals: funding rounds in Europe, UK, Canada, Australia (news) | Sinyaller: Avrupa, Birleşik Krallık, Kanada, Avustralya yatırım turları (haberler)
+Авто (по расписанию) | Automatic (scheduled) | Otomatik (zamanlanmış)
+Сигналы: вакансии | Signals: jobs | Sinyaller: iş ilanları
+Сигналы: App Store | Signals: App Store | Sinyaller: App Store
+Отправка писем | Sending emails | E-posta gönderimi
+Проверка входящих | Checking the inbox | Gelen kutusu kontrolü
+Малый бизнес (карты) | Small business (maps) | Küçük işletmeler (haritalar)
+Обработка новых компаний | Processing new companies | Yeni şirketleri işleme
+Мессенджеры: диалоги, отправка, ответы | Messengers: chats, sending, replies | Mesajlaşma: sohbetler, gönderim, yanıtlar
+Жалобы из последних проверок Apify в заметки лидов (бесплатно) | Complaints from recent Apify checks into lead notes (free) | Son Apify kontrollerindeki şikâyetleri notlara aktar (ücretsiz)
+Переписать неотправленные тексты (новый отправитель или стиль) | Rewrite unsent texts (new sender or style) | Gönderilmemiş metinleri yeniden yaz (yeni gönderen veya üslup)
+Голосовые записи в текст и перевод (ночью по Турции, бесплатно) | Voice notes to text and translation (at night, Turkey time, free) | Ses kayıtlarını yazıya dökme ve çeviri (Türkiye saatiyle gece, ücretsiz)
+Уведомление о данных добавлено в подпись писем — письма в UK и ЕС готовятся. Мессенджеры в UK и ЕС ждут ссылку на политику (PRIVACY_URL); полная политика для ответа на запрос — | The data notice is added to the email signature, so emails to the UK and EU are being prepared. Messengers in the UK and EU wait for a policy link (PRIVACY_URL); full policy for requests: | Veri bildirimi e-posta imzasına eklendi, Birleşik Krallık ve AB e-postaları hazırlanıyor. Oradaki mesajlaşma için politika bağlantısı (PRIVACY_URL) gerekiyor; tam politika:
+Найти соцсети и мессенджеры ЛПРов на сайтах компаний | Find decision makers' social media on company websites | Karar vericilerin sosyal medyasını şirket sitelerinde bul
+Отзывы и реклама через Apify (платно, 40 лидов за запуск) | Reviews and ads via Apify (paid, 40 leads per run) | Apify ile yorumlar ve reklamlar (ücretli, çalıştırma başına 40)
+Тендеры | Tenders | İhaleler
+Полный цикл | Full cycle | Tam döngü
+Пересчитать качество лидов | Recalculate lead quality | Müşteri adayı kalitesini yeniden hesapla
+Турция: логистические компании (карты, UTİKAD, вакансии, новости) | Turkey: logistics companies (maps, UTİKAD, jobs, news) | Türkiye: lojistik şirketleri (haritalar, UTİKAD, ilanlar, haberler)
+Сигналы: Hacker News (вакансии, запросы на подрядчика) | Signals: Hacker News (jobs, contractor requests) | Sinyaller: Hacker News (ilanlar, yüklenici talepleri)
+Запуски | Runs | Çalıştırmalar
+Турция: проверить телефоны лидов (бесплатно, без AI) | Turkey: check lead phone numbers (free, no AI) | Türkiye: telefon numaralarını kontrol et (ücretsiz, AI'sız)
+Найти ЛПР (руководители из SEC, имена с сайтов) | Find decision makers (SEC officers, names from websites) | Karar vericileri bul (SEC yöneticileri, sitelerdeki adlar)
+Обработка новых лидов + мессенджеры, отправка, ответы | New lead processing + messengers, sending, replies | Yeni müşteri adayı işleme + mesajlaşma, gönderim, yanıtlar
+Активность ЛПР в LinkedIn через Apify (платно, 25 ЛПР за запуск) | Decision maker activity on LinkedIn via Apify (paid, 25 per run) | Apify ile karar vericilerin LinkedIn etkinliği (ücretli, çalıştırma başına 25)
+DRY RUN: письма помечаются отправленными, но реально не уходят. Выключается в .env (DRY_RUN=false). | DRY RUN: emails are marked as sent but do not go out. Turn it off in .env (DRY_RUN=false). | DRY RUN: e-postalar gönderildi olarak işaretlenir ama gitmez. .env içinde kapatılır (DRY_RUN=false).
+Кнопки ниже запускают задачу вручную, даже на паузе. Сбор и обработка тратят токены AI. | The buttons below start a task by hand, even when paused. Collecting and processing use AI tokens. | Aşağıdaki düğmeler görevi duraklatılmış olsa bile elle başlatır. Toplama ve işleme AI token harcar.
+Сигналы: инвестраунды (SEC) | Signals: funding rounds (SEC) | Sinyaller: yatırım turları (SEC)
+Текущая работа: мессенджеры, отправка, ответы | Ongoing work: messengers, sending, replies | Süren iş: mesajlaşma, gönderim, yanıtlar
+Проверки лидов: реклама, соцсети, новости, санкции (без токенов) | Lead checks: ads, social media, news, sanctions (no tokens) | Kontroller: reklam, sosyal medya, haberler, yaptırımlar (token harcamaz)
+Сигналы: удалённые вакансии (RemoteOK, Remotive, We Work Remotely) | Signals: remote jobs (RemoteOK, Remotive, We Work Remotely) | Sinyaller: uzaktan işler (RemoteOK, Remotive, We Work Remotely)
+Возобновить | Resume | Devam ettir
+Поставить на паузу | Pause | Duraklat
+Автозапуски на паузе: токены AI не тратятся | Automatic runs are paused: no AI tokens are used | Otomatik çalıştırmalar duraklatıldı: AI token harcanmıyor
+Автозапуски на паузе | Automatic runs are paused | Otomatik çalıştırmalar duraklatıldı
+Автозапуски включены | Automatic runs are on | Otomatik çalıştırmalar açık
+Журнал | Log | Günlük
+Источники | Sources | Kaynaklar
+{}: проверено {}. Нашли на карте {}, с отзывами {}, на Şikayetvar {}, | {}: checked {}. Found on the map {}, with reviews {}, on Şikayetvar {}, | {}: kontrol edildi {}. Haritada bulundu {}, yorumu olan {}, Şikayetvar'da {},
+с жалобами {} | with complaints {} | şikâyeti olan {}
+, реклама Meta у {} из {}. | , Meta ads at {} of {}. | , Meta reklamı {} / {}.
+, реклама Meta у {} из {}. Потрачено {}. | , Meta ads at {} of {}. Spent {}. | , Meta reklamı {} / {}. Harcanan {}.
+Журнал поиска и проверок | Log of searches and checks | Arama ve kontrol günlüğü
+Есть точный сигнал: ищут CRM, ERP, IT или разработчика, ручная работа не справляется, жалобы на хаос в отзывах, новый руководитель, закупка, реклама с ручным приёмом заявок | Has a precise signal: hiring for CRM, ERP, IT or a developer, manual work falling behind, reviews complaining about chaos, a new executive, a tender, ads with manual order intake | Net bir sinyal var: CRM, ERP, IT veya yazılımcı arıyor, elle yapılan iş yetişmiyor, yorumlarda karmaşa şikâyeti, yeni yönetici, satın alma, elle başvuru alınan reklamlar
+Важно | Important | Önemli
+размер, сфера, стоп-лист | size, industry, stop list | büyüklük, sektör, engel listesi
+Кто | Who | Kim
+Где | Where | Nerede
+Стамбул | Istanbul | İstanbul
+Анкара | Ankara | Ankara
+Анталья | Antalya | Antalya
+Мерсин | Mersin | Mersin
+Измир | Izmir | İzmir
+Бурса | Bursa | Bursa
+Коджаэли | Kocaeli | Kocaeli
+Мугла | Mugla | Muğla
+Каппадокия | Cappadocia | Kapadokya
+вся Турция | all of Turkey | tüm Türkiye
+Городские сайты вакансий: Измир, Бурса, районы Стамбула, Анкара и другие | City job sites: Izmir, Bursa, Istanbul districts, Ankara and others | Şehir iş ilanı siteleri: İzmir, Bursa, İstanbul ilçeleri, Ankara ve diğerleri
+Городские сайты вакансий | City job sites | Şehir iş ilanı siteleri
+Отзывы за год: хороших {}, средних {}, плохих {} | Reviews in a year: good {}, average {}, bad {} | Bir yıldaki yorumlar: iyi {}, orta {}, kötü {}
+Хороших {}, средних {}, плохих {} | Good {}, average {}, bad {} | İyi {}, orta {}, kötü {}
+разработчик или IT | developer or IT | yazılımcı veya IT
+размер не найден | size not found | büyüklük bulunamadı
+Настроение клиентов {}: хороших отзывов {} из {}, жалоб на Şikayetvar {}. | Customer mood is {}: good reviews {} of {}, Şikayetvar complaints {}. | Müşteri havası {}: iyi yorum {} / {}, Şikayetvar şikâyeti {}.
+Настроение клиентов {}: хороших отзывов {} из {}. | Customer mood is {}: good reviews {} of {}. | Müşteri havası {}: iyi yorum {} / {}.
+Чаще всего недовольны: {}. | Most common complaints: {}. | En sık şikâyetler: {}.
+Повторяются жалобы на беспорядок у {}: им можно писать про порядок в заявках. | Repeated complaints about disorder at {}: you can write to them about putting requests in order. | Tekrarlanan karmaşa şikâyeti olan: {}. Onlara taleplerin düzenlenmesi hakkında yazabilirsiniz.
+Повторяющихся жалоб на беспорядок за последние месяцы нет. | No repeated complaints about disorder in recent months. | Son aylarda tekrarlanan karmaşa şikâyeti yok.
+Отзывов почти нет, по ним настроение не определить. | Almost no reviews, so the mood is unclear. | Neredeyse hiç yorum yok, hava belirlenemiyor.
+Реклама в Facebook или Instagram идёт у {} из {}. | Facebook or Instagram ads are running at {} of {}. | Facebook veya Instagram reklamı veren: {} / {}.
+Реклама в Facebook или Instagram идёт у {} из {}, у {} из них заявки принимают вручную. | Facebook or Instagram ads are running at {} of {}; {} of them take requests by hand. | Facebook veya Instagram reklamı veren: {} / {}; {} tanesi başvuruları elle alıyor.
+Настроение: {} | Mood: {} | Hava: {}
+хорошее | good | iyi
+плохое | bad | kötü
+смешанное | mixed | karışık
+мало данных | too little data | veri az
+отчёты | reports | raporlar
+На что жалуются | What they complain about | Nelerden şikâyet ediyorlar
+не отвечают | no answer | yanıt vermiyorlar
+потеряли заказ или бронь | lost order or booking | kaybolan sipariş veya rezervasyon
+путаница между сотрудниками | staff confusion | personel arasında karışıklık
+задержки | delays | gecikmeler
+цена и доплаты | price and extra charges | fiyat ve ek ücretler
+качество, чистота или порча | quality, cleanliness or damage | kalite, temizlik veya hasar
+грубость или безразличие | rudeness or indifference | kabalık veya ilgisizlik
+Работа с Россией не отсеивает компанию и не снижает балл | Working with Russia does not reject a company or lower its score | Rusya ile çalışmak şirketi elemez ve puanını düşürmez
+счета и документы | invoices and documents | faturalar ve belgeler
+Список UTİKAD, 680 компаний с сайтом: проверка через AI ещё не прошла | UTİKAD list, 680 companies with a website: the AI check has not run yet | UTİKAD listesi, sitesi olan 680 şirket: AI kontrolü henüz yapılmadı
+Что узнали через API | What the API found | API ile öğrenilenler
+Как лид попадает в список | How a lead gets on the list | Müşteri adayı listeye nasıl girer
+{}: вторая очередь | {}: second in line | {}: ikinci sıra
+{} из {} | {} of {} | {} / {}
+Проверка | Check | Kontrol
+сбор ставок | collecting rates | fiyat toplama
+Отраслевые новости: покупки компаний, новые склады, новые руководители | Industry news: acquisitions, new warehouses, new executives | Sektör haberleri: şirket satın almaları, yeni depolar, yeni yöneticiler
+Сайты самих компаний и отраслевые новости | Company websites and industry news | Şirketlerin kendi siteleri ve sektör haberleri
+Фильтры | Filters | Filtreler
+Обычный найм, кнопка WhatsApp или правка на сайте сигналом не считаются | Ordinary hiring, a WhatsApp button or a website edit is not a signal | Sıradan işe alım, WhatsApp düğmesi veya site düzeltmesi sinyal sayılmaz
+Компания в санкционных списках ЕС | Company on EU sanctions lists | AB yaptırım listelerindeki şirket
+жалоб на Şikayetvar, спросили {} | Şikayetvar complaints, asked about {} | Şikayetvar şikâyeti, sorulan {}
+Продаёт свои программы другим компаниям | Sells its own software to other companies | Kendi yazılımını başka şirketlere satıyor
+Кто рекламируется в Facebook и Instagram | Who advertises on Facebook and Instagram | Facebook ve Instagram'da reklam verenler
+Отзывы Google Карт, жалобы Şikayetvar и реклама Facebook и Instagram. Две похожие жалобы за 3 месяца (на Şikayetvar за 30 дней) дают сигнал «{}». | Google Maps reviews, Şikayetvar complaints, Facebook and Instagram ads. Two similar complaints in 3 months (30 days on Şikayetvar) give the signal “{}”. | Google Haritalar yorumları, Şikayetvar şikâyetleri, Facebook ve Instagram reklamları. 3 ayda (Şikayetvar'da 30 günde) iki benzer şikâyet “{}” sinyalini verir.
+перевозчики | carriers | nakliyeciler
+экспедиторы | freight forwarders | forwarder firmaları
+таможенные брокеры | customs brokers | gümrük müşavirleri
+склады | warehouses | depolar
+курьерские службы | courier services | kurye şirketleri
+Что искали | What we searched for | Ne arandı
+Что искали в вакансиях | What we looked for in job ads | İlanlarda ne arandı
+Где искали | Where we searched | Nerede arandı
+всего компаний | companies in total | toplam şirket
+из них отсеяно: {} | rejected: {} | elenen: {}
+Сигналы и вес | Signals and weight | Sinyaller ve ağırlık
+Поиск и фильтры | Search and filters | Arama ve filtreler
+цитата есть на странице, {} | the quote is on the page, {} | alıntı sayfada var, {}
+вакансии и новости не старше 90 дней | jobs and news no older than 90 days | 90 günden eski olmayan ilan ve haberler
+вакансии и новости | jobs and news | ilanlar ve haberler
+Отзывы и реклама (Apify) | Reviews and ads (Apify) | Yorumlar ve reklamlar (Apify)
+Открыть отзыв ↗ | Open review ↗ | Yorumu aç ↗
+Открыть пост ↗ | Open post ↗ | Gönderiyi aç ↗
+Комментарии ЛПР в LinkedIn | Decision makers' comments on LinkedIn | Karar vericilerin LinkedIn yorumları
+В кампании | In the campaign | Kampanyada
+Карты: пробовали OpenStreetMap, подходящих почти не нашлось | Maps: we tried OpenStreetMap, almost nothing suitable | Haritalar: OpenStreetMap denendi, uygun şirket neredeyse çıkmadı
+Новые по силе | New ones by strength | Güce göre yeniler
+проверено | checked | kontrol edildi
+: объявлений {}, дней {}, заявки вручную | : ads {}, days {}, requests taken by hand | : reklam {}, gün {}, başvurular elle
+: объявлений {}, дней {} | : ads {}, days {} | : reklam {}, gün {}
+До 25 декабря подходил любой найм, поэтому в списке много слабых лидов. По новым правилам всех пересчитали. | Until 25 December any hiring counted, so the list has many weak leads. All were rescored under the new rules. | 25 Aralık'a kadar her işe alım sayılıyordu, bu yüzden listede çok zayıf aday var. Hepsi yeni kurallarla yeniden puanlandı.
+Банкротство или защита от кредиторов | Bankruptcy or creditor protection | İflas veya konkordato
+примерно $0,01 за лида, больше $5 в месяц не потратит | about $0.01 per lead, never more than $5 a month | aday başına yaklaşık 0,01 $, ayda en fazla 5 $
+✕ Кого отсеиваем | ✕ Who we reject | ✕ Kimleri eliyoruz
+✓ Кого берём | ✓ Who we take | ✓ Kimleri alıyoruz
+Логистические компании в Турции, которые прямо сейчас ищут людей на ручную работу с документами или тех, кто наведёт порядок в программах | Logistics companies in Turkey that are hiring right now for manual paperwork or for someone to put their software in order | Türkiye'de şu anda evrak işleri için veya yazılımlarını düzene sokacak eleman arayan lojistik şirketleri
+Логистика, таможня, склад или смежная сфера | Logistics, customs, warehousing or a related field | Lojistik, gümrük, depo veya ilgili alan
+улучшение процессов | process improvement | süreç iyileştirme
+Проверить {} лидов | Check {} leads | {} adayı kontrol et
+Все лиды проверены. Повтор через 30 дней. | All leads are checked. Repeat in 30 days. | Tüm adaylar kontrol edildi. 30 gün sonra tekrarlanır.
+Сейчас идёт другая проверка. Обновите страницу через несколько минут. | Another check is running. Refresh the page in a few minutes. | Şu anda başka bir kontrol sürüyor. Birkaç dakika sonra sayfayı yenileyin.
+таможенные декларации | customs declarations | gümrük beyannameleri
+с рекламой Meta | with Meta ads | Meta reklamı olan
+от {}: пишем первым | from {}: write to first | {} ve üzeri: önce yazılacaklar
+меньше {}: слабые | below {}: weak | {} altı: zayıf
+Имена и номера CEO и COO только с сайтов самих компаний, личные номера из вакансий не берём | CEO and COO names and numbers come only from company websites; we do not take personal numbers from job ads | CEO ve COO adları ile numaraları yalnızca şirket sitelerinden; ilanlardaki kişisel numaraları almıyoruz
+ввод данных | data entry | veri girişi
+с отзывами Google | with Google reviews | Google yorumu olan
+средняя оценка | average rating | ortalama puan
+с повторными жалобами | with repeated complaints | tekrarlanan şikâyeti olan
+внедрение ERP | ERP rollout | ERP kurulumu
+внедрение CRM | CRM rollout | CRM kurulumu
+{} сотрудников | {} employees | {} çalışan
+Остановились у лимита {} в месяц: не проверено лидов {} | Stopped at the {} monthly limit: leads not checked {} | Aylık {} sınırında durdu: kontrol edilmeyen aday {}
+Вакансии на страницах UTİKAD (экспедиторы) и İGMD (таможенные брокеры) | Jobs on the pages of UTİKAD (forwarders) and İGMD (customs brokers) | UTİKAD (forwarder) ve İGMD (gümrük müşavirleri) sayfalarındaki ilanlar
+Открытые сайты вакансий: {} | Open job sites: {} | Açık iş ilanı siteleri: {}
+Примеры жалоб | Complaint examples | Şikâyet örnekleri
+Проверка списка UTİKAD: {} из {}. | UTİKAD list check: {} of {}. | UTİKAD listesi kontrolü: {} / {}.
+Проверка списка UTİKAD: {} из {}, идёт запуск. | UTİKAD list check: {} of {}, running. | UTİKAD listesi kontrolü: {} / {}, sürüyor.
+Проверка списка UTİKAD: {} из {}. На счёте Anthropic нет денег. | UTİKAD list check: {} of {}. The Anthropic account is out of money. | UTİKAD listesi kontrolü: {} / {}. Anthropic hesabında para yok.
+Пополнить ↗ | Top up ↗ | Bakiye yükle ↗
+Продолжить поиск | Continue search | Aramaya devam et
+В Apify откройте | In Apify open | Apify'da açın:
+и скопируйте токен. | and copy the token. | ve token'ı kopyalayın.
+В | In | Şurada:
+откройте | open | açın:
+, Value: ваш токен. Нажмите | , Value: your token. Press | , Value: token'ınız. Basın:
+Через пару минут здесь появится кнопка запуска. | A start button will appear here in a couple of minutes. | Birkaç dakika içinde burada başlatma düğmesi görünecek.
+Как считается сигнал | How a signal is scored | Sinyal nasıl puanlanır
+Шум | Noise | Gürültü
+до {} | up to {} | en fazla {}
+до {} баллов | up to {} points | en fazla {} puan
+находит поиск | found by search | arama buluyor
+считает программа | calculated by the app | uygulama hesaplıyor
+Из чего складывается сила, максимум 100 | What strength is made of, 100 at most | Güç nelerden oluşur, en fazla 100
+главный у {} | main for {} | ana sinyal: {}
+От 10 объявлений или дольше 30 дней. Иначе {} | 10 or more ads, or running over 30 days. Otherwise {} | 10 ve üzeri reklam veya 30 günden uzun. Aksi halde {}
+плюс реклама, контакт, инвестиции и соцсети | plus ads, contact, investment and social media | artı reklam, iletişim, yatırım ve sosyal medya
+Надёжность | Reliability | Güvenilirlik
+Две жалобы и больше за 3 месяца | Two or more complaints in 3 months | 3 ayda iki veya daha fazla şikâyet
+первоисточник: 100%, пересказ: 80%, только заголовок или без даты: 50% | original source: 100%, retold: 80%, headline only or no date: 50% | asıl kaynak: %100, aktarma: %80, yalnızca başlık veya tarihsiz: %50
+только другого вида | only of another kind | yalnızca başka türden
+31–60 дней: 70%, 61–90 дней: 40%, старше: 0. Открытая вакансия не устаревает | 31–60 days: 70%, 61–90 days: 40%, older: 0. An open job does not age | 31–60 gün: %70, 61–90 gün: %40, daha eski: 0. Açık ilan eskimez
+самый сильный | the strongest | en güçlüsü
+карточки ниже | cards below | aşağıdaki kartlar
+Обычный найм, кнопка WhatsApp сама по себе, правки на сайте | Ordinary hiring, a WhatsApp button alone, website edits | Sıradan işe alım, tek başına WhatsApp düğmesi, site düzeltmeleri
+Вес сигнала | Signal weight | Sinyal ağırlığı
+Свежесть | Freshness | Güncellik
+Главный сигнал | Main signal | Ana sinyal
+Второй сигнал | Second signal | İkinci sinyal
+Две вакансии или висит дольше 30 дней. Одна свежая: {} | Two jobs, or open for over 30 days. One fresh job: {} | İki ilan veya 30 günden uzun açık. Tek yeni ilan: {}
+планирование | planning | planlama
+Импортёры, дистрибьюторы и сервисные компании в Турции, которые ищут людей на заказы, документы и отчёты или внедряют программы | Importers, distributors and service companies in Turkey hiring for orders, documents and reports or rolling out software | Türkiye'de sipariş, belge ve rapor işleri için eleman arayan veya yazılım kuran ithalatçı, distribütör ve hizmet şirketleri
+импортёры | importers | ithalatçılar
+морские услуги | marine services | denizcilik hizmetleri
+дистрибьюторы | distributors | distribütörler
+сервисные компании | service companies | hizmet şirketleri
+заказы и закупки | orders and purchasing | sipariş ve satın alma
+опт | wholesale | toptan
+Свой отдел логистики, склада или внешней торговли | Has its own logistics, warehouse or foreign trade department | Kendi lojistik, depo veya dış ticaret bölümü var
+Производители и экспортёры оборудования в Турции, которые переводят процессы в программы или ищут людей на заказы и отчёты | Equipment manufacturers and exporters in Turkey moving processes into software or hiring for orders and reports | Türkiye'de süreçlerini yazılıma taşıyan veya sipariş ve rapor için eleman arayan ekipman üreticileri ve ihracatçıları
+запчасти | spare parts | yedek parça
+станки | machine tools | takım tezgâhları
+пищевое оборудование | food equipment | gıda ekipmanı
+планирование производства | production planning | üretim planlama
+электрооборудование | electrical equipment | elektrik ekipmanı
+коммерческие предложения | quotations | fiyat teklifleri
+Делает или экспортирует оборудование, запчасти, электротехнику | Makes or exports equipment, spare parts, electrical goods | Ekipman, yedek parça, elektrik ürünü üretiyor veya ihraç ediyor
+принимающие компании | incoming tour operators | incoming acenteler
+колл-центр | call centre | çağrı merkezi
+туроператоры | tour operators | tur operatörleri
+Отели и туристические компании в Турции, которые ищут людей на заявки и бронирования или внедряют CRM | Hotels and travel companies in Turkey hiring for requests and bookings or rolling out a CRM | Türkiye'de talep ve rezervasyon için eleman arayan veya CRM kuran oteller ve turizm şirketleri
+Отель, туроператор, принимающая компания или медицинский туризм | Hotel, tour operator, incoming agency or medical tourism | Otel, tur operatörü, incoming acente veya sağlık turizmi
+бронирования | bookings | rezervasyonlar
+медицинский туризм | medical tourism | sağlık turizmi
+приём заявок | request intake | talep alma
+отели | hotels | oteller
+обработка заявок | request processing | talep işleme
+обслуживание зданий | building maintenance | bina bakımı
+агентства недвижимости | real estate agencies | emlak ofisleri
+Компании из недвижимости в Турции, которые ищут людей на заявки, договоры и отчёты или внедряют CRM | Real estate companies in Turkey hiring for requests, contracts and reports or rolling out a CRM | Türkiye'de talep, sözleşme ve rapor için eleman arayan veya CRM kuran gayrimenkul şirketleri
+застройщики | developers | inşaat firmaları
+координация продаж | sales coordination | satış koordinasyonu
+договоры и документы | contracts and documents | sözleşmeler ve belgeler
+Застройщик, агентство, управление или обслуживание недвижимости | Developer, agency, property management or maintenance | İnşaat firması, emlak ofisi, gayrimenkul yönetimi veya bakımı
+управляющие компании | property managers | yönetim şirketleri
+Письма | Emails | E-postalar
+Вставьте ссылку — лид попадёт в задачи с готовыми сообщениями. | Paste a link and the lead goes to tasks with ready messages. | Bağlantıyı yapıştırın, aday hazır mesajlarla görevlere düşer.
+доказательство | evidence | kanıt
+Добавить ответ вручную (например, пришёл в LinkedIn) — AI разберёт его так же, как письмо: | Add a reply by hand (for example, from LinkedIn), AI will read it like an email: | Yanıtı elle ekleyin (örneğin LinkedIn'den), AI onu e-posta gibi inceler:
+Сайт | Website | Site
+Сайт: о компании | Website: about | Site: hakkında
+Соответствие ICP | ICP match | ICP uyumu
+Нашли ЛПРа сами? | Found the decision maker yourself? | Karar vericiyi siz mi buldunuz?
+Отрасль / размер | Industry / size | Sektör / büyüklük
+Писем нет. | No emails. | E-posta yok.
+Имя ЛПР на сайте не найдено. Ищите основателя, CEO или CTO по ссылкам ниже. | No decision maker name on the website. Look for the founder, CEO or CTO via the links below. | Sitede karar verici adı yok. Kurucu, CEO veya CTO'yu aşağıdaki bağlantılardan arayın.
+Разобрать ответ | Read the reply | Yanıtı incele
+ЛПР и контакты | Decision makers and contacts | Karar vericiler ve iletişim
+• {}: +{} | • {}: +{} | • {}: +{}
+Реклама в Facebook или Instagram | Facebook or Instagram ads | Facebook veya Instagram reklamı
+Реклама в Google | Google ads | Google reklamı
+Контакт ЛПРа | Decision maker contact | Karar verici iletişimi
+только общий телефон или почта | only a general phone or email | yalnızca genel telefon veya e-posta
+имя и должность на сайте | name and position on the website | sitede ad ve unvan
+личный LinkedIn или мессенджер | personal LinkedIn or messenger | kişisel LinkedIn veya mesajlaşma
+не нашли | not found | bulunamadı
+Google: ЛПР в LinkedIn | Google: decision maker on LinkedIn | Google: LinkedIn'de karar verici
+LinkedIn: основатель | LinkedIn: founder | LinkedIn: kurucu
+LinkedIn: компания | LinkedIn: company | LinkedIn: şirket
+сила {} | strength {} | güç {}
+Автоаудит | Automatic audit | Otomatik denetim
+Доступность | Accessibility | Erişilebilirlik
+Скорость | Speed | Hız
+Платформа | Platform | Altyapı
+Да | Yes | Evet
+Нет | No | Hayır
+Когда лид её открывает, вы получаете уведомление, а сила лида растёт. | When the lead opens it, you get a notification and the lead's strength grows. | Aday sayfayı açınca bildirim alırsınız ve adayın gücü artar.
+Не найдены | Not found | Bulunamadı
+Скор | Score | Puan
+Вероятные боли | Likely pains | Olası sorunlar
+Бриф | Brief | Özet
+Из чего складывается сила: | What strength is made of: | Güç nelerden oluşur:
+Что предложить | What to offer | Ne önerilir
+Ответы | Replies | Yanıtlar
+email отправителя (необязательно) | sender email (optional) | gönderen e-postası (isteğe bağlı)
+Страница для клиента: | Client page: | Müşteri sayfası:
+Соцсети и мессенджеры | Social media and messengers | Sosyal medya ve mesajlaşma
+linkedin.com/in/…, x.com/…, t.me/… или +номер WhatsApp | linkedin.com/in/…, x.com/…, t.me/… or +WhatsApp number | linkedin.com/in/…, x.com/…, t.me/… veya +WhatsApp numarası
+На сайте не нашли email. | No email found on the website. | Sitede e-posta bulunamadı.
+Подробности для разбора | Details for review | İnceleme ayrıntıları
+Комплаенс | Compliance | Uyumluluk
+Зацепки | Hooks | İpuçları
+События | Events | Olaylar
+Имя ЛПРа | Decision maker name | Karar verici adı
+О компании | About the company | Şirket hakkında
+Инвестиции | Investment | Yatırım
+Соцсети | Social media | Sosyal medya
+Реклама | Ads | Reklam
+Контакт | Contact | İletişim
+Выберите сотрудника и кампанию | Choose a member and a campaign | Ekip üyesi ve kampanya seçin
+Отметьте лидов и выберите сотрудника | Tick leads and choose a member | Adayları işaretleyin ve ekip üyesi seçin
+Сотрудник не найден | Member not found | Ekip üyesi bulunamadı
+добавлен(а), можно входить | added, can sign in now | eklendi, giriş yapabilir
+логин и пароль сохранены | login and password saved | kullanıcı adı ve şifre kaydedildi
+логин сохранён | login saved | kullanıcı adı kaydedildi
+{}: назначено лидов {}, кампания «{}» | {}: leads assigned {}, campaign {} | {}: atanan aday {}, kampanya {}
+{}: удалён. Его лиды теперь без менеджера: {} | {}: deleted. Their leads without a manager now: {} | {}: silindi. Yöneticisiz kalan adaylar: {}
+удалён | deleted | silindi
+Загружено лидов: {}, пропущено: {} | Leads uploaded: {}, skipped: {} | Yüklenen aday: {}, atlanan: {}
+Задача запущена | Task started | Görev başlatıldı
+Уже выполняется другая задача | Another task is already running | Başka bir görev zaten çalışıyor
+Свои права и доступ менять нельзя: попросите другого суперадмина | You cannot change your own role or access: ask another superadmin | Kendi yetkinizi değiştiremezsiniz: başka bir süper yöneticiden isteyin
+Не получилось прочитать файл: нужен файл .json с лидами | Could not read the file: a .json file with leads is needed | Dosya okunamadı: adayları içeren .json dosyası gerekli
