@@ -2,9 +2,9 @@
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
-from sqlalchemy import case, or_, select, true
+from sqlalchemy import and_, case, or_, select, true
 
-from .. import campaigns as campaigns_mod, listing, metrics as metrics_mod, niches as niches_mod
+from .. import backup, campaigns as campaigns_mod, listing, metrics as metrics_mod, niches as niches_mod
 from ..models import Company, Event, STATUS_LABELS
 from ..web import _pick_campaign, auth, back, fragment, get_db, render
 
@@ -28,9 +28,10 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     cur, admin = _pick_campaign(request), request.state.user.role == "superadmin"
     f = _new_filter(p, admin)
     data = listing.fresh(db, cur, _lead_filter(f), f, request.state.real.id, admin)
-    switch = campaigns_mod.switcher(db, Company.status.in_(campaigns_mod.NOT_STARTED))
+    switch = campaigns_mod.switcher(db, *listing.new(admin))
     return render(request, db, "tasks.html", cur=cur, **data, f={**f, "stage": "linkedin_task"}, sorts=NEW_SORTS, view="new",
-                  switch=switch, new_n=sum(x["n"] for x in switch))
+                  switch=switch, new_n=sum(x["n"] for x in switch),
+                  backup_late=admin and backup.view(db)["late"])
 
 
 @router.get("/api/metrics", dependencies=[Depends(auth)])
@@ -66,10 +67,14 @@ def _work_query(request: Request, db: Session, due: dict) -> tuple[list, list, d
     where = [] if f["demo"] else [Company.is_demo.is_(False)]
     if f["stage"] in campaigns_mod.STAGES:
         done = Company.status.in_(campaigns_mod.STAGES[f["stage"]][1])
+        if f["stage"] == "linkedin_task":                     # новые без менеджера лежат на вкладке «Новые»
+            done = and_(done, Company.owner_id.isnot(None))
     elif f["stage"] == "all" or statuses:
         done = Company.status.notin_(campaigns_mod.NOT_STARTED) if manager else true()
     else:
         done = Company.status.notin_([*campaigns_mod.NOT_STARTED, *campaigns_mod.ARCHIVE])
+        if not manager:                                       # назначенные видны здесь при любом статусе, кроме архива
+            done = or_(done, and_(Company.status.in_(campaigns_mod.NOT_STARTED), Company.owner_id.isnot(None)))
     where += [done, *_lead_filter(f)]
     if statuses:
         where.append(Company.status.in_(statuses))
@@ -127,7 +132,7 @@ def lead_rows(request: Request, view: str = "new", camp: str = "", queue: str = 
         where.append(listing.in_campaign(camp))
     else:
         f = _new_filter(request.query_params, admin)
-        where, order = listing.new_where(camp, queue, _lead_filter(f)), listing.new_order(f["sort"])
+        where, order = listing.new_where(camp, queue, _lead_filter(f), admin), listing.new_order(f["sort"])
     rows = listing.light(db, where, order, offset, me, admin, listing.PAGE + 1)       # на одну больше: есть ли ещё
     src = {**{k: v for k, v in request.query_params.items() if k not in ("offset", "status")}, "status": request.query_params.getlist("status")}
     part = {"rows": rows[:listing.PAGE], "more": listing.url(src, offset + listing.PAGE) if len(rows) > listing.PAGE else ""}

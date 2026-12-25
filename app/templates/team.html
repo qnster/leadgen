@@ -4,7 +4,9 @@
 {% block content %}
 {% from "_avatar.html" import user_avatar %}
 <div class="row" style="margin-bottom:12px"><h1 style="margin:0">Команда</h1><div class="spacer"></div>
-  {% if users %}<button type="button" class="more-btn" aria-label="Назначить целую кампанию" title="Назначить целую кампанию" aria-expanded="false" aria-controls="assign-campaign" onclick="const b = document.getElementById('assign-campaign'); b.hidden = !b.hidden; this.setAttribute('aria-expanded', String(!b.hidden))">⋯</button>{% endif %}</div>
+  <details class="menu"><summary class="more-btn" aria-label="Ещё">⋯</summary><div class="menu-box">
+    {% if users %}<button type="button" aria-controls="assign-campaign" onclick="this.closest('details').open = false; const b = document.getElementById('assign-campaign'); b.hidden = !b.hidden">Назначить целую кампанию</button>{% endif %}
+    <a href="/backup">Копия базы</a></div></details></div>
 {% if users %}<div class="card" id="assign-campaign" hidden><h2>Назначить целую кампанию</h2>
   <form method="post" action="/team/assign-campaign" class="row team-form">
     <label>Кампания<select name="campaign">{% for k in ALL_CAMPAIGNS() %}<option value="{{ k.id }}">{{ k.name }} · свободно {{ free.get(k.id, 0) }}</option>{% endfor %}</select></label>

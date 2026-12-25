@@ -180,14 +180,12 @@ async def leads_bulk_assign(request: Request, db: Session = Depends(get_db)):
         extra, skip = _lead_filter(_new_filter(form, True)), {str(x) for x in form.getlist("skip")}
         for camp, _, key in (str(g).rpartition(":") for g in form.getlist("group")):
             if campaigns_mod.get(camp) and (key in listing.QUEUES or key == "all"):
-                ids += db.scalars(select(Company.id).where(*listing.new_where(camp, key, extra)))
+                ids += db.scalars(select(Company.id).where(*listing.new_where(camp, key, extra, True)))
         ids = [x for x in dict.fromkeys(ids) if str(x) not in skip]
-    if form.get("pick") in ("all", "free"):                   # весь список «Новых», а не только показанные строки
-        where = [*listing.NEW, *_lead_filter(_new_filter(form, True)), Company.campaign.in_([c["id"] for c in campaigns_mod.all_campaigns()])]
+    if form.get("pick") == "all":                   # весь список «Новых», а не только показанные строки
+        where = [*listing.new(True), *_lead_filter(_new_filter(form, True)), Company.campaign.in_([c["id"] for c in campaigns_mod.all_campaigns()])]
         if form.get("campaign"):
             where.append(listing.in_campaign(str(form["campaign"])))
-        if form["pick"] == "free":
-            where.append(Company.owner_id.is_(None))
         ids = list(db.scalars(select(Company.id).where(*where)))
     if form.get("user") == "-" or not ids:
         return back(request, request.headers.get("referer") or "/leads", "Отметьте лидов и выберите сотрудника")

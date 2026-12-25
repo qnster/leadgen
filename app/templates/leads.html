@@ -21,7 +21,7 @@
 {% if groups %}<label class="check pick-all"><input type="checkbox" autocomplete="off" onclick="document.querySelectorAll('.sel').forEach(c => c.checked = this.checked); upd()">{{ _('Выбрать всех') if shown == total else _('Выбрать показанных') }}</label>{% endif %}
 </form>{% endif %}
 {% from "_block.html" import block %}
-{% for g in groups %}{% call block('work-' ~ g.id, _(g.camp.name) if g.camp else _('Без кампании'), g.n, (g.camp.icon if g.camp else '') or '📁', found or groups|length == 1) %}<div class="rows">{{ rows(g, here, due) }}</div>{% endcall %}
+{% for g in groups %}{% if not is_admin %}<div class="rows">{{ rows(g, here, due) }}</div>{% else %}{% call block('work-' ~ g.id, _(g.camp.name) if g.camp else _('Без кампании'), g.n, (g.camp.icon if g.camp else '') or '📁', found or groups|length == 1) %}<div class="rows">{{ rows(g, here, due) }}</div>{% endcall %}{% endif %}
 {% else %}
 <div class="card empty muted">{{ _('Здесь появятся лиды, у которых вы сменили статус.') }} <a href="/">{{ _('Перейти к новым') }}</a></div>
 {% endfor %}

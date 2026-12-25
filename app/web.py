@@ -117,7 +117,7 @@ def render(request: Request, db: Session, name: str, **ctx):
         if "due" not in ctx:
             ctx["due"] = campaigns_mod.followups(db)
         if "new_n" not in ctx:
-            ctx["new_n"] = db.scalar(select(func.count(Company.id)).where(*listing.NEW))
+            ctx["new_n"] = db.scalar(select(func.count(Company.id)).where(*listing.new(request.state.user.role == "superadmin")))
     return _html(request, db, name, {**ctx, "running": pipeline._lock.locked(), "now_date": utcnow().date(), "css_v": CSS_V,
                                      "flash": request.session.pop("flash", None)})
 

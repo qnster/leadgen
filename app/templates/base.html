@@ -20,7 +20,7 @@
 <div class="layout">
   <nav class="side" id="side">
     {# у менеджера две вкладки: новые и в работе; открытый лид подсвечивает ту, где он лежит #}
-    {% set on_new = path == '/' or (path.startswith('/leads/') and c is defined and c.status in NOT_STARTED) %}
+    {% set on_new = path == '/' or (path.startswith('/leads/') and c is defined and c.status in NOT_STARTED and not (is_admin and c.owner_id)) %}
     <a href="/" class="{{ 'active' if on_new }}">{{ _('Новые') }}{% if new_n %} <span class="badge">{{ new_n }}</span>{% endif %}</a>
     <a href="/leads" class="{{ 'active' if path.startswith('/leads') and not on_new }}">{{ _('В работе') }}{% if due %} <span class="badge warn" title="{{ _('Требуют внимания') }}">{{ due|length }}</span>{% endif %}</a>
     {% if is_admin %}<a href="/campaigns" class="{{ 'active' if path == '/campaigns' }}">Кампании</a>{% endif %}

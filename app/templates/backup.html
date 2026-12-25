@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Копия базы{% endblock %}
+{% block content %}
+<h1>Копия базы</h1>
+<div class="card">
+  {% if not b.on %}<p><b>Копии выключены.</b></p>
+  {% elif b.last %}<p><b>{{ '⚠ Копии давно не было.' if b.late else 'Копии включены.' }}</b> Последняя: {{ b.last.strftime('%d.%m.%Y %H:%M') }} UTC, {{ b.mb }} МБ</p>
+  {% else %}<p><b>{{ '⚠ Копии давно не было.' if b.late else 'Ключ скачан, ждём первую копию.' }}</b></p>{% endif %}
+  <p class="muted">Каждый день ваш компьютер забирает лидов, заметки, голосовые записи и сотрудников в папку «Документы → Leadgen backups». Компьютер должен быть включён.</p>
+  <form method="post" action="/backup/key" onsubmit="return {{ 'true' if not b.on else 'confirm(this.dataset.ask)' }}" data-ask="Старый ключ перестанет работать. Скачать новый?"><button class="primary">{{ 'Скачать новый ключ' if b.on else 'Скачать ключ для компьютера' }}</button></form>
+  <p class="small muted">Ключ открывает всю базу, никому его не отправляйте. Компьютер сам заберёт его из папки «Загрузки».</p>
+  {% if b.on %}<form method="post" action="/backup/off"><button>Выключить копии</button></form>{% endif %}
+</div>
+{% endblock %}

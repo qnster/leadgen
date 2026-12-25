@@ -6,7 +6,7 @@
 from types import SimpleNamespace
 from urllib.parse import urlencode
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, func, or_, select, true
 from sqlalchemy.orm import Session, defer, selectinload
 
 from . import campaigns
@@ -19,11 +19,14 @@ _sized = Company.staff.isnot(None)
 _QUEUE = {"first": and_(_sized, Company.tier == "A"), "second": and_(_sized, Company.tier == "B"), "size": Company.staff.is_(None),
           "weak": and_(_sized, or_(Company.tier.is_(None), Company.tier.notin_(["A", "B"])))}
 NEW = (Company.is_demo.is_(False), Company.status.in_(campaigns.NOT_STARTED))
+ALL = "*"                                                    # все кампании одним списком, так видят менеджеры
 NEW_ORDER = {"name": [Company.name], "new": [Company.created_at.desc()]}
 
 
 def in_campaign(cid: str):
     """Условие «лид этой кампании»; none — вне кампаний, в том числе с неизвестной кампанией."""
+    if cid == ALL:
+        return true()
     known = [c["id"] for c in campaigns.all_campaigns()]
     return or_(Company.campaign.is_(None), Company.campaign.notin_(known)) if cid == "none" else Company.campaign == cid
 
@@ -75,8 +78,13 @@ def url(src: dict, offset: int) -> str:
 
 # ------------------------------------------------------------------ «Новые»
 
-def new_where(camp: str, queue: str, extra: list) -> list:
-    return [*NEW, in_campaign(camp), *([_QUEUE[queue]] if queue in _QUEUE else []), *extra]
+def new(admin: bool) -> list:
+    """Что считать новым. У суперадмина назначенные лиды сразу переходят в «В работе», какой бы ни был статус."""
+    return [*NEW, Company.owner_id.is_(None)] if admin else [*NEW]
+
+
+def new_where(camp: str, queue: str, extra: list, admin: bool) -> list:
+    return [*new(admin), in_campaign(camp), *([_QUEUE[queue]] if queue in _QUEUE else []), *extra]
 
 
 def new_order(sort: str) -> list:
@@ -84,42 +92,43 @@ def new_order(sort: str) -> list:
 
 
 def fresh(db: Session, only: str, extra: list, f: dict, me: int, admin: bool) -> dict:
-    """Вкладка «Новые»: очереди по кампаниям и сколько лидов у какого менеджера (для окна «Назначить»)."""
-    queue = case(*((cond, key) for key, cond in _QUEUE.items()), else_="weak").label("queue")
-    where = [*NEW, *extra, *([in_campaign(only)] if only else [])]
-    known = {c["id"] for c in campaigns.all_campaigns()}
+    """Вкладка «Новые»: суперадмину — очереди по кампаниям, менеджеру — один список."""
+    where = [*new(admin), *extra, *([in_campaign(only)] if only else [])]
     count: dict[tuple, int] = {}
-    owners: dict = {}
-    of: dict[tuple, dict] = {}                               # то же по каждой очереди: для галочки «вся очередь»
-    for camp, q, owner, n in db.execute(select(Company.campaign, queue, Company.owner_id, func.count()).where(*where)
-                                        .group_by(Company.campaign, "queue", Company.owner_id)):
-        camp = camp if camp in known else "none"
-        if camp == "none" and admin:                         # старые лиды вне кампаний суперадмин видит в других разделах
-            continue
-        key = (camp, q if admin and f["sort"] not in NEW_ORDER else "all")
-        count[key] = count.get(key, 0) + n
-        for o in (owners, of.setdefault(key, {})):
-            o[str(owner or "")] = o.get(str(owner or ""), 0) + n
-    total = sum(count.values())
+    if admin:
+        queue = case(*((cond, key) for key, cond in _QUEUE.items()), else_="weak").label("queue")
+        known = {c["id"] for c in campaigns.all_campaigns()}         # старые лиды вне кампаний видны в других разделах
+        for camp, q, n in db.execute(select(Company.campaign, queue, func.count()).where(*where).group_by(Company.campaign, "queue")):
+            if camp in known:
+                key = (camp, q if f["sort"] not in NEW_ORDER else "all")
+                count[key] = count.get(key, 0) + n
+        camps = campaigns.all_campaigns()
+    else:
+        camps = [{"id": only or ALL}]
+        if n := db.scalar(select(func.count(Company.id)).where(*where)):
+            count[only or ALL, "all"] = n
+    total, many = sum(count.values()), len({c for c, _ in count}) > 1
     short, found = total <= INLINE, any(f.get(k) for k in ("q", "owner", "wrote", "claims"))
     groups = []
-    for camp in [*campaigns.all_campaigns(), {"id": "none", "name": "Другие лиды", "icon": "📁"}]:
-        parts = [k for k in (*QUEUES, "all") if count.get((camp["id"], k))]
-        many = len({c for c, _ in count}) > 1
+    for camp in camps:
         queues = []
-        for k in parts:
+        for k in (k for k in (*QUEUES, "all") if count.get((camp["id"], k))):
             src = {"view": "new", "camp": camp["id"], "queue": k, **{x: f.get(x) for x in ("q", "owner", "wrote", "claims", "sort")}}
-            wait = not found and (k != "all" or (many and admin))          # закрытый блок загрузится, когда его откроют
-            queues.append({"key": k, "title": QUEUES.get(k, ""), "owners": of[camp["id"], k], **_part(db, src, new_where(camp["id"], k, extra), new_order(f["sort"]),
+            wait = not found and (k != "all" or many)                     # закрытый блок загрузится, когда его откроют
+            queues.append({"key": k, "title": QUEUES.get(k, ""), **_part(db, src, new_where(camp["id"], k, extra, admin), new_order(f["sort"]),
                                                                         count[camp["id"], k], short, wait, me, admin)})
         if queues:
             groups.append({"camp": camp, "n": sum(q["n"] for q in queues), "queues": queues})
-    return {"groups": groups, "total": total, "owners": owners, "found": found}
+    return {"groups": groups, "total": total, "found": found}
 
 
 # ------------------------------------------------------------------ «В работе»
 
 def work(db: Session, where: list, order: list, src: dict, found: bool, me: int, admin: bool) -> dict:
+    if not admin:
+        n = db.scalar(select(func.count(Company.id)).where(*where))
+        groups = [{"id": ALL, "camp": None, **_part(db, {**src, "view": "work", "camp": ALL}, where, order, n, n <= INLINE, False, me, admin)}] if n else []
+        return {"groups": groups, "total": n, "shown": sum(len(g["rows"]) for g in groups)}
     known = {c["id"] for c in campaigns.all_campaigns()}
     count: dict[str, int] = {}
     for camp, n in db.execute(select(Company.campaign, func.count()).where(*where).group_by(Company.campaign)):

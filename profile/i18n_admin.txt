@@ -457,3 +457,18 @@ linkedin.com/in/…, x.com/…, t.me/… или +номер WhatsApp | linkedin.
 Уже выполняется другая задача | Another task is already running | Başka bir görev zaten çalışıyor
 Свои права и доступ менять нельзя: попросите другого суперадмина | You cannot change your own role or access: ask another superadmin | Kendi yetkinizi değiştiremezsiniz: başka bir süper yöneticiden isteyin
 Не получилось прочитать файл: нужен файл .json с лидами | Could not read the file: a .json file with leads is needed | Dosya okunamadı: adayları içeren .json dosyası gerekli
+Копия базы | Database backup | Veritabanı yedeği
+Копии выключены. | Backups are off. | Yedekleme kapalı.
+Копии включены. | Backups are on. | Yedekleme açık.
+⚠ Копии давно не было. | ⚠ No recent backup. | ⚠ Uzun süredir yedek alınmadı.
+⚠ Копии базы давно не было | ⚠ No recent database backup | ⚠ Veritabanı uzun süredir yedeklenmedi
+Ключ скачан, ждём первую копию. | Key downloaded, waiting for the first backup. | Anahtar indirildi, ilk yedek bekleniyor.
+Последняя: | Latest: | Son yedek:
+Каждый день ваш компьютер забирает лидов, заметки, голосовые записи и сотрудников в папку «Документы → Leadgen backups». Компьютер должен быть включён. | Every day your computer saves leads, notes, voice recordings and team members to the folder "Documents → Leadgen backups". The computer must be on. | Bilgisayarınız her gün adayları, notları, ses kayıtlarını ve ekip üyelerini "Belgeler → Leadgen backups" klasörüne kaydeder. Bilgisayar açık olmalıdır.
+Скачать ключ для компьютера | Download the key for your computer | Bilgisayar için anahtarı indir
+Скачать новый ключ | Download a new key | Yeni anahtar indir
+Старый ключ перестанет работать. Скачать новый? | The old key will stop working. Download a new one? | Eski anahtar çalışmayacak. Yenisi indirilsin mi?
+Ключ открывает всю базу, никому его не отправляйте. Компьютер сам заберёт его из папки «Загрузки». | The key opens the whole database, never send it to anyone. The computer picks it up from the Downloads folder. | Anahtar tüm veritabanını açar, kimseye göndermeyin. Bilgisayar onu İndirilenler klasöründen kendisi alır.
+Выключить копии | Turn backups off | Yedeklemeyi kapat
+Копии выключены, ключ больше не действует | Backups are off, the key no longer works | Yedekleme kapatıldı, anahtar artık geçersiz
+Ещё | More | Daha fazla
