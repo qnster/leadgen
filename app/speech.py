@@ -1,4 +1,6 @@
-"""Голос в текст и перевод. Только по нажатию: Whisper и языковая модель на Groq (ключ GROQ_API_KEY).
+"""Голос в текст и перевод: Whisper и языковая модель на Groq (ключ GROQ_API_KEY).
+
+Днём только по нажатию. Ночью по Турции (23:00–06:00) бесплатный остаток лимита идёт на все записи без текста и перевода.
 
 Длинная запись обрабатывается кусками по 5 минут: один запрос с телефона — один кусок. Готовое сразу лежит в базе,
 поэтому обрыв связи или бесплатный лимит ничего не портят: следующее нажатие продолжит с того же места.
@@ -6,8 +8,10 @@
 import io
 import subprocess
 import tempfile
+import time
 import wave
 from array import array
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -15,7 +19,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .config import settings
-from .models import LeadNote, NoteAudio, NoteAudioPart, NoteText
+from .models import LeadNote, NoteAudio, NoteAudioPart, NoteText, utcnow
 
 API = "https://api.groq.com/openai/v1"
 PIECE, RATE, TR_CHARS = 300, 16000, 3500
@@ -175,3 +179,86 @@ def view(n: LeadNote, t: NoteText | None) -> dict:
     return {"ok": True, "started": True, "done": bool(t.done), "text": t.text or "", "lang": t.lang,
             "pct": 100 if t.done else min(99, int(100 * (t.pos or 0) / max(1, n.audio_secs or 1))),
             "tr": {k: {"text": v["text"], "done": v["done"]} for k, v in (t.tr or {}).items()}}
+
+
+# ------------------------------------------------------------------ ночью
+
+NIGHT_FROM, NIGHT_TO, TURKEY = 23, 6, timedelta(hours=3)     # в Турции круглый год UTC+3
+
+
+def is_night(now: datetime | None = None) -> bool:
+    h = ((now or utcnow()) + TURKEY).hour
+    return h >= NIGHT_FROM or h < NIGHT_TO
+
+
+def _left(t: NoteText) -> list[str]:
+    """На какие языки готовый текст ещё не переведён."""
+    return [x for x in NAMES if x != t.lang and not ((t.tr or {}).get(x) or {}).get("done")] if (t.text or "").strip() else []
+
+
+def pending(db: Session) -> list[tuple[int, bool]]:
+    """Записи, которым не хватает текста или перевода: (номер, нужен ли текст). Сначала старые, удалённые автором — в конце."""
+    now, out = utcnow(), []
+    have = dict(db.execute(select(NoteAudioPart.note_uid, func.sum(NoteAudioPart.count)).group_by(NoteAudioPart.note_uid)).all())
+    texts = {t.note_id: t for t in db.scalars(select(NoteText))}
+    for n in db.scalars(select(LeadNote).where(LeadNote.audio_secs > 0).order_by(LeadNote.hidden_at.is_not(None), LeadNote.id)):
+        t = texts.get(n.id)
+        if t is not None and t.done:
+            if _left(t):
+                out.append((n.id, False))
+            continue
+        end = n.created_at + timedelta(seconds=n.audio_secs)
+        if end > now - timedelta(minutes=15):                # возможно, запись ещё идёт
+            continue
+        got = have.get(n.uid)
+        if got is not None and got * 5 < n.audio_secs - 10 and end > now - timedelta(days=1):
+            continue                                         # телефон ещё не всё прислал
+        out.append((n.id, True))
+    return out
+
+
+def night(db: Session, log) -> dict:
+    """Сначала текст для всех записей, потом переводы. Лимит кончился — останавливаемся, следующий запуск продолжит."""
+    stats = {"texts": 0, "translations": 0, "left": 0}
+
+    def work(nid: int, step) -> str:
+        """Довести одну запись до конца: ok, limit, off, later, bad или day."""
+        while True:
+            if not is_night():
+                return "day"
+            try:
+                if step(db.get(LeadNote, nid), db.get(NoteText, nid)):
+                    return "ok"
+            except SpeechError as e:
+                db.rollback()
+                if e.why != "limit" or e.wait > 90:
+                    return e.why
+                time.sleep(e.wait)                           # минутный лимит: немного подождать
+
+    def turn(jobs, step, key: str) -> str:
+        fails = 0
+        for nid, *arg in jobs:
+            r = work(nid, lambda n, t: step(n, t, *arg))
+            if r == "ok":
+                stats[key] += 1
+                fails = 0
+            elif r in ("limit", "off", "day"):
+                return r
+            else:
+                fails += 1
+                log(f"Запись {nid}: не получилось, попробуем в следующий раз")
+                if r == "later" and fails >= 3:
+                    return r
+        return "ok"
+
+    def translated(n, t, lang):
+        return translate(db, t, lang).tr[lang]["done"]
+
+    ends = [turn([(i,) for i, raw in pending(db) if raw], lambda n, t: to_text(db, n).done, "texts")]
+    if ends[0] not in ("off", "day"):
+        ends.append(turn([(i, x) for i, raw in pending(db) if not raw for x in _left(db.get(NoteText, i))], translated, "translations"))
+    stats["left"] = len(pending(db))
+    why = {"limit": ", бесплатный лимит закончился", "off": ", ключ Groq не подошёл", "day": ", наступило утро", "later": ", Groq не отвечает"}
+    log(f"Записей в текст: {stats['texts']}, переводов: {stats['translations']}, осталось записей: {stats['left']}"
+        + next((why[e] for e in ends if e in why), ""))
+    return stats

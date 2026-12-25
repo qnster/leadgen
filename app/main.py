@@ -61,6 +61,17 @@ def _checks_due() -> bool:
         return (last is None or last.started_at < utcnow() - wait) and bool(checks.pending(db))
 
 
+def _voice_due() -> bool:
+    """Ночь в Турции, есть записи без текста или перевода, и последний раз пробовали не меньше 50 минут назад."""
+    from . import speech
+    from .models import RunLog
+    if not (settings.groq_key and speech.is_night()):
+        return False
+    with SessionLocal() as db:
+        last = db.scalar(select(func.max(RunLog.started_at)).where(RunLog.kind == "night_voice"))
+        return (last is None or last < utcnow() - timedelta(minutes=50)) and bool(speech.pending(db))
+
+
 def _pick_campaign(request: Request) -> str:
     """Выбранная кампания: из адреса, иначе та, что выбрали в прошлый раз (общая для дашборда и лидов)."""
     from . import campaigns
@@ -384,6 +395,8 @@ def cron(kind: str, token: str = ""):
         return JSONResponse({"ok": False}, status_code=403)
     if kind not in pipeline.RUN_KINDS:
         return JSONResponse({"ok": False, "error": "unknown kind"}, status_code=404)
+    if _voice_due() and pipeline.run_async("night_voice"):     # бесплатный лимит Groq, пауза его не касается
+        return {"ok": True, "started": True, "kind": "night_voice"}
     if _checks_due() and pipeline.run_async("check_leads"):    # бесплатно, поэтому работает и на паузе
         return {"ok": True, "started": True, "kind": "check_leads"}
     if pipeline.is_paused():

@@ -31,6 +31,7 @@ RUN_KINDS = {
     "apify": "Отзывы и реклама через Apify (платно, 40 лидов за запуск)",
     "apify_li": "Активность ЛПР в LinkedIn через Apify (платно, 25 ЛПР за запуск)",
     "apify_notes": "Жалобы из последних проверок Apify в заметки лидов (бесплатно)",
+    "night_voice": "Голосовые записи в текст и перевод (ночью по Турции, бесплатно)",
     "check_leads": "Проверки лидов: реклама, соцсети, новости, санкции (без токенов)",
     "collect_tr": "Турция: логистические компании (карты, UTİKAD, вакансии, новости)",
     "check_phones": "Турция: проверить телефоны лидов (бесплатно, без AI)",
@@ -525,6 +526,9 @@ def run(kind: str) -> int | None:
         if kind == "collect_tr":
             from .collectors import tr_logistics
             stats["tr"] = tr_logistics.collect(db, log)
+        if kind == "night_voice":
+            from . import speech
+            stats["voice"] = speech.night(db, log)
         if kind == "check_leads":
             from . import checks
             stats["checks"] = checks.run(db, log)
