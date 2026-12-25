@@ -123,7 +123,7 @@ def also(text: str) -> list[str]:
 
 def tidy(text: str, size: int = 400) -> str:
     """Текст для карточки: одной строкой, без телефонов и почты, не длиннее size."""
-    t = re.sub(r"\S+@\S+|\+?\d[\d\s().-]{8,}\d", "…", " ".join((text or "").split()))
+    t = re.sub(r"\S+@\S+|\+?\d[\d\s().-]{8,}\d", "…", " ".join(re.sub(r"<[^>]{1,40}>", " ", text or "").split()))
     return t if len(t) <= size else t[:size].rsplit(" ", 1)[0] + "…"
 
 
@@ -476,7 +476,7 @@ def _batch(db: Session, todo: list[Company], log) -> dict:
 def voice(company: Company) -> list[dict]:
     """Жалобы и отзывы клиентов для карточки: свежие и по теме сверху."""
     f = campaigns.data(company).get("facts") or {}
-    rows = [{**x, "src": src} for key, src in (("sikayet", "Şikayetvar"), ("reviews", "Google")) for x in (f.get(key) or {}).get("items") or []]
+    rows = [{**x, "text": tidy(x["text"]), "ru": tidy(x.get("ru")), "src": src} for key, src in (("sikayet", "Şikayetvar"), ("reviews", "Google")) for x in (f.get(key) or {}).get("items") or []]
     return sorted(rows, key=lambda x: (x["stars"] <= 3, x["at"]), reverse=True)
 
 
