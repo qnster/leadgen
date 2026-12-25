@@ -124,11 +124,8 @@ _TABLE = """
 прервана из-за ошибки | cut off by an error | hata nedeniyle kesildi
 на сервере нет места, запись в телефоне | server is full, kept on this device | sunucuda yer yok, kayıt cihazda
 Надиктовать | Record voice | Sesli kaydet
-Надиктовать или записать звонок | Record voice or a call | Ses veya arama kaydet
 Звонок | Call | Arama
-Предупредите собеседника, что разговор записывается. | Tell the other person that the call is being recorded. | Karşı tarafa görüşmenin kaydedildiğini söyleyin.
-Начать запись | Start recording | Kaydı başlat
-Выбрать файл записи | Choose a recording | Kayıt dosyası seç
+Загрузить файл записи | Upload a recording | Kayıt dosyası yükle
 В текст | To text | Metne çevir
 Распознаю… {p}% | Transcribing… {p}% | Metne çevriliyor… %{p}
 Перевожу… | Translating… | Çevriliyor…
@@ -141,9 +138,6 @@ _TABLE = """
 Эту запись не удалось распознать | This recording could not be transcribed | Bu kayıt metne çevrilemedi
 Для расшифровки нужен интернет | Transcription needs an internet connection | Metne çevirmek için internet gerekli
 Запись ещё не дошла до сервера | The recording has not reached the server yet | Kayıt henüz sunucuya ulaşmadı
-Откройте звонок на этом компьютере, нажмите «Начать запись», выберите экран или вкладку со звонком и включите передачу звука. Запишутся оба голоса. | Open the call on this computer, press Start recording, choose the screen or tab with the call and turn on audio sharing. Both voices are recorded. | Aramayı bu bilgisayarda açın, Kaydı başlat'a basın, aramanın olduğu ekranı veya sekmeyi seçip ses paylaşımını açın. İki ses de kaydedilir.
-Телефон не даёт приложениям записывать звонок. Запишите его функцией записи самого телефона, потом выберите файл здесь. | Phones do not let apps record calls. Record it with the phone's own call recorder, then choose the file here. | Telefonlar uygulamaların arama kaydetmesine izin vermez. Telefonun kendi arama kaydıyla kaydedin, sonra dosyayı burada seçin.
-Звук не включён. Начните ещё раз и включите передачу звука. | Audio is off. Start again and turn on audio sharing. | Ses kapalı. Yeniden başlatıp ses paylaşımını açın.
 Этот файл не подходит: нужна аудиозапись до 60 МБ | This file does not fit: choose an audio recording up to 60 MB | Bu dosya uygun değil: en fazla 60 MB ses kaydı seçin
 Сохраняю файл… | Saving the file… | Dosya kaydediliyor…
 Готово | Done | Tamam

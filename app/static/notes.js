@@ -4,7 +4,7 @@
   const box = document.getElementById('note-box'), area = box.querySelector('textarea'), list = box.querySelector('.note-list');
   const idle = box.querySelector('.note-idle'), rec = box.querySelector('.note-rec'), clock = box.querySelector('.note-clock'), alarm = box.querySelector('.note-alarm');
   const bar = document.getElementById('offline-bar');
-  const call = box.querySelector('.note-call'), input = box.querySelector('.call-input'), texts = new Map();
+  const input = box.querySelector('.call-input'), texts = new Map();
   let btn = null, recorder = null, urls = [], busyFile = false;
   const draftKey = () => `note-${ME}-${btn.dataset.lead}`;
   const uid = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -31,7 +31,8 @@
         } catch (e) { p.disabled = false; toast(T.noplay); }
       };
       const line = el('div', 'note-line'); line.append(p); div.append(line);
-      const t = el('button', 'note-play', T.totext); t.type = 'button'; line.append(t);
+      const t = el('button', 'note-totext'); t.type = 'button'; t.title = t.ariaLabel = T.totext; line.append(t);
+      t.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3M12 4v16M9 20h6"/></svg>';
       const out = el('div', 'note-tr'); div.append(out);
       if (n.server && texts.has(n.server)) { t.hidden = true; paint(n.server, out); }
       t.onclick = () => { if (!n.server) return toast(T.why.wait); t.hidden = true; texts.set(n.server, {view: ''}); paint(n.server, out); step(n.server, '', true); };
@@ -149,7 +150,7 @@
 
   window.openVoice = b => { openNotes(b.previousElementSibling.previousElementSibling, 'rec'); };
   window.openNotes = (b, mode = 'text') => {
-    btn = b; box.dataset.mode = mode; call.hidden = true; box.querySelector('h2').textContent = b.dataset.name;
+    btn = b; box.dataset.mode = mode; box.querySelector('h2').textContent = b.dataset.name;
     try { area.value = localStorage.getItem(draftKey()) || ''; } catch (e) {}
     list.replaceChildren(); alarm.hidden = true; show(); box.showModal();
     if (mode === 'text' && matchMedia('(hover:hover)').matches) area.focus(); else box.focus();      // на телефоне клавиатура не закрывает кнопку диктовки
@@ -174,35 +175,20 @@
     try { r.lamp = await navigator.wakeLock.request('screen'); } catch (e) {}
   }
 
-  const canCall = !!navigator.mediaDevices?.getDisplayMedia && matchMedia('(hover:hover)').matches;
-  async function callSound() {                    // звонок на компьютере: звук экрана или вкладки вместе с микрофоном
-    const screen = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: 1}, audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}, systemAudio: 'include', selfBrowserSurface: 'exclude'});
-    if (!screen.getAudioTracks().length) { screen.getTracks().forEach(t => t.stop()); throw new DOMException('', 'NoSound'); }
-    return screen;
-  }
-  async function dictate(kind) {
+  async function dictate() {
     if (busyFile || recorder || idle.dataset.busy) return;
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast(T.nomic);
     idle.dataset.busy = 1; alarm.hidden = true;
-    let stream, r, screen, mixer; const lead = btn.dataset.lead, id = uid();
-    const drop = () => { [stream, screen].forEach(s => s?.getTracks().forEach(t => t.stop())); mixer?.close().catch(() => {}); };
+    let stream, r; const lead = btn.dataset.lead, id = uid();
+    const drop = () => stream?.getTracks().forEach(t => t.stop());
     try {
-      if (kind === 'call') {
-        try { screen = await callSound(); } catch (e) { if (e.name === 'NoSound') warn(T.nosound); return; }
-      }
       if (await room() < LOW) await NoteQueue.free();
       if (await room() < LOW) { drop(); return warn(T.full); }
-      try { stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, noiseSuppression: true, echoCancellation: kind === 'call'}}); } catch (e) { drop(); return toast(T.denied); }
+      try { stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, noiseSuppression: true, echoCancellation: false}}); } catch (e) { drop(); return toast(T.denied); }
       if (!box.open) return drop();
-      let sound = stream;
-      if (screen) {
-        mixer = new AudioContext(); const mix = mixer.createMediaStreamDestination(); mix.channelCount = 1;
-        for (const s of [stream, new MediaStream(screen.getAudioTracks())]) mixer.createMediaStreamSource(s).connect(mix);
-        await mixer.resume(); sound = mix.stream;
-      }
       const mime = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/ogg;codecs=opus'].find(m => MediaRecorder.isTypeSupported(m));
-      r = new MediaRecorder(sound, {...(mime && {mimeType: mime}), audioBitsPerSecond: 32000});
-      await NoteQueue.put({uid: id, me: ME, lead, at: Date.now(), text: '', mime: (mime || 'audio/webm').split(';')[0], secs: 0, parts: 0, have: 0, rec: true, ...(kind === 'call' && {kind})});
+      r = new MediaRecorder(stream, {...(mime && {mimeType: mime}), audioBitsPerSecond: 32000});
+      await NoteQueue.put({uid: id, me: ME, lead, at: Date.now(), text: '', mime: (mime || 'audio/webm').split(';')[0], secs: 0, parts: 0, have: 0, rec: true});
     } catch (e) { drop(); return warn(isFull(e) ? T.full : T.failed); } finally { delete idle.dataset.busy; }
 
     const start = Date.now(), secs = () => Math.max(1, (Date.now() - start) / 1000);
@@ -231,7 +217,6 @@
       }).catch(() => { stop('error'); });
     };
     r.onerror = () => stop('error');
-    screen?.getTracks().forEach(t => { t.onended = () => stop(); });     // нажали «Прекратить показ» — это обычный конец записи
     stream.getAudioTracks().forEach(t => {
       t.onended = () => stop('error');
       t.onmute = () => { rec.classList.add('muted'); toast(T.muted); };
@@ -293,11 +278,7 @@
   }
 
   const close = () => recorder ? toast(T.stopfirst) : box.close();
-  box.querySelector('.note-mic').onclick = box.querySelector('.kind-voice').onclick = () => { call.hidden = true; dictate(); };
-  box.querySelector('.kind-call').onclick = () => { call.hidden = !call.hidden; };
-  box.querySelector('.call-how').textContent = canCall ? T.callpc : T.callphone;
-  box.querySelector('.call-start').hidden = !canCall;
-  box.querySelector('.call-start').onclick = () => dictate('call');
+  box.querySelector('.note-mic').onclick = box.querySelector('.kind-voice').onclick = () => dictate();
   box.querySelector('.call-file').onclick = () => input.click();
   input.onchange = () => { const f = input.files[0]; input.value = ''; if (f) addFile(f); };
   box.querySelector('.note-stop').onclick = () => stop();
