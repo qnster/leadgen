@@ -2,6 +2,7 @@ import secrets
 
 from sqlalchemy import (JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text,
                         UniqueConstraint)
+from sqlalchemy import event
 from sqlalchemy.orm import relationship
 
 from .db import Base
@@ -107,6 +108,7 @@ class Company(Base):
     channel = Column(String(20))
     compliance_note = Column(Text)
     audit = Column(JSON)
+    staff = Column(String(80))                     # сколько сотрудников: копия audit["camp"]["size"], чтобы очереди считала база
     audit_token = Column(String(32), unique=True, default=lambda: secrets.token_urlsafe(12))
     page_text = Column(Text)
     error = Column(Text)
@@ -134,6 +136,12 @@ class Company(Base):
     @property
     def tag_list(self) -> list[str]:
         return [t.strip() for t in (self.tags or "").split(",") if t.strip()]
+
+
+@event.listens_for(Company.audit, "set")
+def _copy_staff(company, value, old, initiator) -> None:
+    """audit всегда записывают целиком, поэтому копия размера не расходится с ним."""
+    company.staff = str(((value or {}).get("camp") or {}).get("size") or "")[:80] or None
 
 
 class Signal(Base):

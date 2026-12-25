@@ -4,6 +4,7 @@
 Переводы интерфейса лежат здесь, переводы данных о лидах — в базе (KV «i18n»): репозиторий открытый.
 """
 import re
+import time
 
 from jinja2 import pass_context
 
@@ -13,6 +14,8 @@ COOKIE = "lang"
 # русский | английский | турецкий
 _TABLE = """
 Лидогенератор | Lead Generator | Lead Generator
+Показать ещё | Show more | Daha fazla göster
+Не загрузилось. Проверьте интернет и попробуйте ещё раз | Could not load. Check your connection and try again | Yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin
 Меню | Menu | Menü
 Язык | Language | Dil
 идёт запуск | running | çalışıyor
@@ -404,6 +407,16 @@ def tr(s: str | None, lang: str, data: dict | None = None) -> str | None:
 def pick(request) -> str:
     """Язык страницы: выбранный, иначе язык телефона или браузера. У суперадмина, пока не выбрал, — русский."""
     user = getattr(request.state, "user", None)
+    done = getattr(request.state, "lang", None)
+    if done:                                      # шаблон спрашивает язык на каждой надписи
+        return done
+    lang = _pick(request, user)
+    if user:
+        request.state.lang = lang
+    return lang
+
+
+def _pick(request, user) -> str:
     lang = request.cookies.get(COOKIE)
     if lang in LANGS:
         return lang
@@ -415,14 +428,19 @@ def pick(request) -> str:
     return "en" if request.headers.get("accept-language") else "ru"
 
 
+_DATA = {"at": float("-inf"), "value": {}}                         # словарь большой и меняется только при загрузке файла
+
+
 def data_of(request) -> dict:
-    """Переводы данных о лидах из базы, один раз на запрос."""
-    if not hasattr(request.state, "i18n"):
+    """Переводы данных о лидах из базы. Держим в памяти сервера минуту."""
+    if time.monotonic() - _DATA["at"] > 60:
         from .models import KV
         db = getattr(request.state, "db", None)
-        row = db.get(KV, "i18n") if db else None
-        request.state.i18n = (row.value if row else None) or {}
-    return request.state.i18n
+        if db is None:
+            return {}
+        row = db.get(KV, "i18n")
+        _DATA.update(at=time.monotonic(), value=(row.value if row else None) or {})
+    return _DATA["value"]
 
 
 def say(request, s: str | None) -> str | None:
@@ -471,6 +489,7 @@ def lang_of(ctx):
 def merge(db, new: dict) -> int:
     """Переводы из загруженного файла: {русская строка: {"en": …, "tr": …}}."""
     from .models import KV
+    _DATA["at"] = float("-inf")
     good = {str(k)[:1000]: {x: str(v[x])[:1000] for x in ("en", "tr") if v.get(x)} for k, v in new.items() if isinstance(v, dict)}
     row = db.get(KV, "i18n")
     if row is None:

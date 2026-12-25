@@ -1,9 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ _('Новые лиды') }}{% endblock %}
 {% block content %}
-{% from "_campaign.html" import camp_card with context %}
+{% from "_rows.html" import rows with context %}
 {% from "_block.html" import block %}
-{% set found = f.q or f.owner or f.wrote or f.claims %}
 <div class="row page-head{{ ' mgr' if not is_admin }}"><h1>{{ _('Новые лиды') }} <span class="muted">{{ new_n }}</span></h1><div class="spacer"></div>
   {% if is_admin %}{% include '_filter_btn.html' %}{% endif %}
   {% if is_admin and groups %}{% if team %}<button type="button" class="primary head-btn" id="assign-open" onclick="openAssign()">Назначить</button>{% else %}<a class="btn primary head-btn" href="/team">Добавить менеджера</a>{% endif %}{% endif %}</div>
@@ -11,46 +10,45 @@
 {% include "_filters.html" %}
 {% if is_admin and team and groups %}{% from "_avatar.html" import user_avatar %}<dialog id="assign-box" class="modal" aria-labelledby="assign-title" onclick="if (event.target === this) this.close()">
 <form method="post" action="/leads/bulk-assign" id="assign" onsubmit="return checkAssign()">
+  <input type="hidden" name="campaign" value="{{ cur }}">{% for k in ('q', 'owner', 'wrote', 'claims') %}{% if f[k] %}<input type="hidden" name="{{ k }}" value="{{ f[k] }}">{% endif %}{% endfor %}
   <div class="row"><h2 id="assign-title" style="margin:0">Назначить лидов</h2><div class="spacer"></div><button type="button" class="more-btn" aria-label="Закрыть" onclick="this.closest('dialog').close()">×</button></div>
   <fieldset><legend>Каких</legend>
-    <label class="opt"><input type="radio" name="scope" value="picked" autocomplete="off"><span>Отмеченных галочками</span><b id="n-picked">0</b></label>
-    <label class="opt"><input type="radio" name="scope" value="free" autocomplete="off"><span>Без менеджера</span><b id="n-free">0</b></label>
-    <label class="opt"><input type="radio" name="scope" value="all" autocomplete="off"><span>Всех в списке</span><b id="n-all">0</b></label></fieldset>
+    <label class="opt"><input type="radio" name="pick" value="picked" autocomplete="off"><span>Отмеченных галочками</span><b id="n-picked">0</b></label>
+    <label class="opt"><input type="radio" name="pick" value="free" autocomplete="off"><span>Без менеджера</span><b id="n-free">0</b></label>
+    <label class="opt"><input type="radio" name="pick" value="all" autocomplete="off"><span>Всех в списке</span><b id="n-all">0</b></label></fieldset>
   <fieldset><legend>Кому</legend>
     {% for u in team %}<label class="opt"><input type="radio" name="user" value="{{ u.id }}" required autocomplete="off">{{ user_avatar(u.id, u.name) }}<span>{{ u.name }}</span></label>{% endfor %}</fieldset>
   <button type="submit" class="primary wide">Назначить</button>
 </form></dialog>{% endif %}
 
-{% macro queues(g) %}{% for title, items in g.queues %}{% if items %}
-  {% if title and is_admin %}{% call block('q-' ~ g.camp.id ~ '-' ~ loop.index, _(title), items|length, open=found) %}{% for x in items %}{{ camp_card(x, '/#lead-' ~ x.c.id, mini=True) }}{% endfor %}{% endcall %}
-  {% else %}{% for x in items %}{{ camp_card(x, '/#lead-' ~ x.c.id, mini=True) }}{% endfor %}{% endif %}{% endif %}{% endfor %}{% endmacro %}
-{% for g in groups %}{% set size = g.queues|map(attribute=1)|map('length')|sum %}
-{% call block('camp-' ~ g.camp.id, _(g.camp.name), size, g.camp.icon or '📣', found or groups|length == 1) %}{{ queues(g) }}{% endcall %}{% endfor %}
-{% if other and not is_admin %}{% call block('camp-other', _('Другие лиды'), other|length, '📁', found or not groups) %}{% for x in other %}{{ camp_card(x, '/#lead-' ~ x.c.id, mini=True) }}{% endfor %}{% endcall %}{% endif %}
-{% if not groups and (is_admin or not other) %}<div class="card empty"><b>{{ _('Новых лидов нет') }}</b><div class="muted">{{ 'Новые компании появятся здесь после поиска или загрузки.' if is_admin else _('Когда вам назначат новых, они появятся здесь.') }}</div></div>{% endif %}
+{% macro queues(g) %}{% for q in g.queues %}{% if q.title %}{% call block('q-' ~ g.camp.id ~ '-' ~ q.key, _(q.title), q.n, open=found) %}<div class="rows">{{ rows(q, '/') }}</div>{% endcall %}
+  {% else %}<div class="rows">{{ rows(q, '/') }}</div>{% endif %}{% endfor %}{% endmacro %}
+{% for g in groups %}{% call block('camp-' ~ (g.camp.id if g.camp.id != 'none' else 'other'), _(g.camp.name), g.n, g.camp.icon or '📣', found or groups|length == 1) %}{{ queues(g) }}{% endcall %}{% endfor %}
+{% if not groups %}<div class="card empty"><b>{{ _('Новых лидов нет') }}</b><div class="muted">{{ 'Новые компании появятся здесь после поиска или загрузки.' if is_admin else _('Когда вам назначат новых, они появятся здесь.') }}</div></div>{% endif %}
 {% include "_fold.html" %}
 {% if is_admin and team and groups %}<script>
-const boxes = [...document.querySelectorAll('.sel')], box = document.getElementById('assign-box'), form = document.getElementById('assign');
-const chosen = scope => boxes.filter(b => scope === 'all' || (scope === 'free' ? !b.dataset.owner : b.checked));
+const box = document.getElementById('assign-box'), form = document.getElementById('assign');
+const owners = {{ owners|tojson }};                        // сколько лидов списка у кого, '' — без менеджера
+const picked = () => [...document.querySelectorAll('.sel:checked')], sum = a => a.reduce((x, y) => x + y, 0);
+const chosen = {picked: () => picked().length, free: () => owners[''] || 0, all: () => sum(Object.values(owners))};
 function showPicked() {
-  const n = chosen('picked').length;
+  const n = chosen.picked();
   document.getElementById('assign-open').textContent = {{ _('Назначить')|tojson }} + (n ? ': ' + n : '');
 }
 function openAssign() {
-  for (const k of ['picked', 'free', 'all']) {
-    const n = chosen(k).length, r = form.querySelector(`[value=${k}]`);
+  for (const k in chosen) {
+    const n = chosen[k](), r = form.querySelector(`[value=${k}]`);
     document.getElementById('n-' + k).textContent = n; r.disabled = !n;
   }
-  form.elements.scope.value = ['picked', 'free', 'all'].find(k => chosen(k).length);
+  form.elements.pick.value = Object.keys(chosen).find(k => chosen[k]());
   box.showModal();
 }
 function checkAssign() {
-  const list = chosen(form.elements.scope.value), to = form.elements.user.value;
-  const n = list.filter(b => b.dataset.owner && b.dataset.owner !== to).length;
-  if (n && !confirm({{ _('Уже назначены другому, передать их?')|tojson }} + ' ' + n)) return false;
-  boxes.forEach(b => { b.checked = list.includes(b); });
-  return true;
+  const to = form.elements.user.value, scope = form.elements.pick.value;
+  const n = scope === 'free' ? 0 : scope === 'picked' ? picked().filter(b => b.dataset.owner && b.dataset.owner !== to).length
+    : sum(Object.entries(owners).map(([id, k]) => id && id !== to ? k : 0));
+  return !n || confirm({{ _('Уже назначены другому, передать их?')|tojson }} + ' ' + n);
 }
-boxes.forEach(b => b.addEventListener('change', showPicked)); showPicked();
+document.addEventListener('change', e => { if (e.target.matches('.sel')) showPicked(); }); showPicked();
 </script>{% endif %}
 {% endblock %}

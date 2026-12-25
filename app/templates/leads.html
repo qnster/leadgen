@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ _('В работе') }}{% endblock %}
 {% block content %}
-{% from "_campaign.html" import camp_card with context %}
+{% from "_rows.html" import rows with context %}
 {% set here = path ~ ('?' ~ request.url.query if request.url.query) %}
 <div class="row" style="margin-bottom:12px">
   <h1 style="margin:0">{{ _(STAGES[f.stage][0]) if f.stage in STAGES else _('Все лиды') if f.stage == 'all' else _('В работе') }} <span class="muted">{{ total }}</span></h1><div class="spacer"></div>{% if is_admin %}{% include '_filter_btn.html' %}{% endif %}
@@ -18,19 +18,16 @@
   {% if team %}<select name="user" aria-label="{{ _('Кому назначить') }}"><option value="-">{{ _('Кому назначить') }}</option>{% for u in team %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}<option value="">{{ _('Снять назначение') }}</option></select>
   <button type="submit" formaction="/leads/bulk-assign">{{ _('Назначить выбранных') }}</button>{% else %}<a href="/team">{{ _('Добавить сотрудников') }}</a>{% endif %}
 </div>
-{% if rows %}<label class="check pick-all"><input type="checkbox" autocomplete="off" onclick="document.querySelectorAll('.sel').forEach(c => c.checked = this.checked); upd()">{{ _('Выбрать всех') }}</label>{% endif %}
+{% if groups %}<label class="check pick-all"><input type="checkbox" autocomplete="off" onclick="document.querySelectorAll('.sel').forEach(c => c.checked = this.checked); upd()">{{ _('Выбрать всех') if shown == total else _('Выбрать показанных') }}</label>{% endif %}
 </form>{% endif %}
-{% from "_block.html" import block %}{% set found = f.q or f.owner or f.wrote or f.claims or f.stage or request.query_params.get('due') %}
-{% set ids = rows|map(attribute='c.campaign')|map('default', '', true)|unique|list %}
-{% for cid in ids %}{% set k = campaign_of(cid) %}{% set mine = rows|selectattr('c.campaign', 'equalto', cid)|list if cid else rows|rejectattr('c.campaign')|list %}
-{% call block('work-' ~ (cid or 'none'), _(k.name) if k else _('Без кампании'), mine|length, (k.icon if k else '') or '📁', found or ids|length == 1) %}{% for x in mine %}{{ camp_card(x, here ~ '#lead-' ~ x.c.id, mini=True, flag=due.get(x.c.id, '') if due else '') }}{% endfor %}{% endcall %}
+{% from "_block.html" import block %}
+{% for g in groups %}{% call block('work-' ~ g.id, _(g.camp.name) if g.camp else _('Без кампании'), g.n, (g.camp.icon if g.camp else '') or '📁', found or groups|length == 1) %}<div class="rows">{{ rows(g, here, due) }}</div>{% endcall %}
 {% else %}
 <div class="card empty muted">{{ _('Здесь появятся лиды, у которых вы сменили статус.') }} <a href="/">{{ _('Перейти к новым') }}</a></div>
 {% endfor %}
 {% include "_fold.html" %}
-{% if total > rows|length %}<p class="small muted">{{ _('Показаны первые') }} {{ rows|length }} {{ _('из') }} {{ total }} {{ _('— уточните фильтр.') }}</p>{% endif %}
 {% if is_admin %}<script>
 function upd() { const n = document.querySelectorAll('.sel:checked').length; document.getElementById('bulkbar').hidden = !n; document.getElementById('selcount').textContent = n; }
-document.querySelectorAll('.sel').forEach(c => c.addEventListener('change', upd)); upd();
+document.addEventListener('change', e => { if (e.target.matches('.sel')) upd(); }); upd();
 </script>{% endif %}
 {% endblock %}

@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from . import campaigns
 from .collectors.common import add_signal, http_client
 from .config import settings
+from .listing import HEAVY
 from .models import Company
 from .utils import utcnow
 
@@ -45,8 +46,23 @@ def due(company: Company) -> bool:
 
 
 def pending(db: Session) -> list[Company]:
-    rows = db.scalars(select(Company).where(Company.campaign.isnot(None), Company.status.in_(campaigns.TODO))).all()
+    rows = db.scalars(select(Company).where(Company.campaign.isnot(None), Company.status.in_(campaigns.TODO)).options(*HEAVY)).all()
     return [c for c in rows if due(c)]
+
+
+def anything_due(db: Session) -> bool:
+    """Есть ли кого проверять. Расписание спрашивает каждые полчаса, поэтому ответ «некого» запоминаем в базе:
+    читать всех лидов заново нужно, только если они изменились или начался новый день."""
+    from .models import KV
+    now = campaigns.mark(db, Company.campaign.isnot(None), Company.status.in_(campaigns.TODO))
+    row = db.get(KV, "checks_none")
+    if row and row.value == now:
+        return False
+    if pending(db):
+        return True
+    db.merge(KV(key="checks_none", value=now))
+    db.commit()
+    return False
 
 
 def google_ads(domain: str) -> dict:

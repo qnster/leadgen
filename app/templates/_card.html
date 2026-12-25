@@ -1,0 +1,5 @@
+{# Содержимое одной карточки для длинных списков, см. need() в leads.js #}
+{% from "_campaign.html" import card_menu, card_body with context %}{% from "_notes.html" import note_rows with context %}
+{{ card_menu(x, True) }}
+{{ note_rows(x.c) }}
+{{ card_body(x, '/leads/' ~ x.c.id) }}

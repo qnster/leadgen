@@ -18,7 +18,7 @@ from types import SimpleNamespace
 from urllib.parse import quote_plus
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, defer, selectinload
 
 from .channels import CHANNELS
 from .config import BASE_DIR
@@ -197,32 +197,46 @@ def breakdown(company: Company) -> dict:
             "top": reasons[0][1] if reasons else None, "others": [s for _, s in reasons[1:]]}
 
 
-def apply(company: Company) -> None:
+def rate(company: Company) -> dict:
+    """Сила, главный сигнал и очередь лида по его данным на сегодня."""
     camp, b = get(company.campaign), breakdown(company)
-    company.score = b["total"]
-    company.primary_signal = b["top"].type if b["top"] else None
-    if b["total"] >= camp["first"] and b["top"]:
-        company.tier = "A"
-    else:
-        company.tier = "B" if b["total"] >= camp["second"] else "C"
+    tier = "A" if b["total"] >= camp["first"] and b["top"] else "B" if b["total"] >= camp["second"] else "C"
+    return {"score": b["total"], "primary_signal": b["top"].type if b["top"] else None, "tier": tier}
+
+
+def apply(company: Company) -> None:
+    for key, value in rate(company).items():
+        setattr(company, key, value)
 
 
 RULES = 3                                                # подняли — сервер при запуске пересчитает всех лидов
 
 
-def rescore(db: Session) -> int:
-    """Правила силы изменились: пересчитать лидов кампаний один раз."""
+def score_state(db: Session) -> str:
+    """rules — правила силы изменились, day — сегодня ещё не пересчитывали, пусто — всё свежее."""
     from .models import KV
-    row = db.get(KV, "score_rules")
-    if row and (row.value or {}).get("v") == RULES:
+    v = getattr(db.get(KV, "score_rules"), "value", None) or {}
+    return "rules" if v.get("v") != RULES else "day" if v.get("day") != f"{utcnow():%Y-%m-%d}" else ""
+
+
+def rescore(db: Session) -> int:
+    """Пересчитать лидов кампаний: списки сортирует база по сохранённой силе, а сигналы со временем слабеют. Раз в день."""
+    from .models import KV
+    if not score_state(db):
         return 0
-    rows = db.scalars(select(Company).where(Company.campaign.isnot(None)).options(selectinload(Company.signals))).all()
-    n = 0
-    for c in rows:
-        if get(c.campaign):
-            apply(c)
-            n += 1
-    db.merge(KV(key="score_rules", value={"v": RULES}))
+    t, n = Company.__table__, 0
+    ids = list(db.scalars(select(Company.id).where(Company.campaign.isnot(None))))
+    for i in range(0, len(ids), 200):
+        rows = db.scalars(select(Company).where(Company.id.in_(ids[i:i + 200]))
+                          .options(defer(Company.page_text), defer(Company.brief), selectinload(Company.signals))).all()
+        for c in rows:
+            new = rate(c) if get(c.campaign) else {}
+            if any(getattr(c, k) != v for k, v in new.items()):       # updated_at не трогаем: лид никто не менял
+                db.execute(t.update().where(t.c.id == c.id).values(**new, updated_at=t.c.updated_at))
+                n += 1
+        db.commit()
+        db.expunge_all()
+    db.merge(KV(key="score_rules", value={"v": RULES, "day": f"{utcnow():%Y-%m-%d}"}))
     db.commit()
     return n
 
@@ -325,36 +339,30 @@ def hires(company: Company) -> list[dict]:
 
 def card(company: Company) -> dict:
     rows = contacts(company)
-    return {"c": company, "d": data(company), "b": breakdown(company), "links": _links(company), "search": search_url(company),
+    b = breakdown(company)
+    return {"c": company, "d": data(company), "b": b, "total": b["total"], "links": _links(company), "search": search_url(company),
             "facts": facts(company), "contacts": rows, "texts": variants(company), "hires": hires(company)}
 
 
 REPEAT_DAYS = 7
 
 
-def _repeat(db: Session, mine: list) -> list[dict]:
-    """Написали один раз, 7 дней тишины — пора повторить. Второй раз уже не возвращаем."""
-    rows = db.execute(select(Event.company_id, func.count(), func.max(Event.created_at)).where(
-        Event.kind == "awaiting", Event.company_id.in_(select(Company.id).where(*mine, Company.status == "awaiting")))
-        .group_by(Event.company_id)).all()
-    due = {cid: at for cid, n, at in rows if n == 1 and at <= utcnow() - timedelta(days=REPEAT_DAYS)}
-    if not due:
-        return []
-    leads = db.scalars(select(Company).where(Company.id.in_(due)).options(selectinload(Company.signals))
-                       .order_by(Company.score.desc())).all()
-    return [{**card(c), "sent_at": due[c.id]} for c in leads]
+def repeat_due(db: Session, *mine) -> dict[int, object]:
+    """Написали один раз, 7 дней тишины — пора повторить: {id: когда писали}. Второй раз уже не напоминаем."""
+    rows = db.execute(select(Event.company_id, func.max(Event.created_at)).join(Company, Company.id == Event.company_id)
+                      .where(Event.kind == "awaiting", Company.status == "awaiting", *mine).group_by(Event.company_id)
+                      .having(func.count() == 1, func.max(Event.created_at) <= utcnow() - timedelta(days=REPEAT_DAYS)))
+    return dict(rows.all())
 
 
 def followups(db: Session) -> dict[int, str]:
     """Лиды в работе, которым пора уделить внимание: {id: почему}."""
     from .models import ThreadMessage
-    out = {x["c"].id: "Пора повторить" for x in _repeat(db, [])}
-    last = {}
-    replied = db.scalars(select(Company.id).where(Company.status == "replied")).all()
-    for cid, way in db.execute(select(ThreadMessage.company_id, ThreadMessage.direction)
-                               .where(ThreadMessage.company_id.in_(replied)).order_by(ThreadMessage.id)):
-        last[cid] = way
-    out.update({cid: "Ответил, ваш ход" for cid in replied if last.get(cid) == "in"})
+    out = dict.fromkeys(repeat_due(db), "Пора повторить")
+    last = (select(func.max(ThreadMessage.id)).join(Company, Company.id == ThreadMessage.company_id)
+            .where(Company.status == "replied").group_by(ThreadMessage.company_id))
+    out.update(dict.fromkeys(db.scalars(select(ThreadMessage.company_id).where(ThreadMessage.id.in_(last), ThreadMessage.direction == "in")),
+                             "Ответил, ваш ход"))
     end = utcnow().replace(hour=23, minute=59, second=59)
     for cid, step in db.execute(select(Company.id, Company.next_step).where(
             Company.next_at <= end, Company.status.notin_([*NOT_STARTED, "won", "lost", "unsubscribed", "archived", "ignored", "disqualified"]))):
@@ -362,23 +370,10 @@ def followups(db: Session) -> dict[int, str]:
     return out
 
 
-def fresh(db: Session, only: str = "", *where, sort: str = "") -> tuple[list[dict], list[Company]]:
-    """Вкладка «Новые»: все лиды со статусом «Новый». По кампаниям и отдельно вне кампаний."""
-    order = {"name": [Company.name], "new": [Company.created_at.desc()]}.get(sort, [Company.score.desc().nullslast()])
-    rows = db.scalars(select(Company).where(Company.is_demo.is_(False), Company.status.in_(NOT_STARTED), *where)
-                      .options(selectinload(Company.signals), selectinload(Company.notes)).order_by(*order, Company.id)).all()
-    groups = []
-    for camp in all_campaigns():
-        cards = [card(c) for c in rows if c.campaign == camp["id"]] if only in ("", camp["id"]) else []
-        if cards:
-            sized = [x for x in cards if x["d"].get("size")]
-            rest = [x for x in sized if x["c"].tier not in ("A", "B")]
-            groups.append({"camp": camp, "n": len(cards), "queues": [("", cards)] if sort in ("name", "new") else [
-                ("Пишем первым", [x for x in sized if x["c"].tier == "A"]),
-                ("Вторая очередь", [x for x in sized if x["c"].tier == "B"]),
-                ("Сначала уточнить размер", [x for x in cards if not x["d"].get("size")]),
-                ("Слабый сигнал", rest)]})
-    return groups, [c for c in rows if not get(c.campaign)] if only in ("", "none") else []
+def mark(db: Session, *where) -> list:
+    """Отпечаток набора лидов: пока он тот же, пересчитывать нечего. День нужен там, где данные устаревают по дате."""
+    n, at = db.execute(select(func.count(), func.max(Company.updated_at)).where(*where)).one()
+    return [n, at.isoformat() if at else "", f"{utcnow():%Y-%m-%d}"]
 
 
 def switcher(db: Session, *where) -> list[dict]:
@@ -399,11 +394,6 @@ def scan_progress(db: Session, cid: str) -> dict | None:
     return {"checked": len(v.get("done") or {}), "total": v.get("total") or 0, "finished": bool(v.get("finished")), "stop": v.get("stop")}
 
 
-def about(db: Session) -> list[dict]:
-    """Для окна «О кампании»: описание и ход поиска."""
-    return [{"camp": k, "scan": scan_progress(db, k["id"])} for k in all_campaigns()]
-
-
 SIGNAL_ICONS = {"rfp": "📋", "ops_complaints": "💢", "dev_hire": "👩‍💻", "system_hire": "🧩", "process_hire": "🛠️", "paid_manual": "📣",
                 "manual_hire": "⌨️", "new_ops_head": "👔", "acquisition": "🤝", "geo_expansion": "🗺️", "job_change": "🔁", "dept_growth": "📈",
                 "ens_route": "🚛", "new_site": "🏢", "competitor_engaged": "👀", "fleet_growth": "🚚", "topic_engaged": "💬", "ops_hire": "📄",
@@ -413,7 +403,7 @@ ONLY_HUMAN = ("ops_complaints", "job_change", "dept_growth", "competitor_engaged
 
 def overview(db: Session, camp: dict) -> dict:
     """Страница кампании: сколько лидов на каждом шаге и какой сигнал у скольких главный."""
-    rows = db.execute(select(Company.status, Company.tier, Company.primary_signal, Company.audit["camp"]["size"].as_string())
+    rows = db.execute(select(Company.status, Company.tier, Company.primary_signal, Company.staff)
                       .where(Company.campaign == camp["id"], Company.is_demo.is_(False))).all()
     new = [r for r in rows if r[0] in NOT_STARTED]
     sized = [r for r in new if r[3]]
@@ -429,32 +419,3 @@ def overview(db: Session, camp: dict) -> dict:
             "first": sum(r[1] == "A" for r in sized), "second": sum(r[1] == "B" for r in sized),
             "weak": sum(r[1] not in ("A", "B") for r in sized), "no_size": len(new) - len(sized),
             "signals": signals, "scan": scan_progress(db, camp["id"])}
-
-
-def dashboard(db: Session, only: str = "") -> list[dict]:
-    """По каждой кампании: счётчики и лиды на ручную обработку, самые сильные первыми."""
-    out = []
-    for camp in all_campaigns():
-        if only and camp["id"] != only:
-            continue
-        mine = [Company.campaign == camp["id"], Company.is_demo.is_(False)]
-        by_status = dict(db.execute(select(Company.status, func.count()).where(*mine).group_by(Company.status)).all())
-        rows = db.scalars(select(Company).where(*mine, Company.status.in_(TODO), Company.tier.in_(["A", "B"]))
-                          .options(selectinload(Company.signals))
-                          .order_by(Company.score.desc(), Company.id).limit(100)).all()
-        cards = [card(c) for c in rows]
-        no_size = [x for x in cards if not x["d"].get("size")]     # сначала уточнить размер, потом писать
-        cards = [x for x in cards if x["d"].get("size")]
-        watch = db.scalar(select(func.count(Company.id)).where(*mine, Company.status.in_(TODO), Company.tier == "C"))
-        repeat = _repeat(db, mine)
-        due = {x["c"].id for x in repeat}
-        waiting = db.scalars(select(Company).where(*mine, Company.status == "awaiting").options(selectinload(Company.signals))
-                             .order_by(Company.updated_at.desc()).limit(100)).all()
-        answered = db.scalars(select(Company).where(*mine, Company.status.in_(["replied", "meeting", "proposal"]))
-                              .options(selectinload(Company.signals)).order_by(Company.updated_at.desc()).limit(100)).all()
-        out.append({"camp": camp, "answered": [card(c) for c in answered], "sent": [card(c) for c in waiting if c.id not in due], "no_size": no_size, "scan": scan_progress(db, camp["id"]), "first": [x for x in cards if x["c"].tier == "A"],
-                    "second": [x for x in cards if x["c"].tier == "B"], "total": sum(by_status.values()),
-                    "repeat": repeat,
-                    "watch": watch, "awaiting": by_status.get("awaiting", 0) + by_status.get("contacted", 0),
-                    "replied": by_status.get("replied", 0), "rejected": by_status.get("disqualified", 0)})
-    return out

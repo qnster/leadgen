@@ -4,7 +4,9 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker, with_loader_c
 from .config import settings
 
 _connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
-engine = create_engine(settings.database_url, connect_args=_connect_args, pool_pre_ping=True)
+# Supabase пускает немного соединений сразу, а при обновлении сервера старая и новая версии минуту работают вместе
+_pool = {} if _connect_args else {"pool_size": 4, "max_overflow": 3, "pool_recycle": 600, "pool_timeout": 20}
+engine = create_engine(settings.database_url, connect_args=_connect_args, pool_pre_ping=True, **_pool)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
@@ -16,13 +18,23 @@ class Base(DeclarativeBase):
 NEW_COLUMNS = {
     "companies": {"niche": "VARCHAR(40)", "engaged_at": "TIMESTAMP", "tags": "VARCHAR(500)",
                   "next_step": "VARCHAR(300)", "next_at": "TIMESTAMP", "archived_at": "TIMESTAMP",
-                  "campaign": "VARCHAR(40)", "owner_id": "INTEGER", "assigned_at": "TIMESTAMP"},
+                  "campaign": "VARCHAR(40)", "owner_id": "INTEGER", "assigned_at": "TIMESTAMP", "staff": "VARCHAR(80)"},
     "events": {"user_id": "INTEGER"}, "lead_thread": {"user_id": "INTEGER"},
     "lead_notes": {"user_id": "INTEGER", "uid": "VARCHAR(40)", "hidden_at": "TIMESTAMP", "audio_secs": "INTEGER",
                    "audio_mime": "VARCHAR(40)", "audio_state": "VARCHAR(10)", "audio_kind": "VARCHAR(10)",
                    "source": "VARCHAR(80)", "link": "TEXT", "ru": "TEXT"},
     "messages": {"kind": "VARCHAR(20)", "variant": "VARCHAR(30)"},
     "replies": {"header_id": "VARCHAR(300)", "subject": "VARCHAR(300)"},
+}
+
+
+# Под главные запросы: списки по кампании и по менеджеру, напоминания, статистика
+INDEXES = {
+    "ix_companies_list": "companies (campaign, status, score)",
+    "ix_companies_owner_status": "companies (owner_id, status)",
+    "ix_events_company_kind": "events (company_id, kind)",
+    "ix_events_user_kind": "events (user_id, kind, created_at)",
+    "ix_events_kind_at": "events (kind, created_at)",
 }
 
 
@@ -39,6 +51,22 @@ def _ensure_columns() -> None:
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
         if "lead_notes" in tables:
             conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_lead_notes_uid ON lead_notes (uid)"))
+        for name, where in INDEXES.items():
+            conn.execute(text(f"CREATE INDEX IF NOT EXISTS {name} ON {where}"))
+
+
+def _fill_staff() -> None:
+    """Один раз: размер компании из audit в отдельную колонку."""
+    from sqlalchemy import func, update
+
+    from .models import KV, Company
+    with SessionLocal() as db:
+        if db.get(KV, "staff_filled"):
+            return
+        size = func.nullif(func.substr(Company.audit["camp"]["size"].as_string(), 1, 80), "")
+        db.execute(update(Company).values(staff=size, updated_at=Company.updated_at).execution_options(synchronize_session=False))
+        db.add(KV(key="staff_filled", value=True))
+        db.commit()
 
 
 @event.listens_for(Session, "do_orm_execute")
@@ -121,3 +149,4 @@ def init_db() -> None:
             conn.execute(text("ALTER TABLE note_audio_part ENABLE ROW LEVEL SECURITY"))
             conn.execute(text("ALTER TABLE note_text ENABLE ROW LEVEL SECURITY"))
     _archive_old_leads()
+    _fill_staff()

@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import case, func, select, update
+from sqlalchemy import case, func, insert, or_, select, update
 from sqlalchemy.orm import Session
 
 from .campaigns import NOT_STARTED, STAGES
@@ -27,7 +27,7 @@ OWNER = SimpleNamespace(id=0, name="Владелец", login="", role="superadmi
 MIN_PASSWORD = 10
 
 MANAGER_ROUTES = {
-    ("GET", "/"), ("GET", "/leads"), ("GET", "/leads/{cid}"), ("GET", "/leads/{cid}/shot.jpg"), ("GET", "/install"), ("GET", "/stats"),
+    ("GET", "/"), ("GET", "/leads"), ("GET", "/leads/{cid}"), ("GET", "/leads/rows"), ("GET", "/leads/{cid}/card"), ("GET", "/leads/{cid}/shot.jpg"), ("GET", "/install"), ("GET", "/stats"),
     ("POST", "/leads/{cid}/status"), ("POST", "/leads/{cid}/check"), ("POST", "/leads/{cid}/contact-sent"),
     ("POST", "/leads/{cid}/contact-add"), ("POST", "/leads/{cid}/log"), ("POST", "/leads/{cid}/awaiting"),
     ("POST", "/leads/{cid}/next"), ("POST", "/leads/{cid}/tags"),
@@ -148,21 +148,24 @@ def assignable(db: Session) -> list[User]:
     return list(db.scalars(select(User).where(User.active.is_(True)).order_by(User.name)))
 
 
-def assign(db: Session, leads: list[Company], owner_id: int | None) -> int:
-    """Назначает лидов сотруднику; None снимает назначение. Возвращает, сколько изменилось."""
-    n = 0
-    for c in leads:
-        if c.owner_id != owner_id:
-            db.add(Event(company_id=c.id, kind="assigned", meta={"from": c.owner_id, "to": owner_id}))
-            c.owner_id, c.assigned_at = owner_id, utcnow() if owner_id else None
-            n += 1
+def assign(db: Session, where: list, owner_id: int | None) -> int:
+    """Назначает подходящих лидов сотруднику; None снимает назначение. Возвращает, сколько изменилось."""
+    changed = Company.owner_id.isnot(None) if owner_id is None else or_(Company.owner_id.is_(None), Company.owner_id != owner_id)
+    rows = db.execute(select(Company.id, Company.owner_id).where(*where, changed)).all()
+    uid, now = db.info.get("uid"), utcnow()
+    for i in range(0, len(rows), 500):
+        part = rows[i:i + 500]
+        db.execute(insert(Event), [{"company_id": cid, "kind": "assigned", "user_id": uid, "meta": {"from": was, "to": owner_id}} for cid, was in part])
+        db.execute(update(Company).where(Company.id.in_([cid for cid, _ in part]))
+                   .values(owner_id=owner_id, assigned_at=now if owner_id else None).execution_options(synchronize_session=False))
     db.commit()
-    return n
+    db.expire_all()
+    return len(rows)
 
 
 def delete_user(db: Session, user: User) -> int:
     """Удаляет сотрудника. Лиды, их статусы и переписка остаются, лиды становятся свободными."""
-    n = assign(db, list(db.scalars(select(Company).where(Company.owner_id == user.id))), None)
+    n = assign(db, [Company.owner_id == user.id], None)
     for table in (Event, LeadNote, ThreadMessage):            # история остаётся без ссылки на удалённого
         db.execute(update(table).where(table.user_id == user.id).values(user_id=None))
     db.delete(user)

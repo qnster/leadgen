@@ -129,12 +129,19 @@
     document.querySelectorAll('.note-btn:not(.mic-btn)').forEach(b => {
       const n = local.filter(x => x.lead === b.dataset.lead && !x.hidden && !x.nid);
       const s = [...b.nextElementSibling.content.children].filter(x => !gone.has(x.dataset.id) && !gone.has(x.dataset.uid));
+      if (b.closest('[data-far]')) {              // заметки ещё не загружены: точки посчитал сервер, добавляем только своё
+        if (n.some(x => x.text)) b.classList.add('own', 'has');
+        if (n.some(x => x.parts || x.audio)) b.nextElementSibling.nextElementSibling.classList.add('has');
+        return;
+      }
       const own = s.some(x => x.textContent && !x.dataset.src) || n.some(x => x.text);
       b.classList.toggle('own', own);             // зелёная точка — писал человек, красная — только программа
       b.classList.toggle('has', own || s.some(x => x.textContent));
       b.nextElementSibling.nextElementSibling.classList.toggle('has', s.some(x => x.dataset.secs) || n.some(x => x.parts || x.audio));
     });
   }
+
+  window.noteMarks = marks;
 
   async function push() {
     try { await NoteQueue.sync(); } catch (e) {}
@@ -159,6 +166,7 @@
     btn = b; box.dataset.mode = mode; box.querySelector('h2').textContent = b.dataset.name;
     try { area.value = localStorage.getItem(draftKey()) || ''; } catch (e) {}
     list.replaceChildren(); alarm.hidden = true; show(); box.showModal();
+    const card = b.closest('[data-far]'); if (card) need(card, true).then(ok => { if (ok) marks(); if (btn === b && box.open) show(); });
     if (mode === 'text' && matchMedia('(hover:hover)').matches) area.focus(); else box.focus();      // на телефоне клавиатура не закрывает кнопку диктовки
   };
   area.addEventListener('input', () => { try { area.value ? localStorage.setItem(draftKey(), area.value) : localStorage.removeItem(draftKey()); } catch (e) {} });

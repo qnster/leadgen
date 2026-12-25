@@ -13,12 +13,13 @@ from urllib.parse import unquote
 
 import httpx
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from . import campaigns
 from .collectors.common import add_signal
 from .collectors.tr_logistics import GENERIC, fold
 from .config import settings
+from .listing import HEAVY
 from .models import KV, SIGNAL_LABELS, Company, LeadNote, NoteText
 from .utils import utcnow
 
@@ -315,7 +316,7 @@ def activity(comments: list[dict], likes: list[dict]) -> dict:
 
 def li_queue(db: Session) -> list[Company]:
     edge = f"{utcnow() - timedelta(days=AGAIN_DAYS):%Y-%m-%d}"
-    rows = db.scalars(select(Company).where(Company.campaign.isnot(None), Company.status.in_(campaigns.TODO))
+    rows = db.scalars(select(Company).where(*IN_WORK).options(*HEAVY)
                       .order_by(Company.score.desc(), Company.id))
     return [c for c in rows if campaigns.get(c.campaign) and profile(c)
             and ((campaigns.data(c).get("facts") or {}).get("talk") or {}).get("at", "") < edge]
@@ -364,7 +365,7 @@ def missing(c: Company) -> set[str]:
 def queue(db: Session) -> list[Company]:
     """Кого ещё проверить: сильные вперёд, по очереди из каждой кампании."""
     by: dict[str, list] = {}
-    for c in db.scalars(select(Company).where(Company.campaign.isnot(None), Company.status.in_(campaigns.TODO))
+    for c in db.scalars(select(Company).where(*IN_WORK).options(*HEAVY)
                         .order_by(Company.score.desc(), Company.id)):
         if campaigns.get(c.campaign) and missing(c):
             by.setdefault(c.campaign, []).append(c)
@@ -435,8 +436,8 @@ def save(db: Session, cid: int, out: dict) -> None:
 
 def status(db: Session) -> dict:
     row, li = db.get(KV, "apify_last"), db.get(KV, "apify_linkedin")
-    return {"ready": ready(), "left": len(queue(db)), "last": (row.value if row else None) or None,
-            "li_left": len(li_queue(db)), "li_last": (li.value if li else None) or None}
+    return {"ready": ready(), "left": _memo(db, "queue", IN_WORK, lambda: len(queue(db))), "last": (row.value if row else None) or None,
+            "li_left": _memo(db, "li_queue", IN_WORK, lambda: len(li_queue(db))), "li_last": (li.value if li else None) or None}
 
 
 TOTALS = ("checked", "places", "with_reviews", "brands", "complaints", "ads", "ads_checked")
@@ -550,7 +551,7 @@ def refill(db: Session, log=print) -> dict:
     """Жалобы из уже оплаченных запусков за неделю переносит в заметки. Скраперы не запускает, денег не тратит."""
     if not ready():
         return {"notes": 0}
-    cs = [c for c in db.scalars(select(Company).where(Company.campaign.isnot(None))) if campaigns.get(c.campaign)]
+    cs = [c for c in db.scalars(select(Company).where(Company.campaign.isnot(None)).options(*HEAVY)) if campaigns.get(c.campaign)]
     place, page = {}, {}
     for c in cs:
         f = campaigns.data(c).get("facts") or {}
@@ -626,9 +627,26 @@ def mood(pos: int, neg: int, total: int) -> str:
     return "хорошее" if share >= .75 and neg / total <= .2 else "плохое" if share < .5 else "смешанное"
 
 
+_MEMO: dict[str, tuple] = {}
+IN_WORK = (Company.campaign.isnot(None), Company.status.in_(campaigns.TODO))
+
+
+def _memo(db: Session, key: str, where, count):
+    """Счёт по всем лидам держим в памяти, пока лиды не изменились и не сменился день."""
+    now = campaigns.mark(db, *where)
+    if _MEMO.get(key, (None,))[0] != now:
+        _MEMO[key] = (now, count())
+    return _MEMO[key][1]
+
+
 def insights(db: Session, camp: dict) -> dict:
+    mine = [Company.campaign == camp["id"], Company.is_demo.is_(False), Company.status != "disqualified"]
+    return _memo(db, camp["id"], mine, lambda: _insights(db, mine))
+
+
+def _insights(db: Session, mine: list) -> dict:
     """Что принёс API по одной кампании: отзывы, жалобы, реклама, активность ЛПР и вывод словами."""
-    rows = [c for c in db.scalars(select(Company).where(Company.campaign == camp["id"], Company.is_demo.is_(False), Company.status != "disqualified"))]
+    rows = list(db.scalars(select(Company).where(*mine).options(load_only(Company.id, Company.name, Company.domain, Company.audit))))
     f = {c.id: campaigns.facts(c) for c in rows}
     has = lambda key: [c for c in rows if f[c.id][key].get("src") == "apify"]
     rev, sik, ads, talk = (has(k) for k in ("reviews", "sikayet", "ads_meta", "talk"))

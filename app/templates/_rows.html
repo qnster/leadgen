@@ -1,0 +1,4 @@
+{# Строки одной очереди и кнопка следующей порции. Пустая очередь с кнопкой загрузится, когда откроют её блок (leads.js) #}
+{% from "_campaign.html" import camp_card with context %}
+{% macro rows(part, page, flags={}) %}{% for x in part.rows %}{{ camp_card(x, page ~ '#lead-' ~ x.c.id, mini=True, flag=flags.get(x.c.id, '')) }}{% endfor %}{% if part.more %}<button type="button" class="more-rows" data-src="{{ part.more }}" onclick="moreRows(this)">{{ _('Показать ещё') }}</button>{% endif %}{% endmacro %}
+{% if part is defined %}{{ rows(part, page, flags) }}{% endif %}

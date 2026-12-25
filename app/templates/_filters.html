@@ -5,7 +5,7 @@
   {% if is_admin or switch|selectattr('n')|list|length > 1 or cur %}<div class="camp-pick"><select name="campaign" aria-label="{{ _('Кампания') }}">
     <option value="">{{ _('Все кампании ·') }} {{ switch|sum(attribute='n') }}</option>
     {% for k in switch %}<option value="{{ k.id }}" {{ 'selected' if cur == k.id }}>{{ (campaign_of(k.id) or {}).icon or '📣' }} {{ _(k.name) }} · {{ k.n }}</option>{% endfor %}</select>
-    {% if is_admin and about %}<button type="button" onclick="location.href='/campaigns?c=' + encodeURIComponent(document.querySelector('#filters [name=campaign]').value)">О кампании</button>{% endif %}</div>{% endif %}
+    {% if is_admin %}<button type="button" onclick="location.href='/campaigns?c=' + encodeURIComponent(document.querySelector('#filters [name=campaign]').value)">О кампании</button>{% endif %}</div>{% endif %}
   <input name="q" value="{{ f.q }}" placeholder="{{ _('Поиск по названию или сайту') }}" aria-label="{{ _('Поиск по названию или сайту') }}">
   <select name="stage" aria-label="{{ _('Статус') }}">{% if path != '/' %}<option value="">{{ _('Все в работе') }}</option>{% endif %}{% if f.stage == 'all' %}<option value="all" selected>{{ _('Все статусы') }}</option>{% endif %}{% for key, s in STAGES.items() %}<option value="{{ key }}" {{ 'selected' if f.stage == key }}>{{ STAGE_ICONS[key] }} {{ _(s[0]) }}</option>{% endfor %}</select>
   <select name="sort" aria-label="{{ _('Сортировка') }}">{% for key, label in sorts.items() %}<option value="{{ key }}" {{ 'selected' if f.sort == key }}>{{ _(label) }}</option>{% endfor %}</select>
