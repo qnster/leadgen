@@ -363,6 +363,7 @@ td select.stage{min-height:34px;font-size:13px;padding-top:4px;padding-bottom:4p
 /* назначение лидов менеджерам */
 .lead-head .sel{width:20px;height:20px;margin:0;flex-shrink:0;accent-color:var(--accent);cursor:pointer}
 .lead-head .sel{align-self:center}
+.pick-all{width:22px;height:22px;margin:0;flex-shrink:0;accent-color:var(--accent);cursor:pointer}.block>summary .pick-all{margin-right:2px}
 .link-btn{border:0;background:none;padding:8px 0;color:var(--accent);cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
 .user-ava{width:24px;height:24px;border-radius:50%;color:#fff;font-size:10px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}

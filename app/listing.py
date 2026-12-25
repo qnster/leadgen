@@ -90,6 +90,7 @@ def fresh(db: Session, only: str, extra: list, f: dict, me: int, admin: bool) ->
     known = {c["id"] for c in campaigns.all_campaigns()}
     count: dict[tuple, int] = {}
     owners: dict = {}
+    of: dict[tuple, dict] = {}                               # то же по каждой очереди: для галочки «вся очередь»
     for camp, q, owner, n in db.execute(select(Company.campaign, queue, Company.owner_id, func.count()).where(*where)
                                         .group_by(Company.campaign, "queue", Company.owner_id)):
         camp = camp if camp in known else "none"
@@ -97,7 +98,8 @@ def fresh(db: Session, only: str, extra: list, f: dict, me: int, admin: bool) ->
             continue
         key = (camp, q if admin and f["sort"] not in NEW_ORDER else "all")
         count[key] = count.get(key, 0) + n
-        owners[str(owner or "")] = owners.get(str(owner or ""), 0) + n
+        for o in (owners, of.setdefault(key, {})):
+            o[str(owner or "")] = o.get(str(owner or ""), 0) + n
     total = sum(count.values())
     short, found = total <= INLINE, any(f.get(k) for k in ("q", "owner", "wrote", "claims"))
     groups = []
@@ -108,7 +110,7 @@ def fresh(db: Session, only: str, extra: list, f: dict, me: int, admin: bool) ->
         for k in parts:
             src = {"view": "new", "camp": camp["id"], "queue": k, **{x: f.get(x) for x in ("q", "owner", "wrote", "claims", "sort")}}
             wait = not found and (k != "all" or (many and admin))          # закрытый блок загрузится, когда его откроют
-            queues.append({"key": k, "title": QUEUES.get(k, ""), **_part(db, src, new_where(camp["id"], k, extra), new_order(f["sort"]),
+            queues.append({"key": k, "title": QUEUES.get(k, ""), "owners": of[camp["id"], k], **_part(db, src, new_where(camp["id"], k, extra), new_order(f["sort"]),
                                                                         count[camp["id"], k], short, wait, me, admin)})
         if queues:
             groups.append({"camp": camp, "n": sum(q["n"] for q in queues), "queues": queues})

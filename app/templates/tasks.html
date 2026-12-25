@@ -3,7 +3,7 @@
 {% block content %}
 {% from "_rows.html" import rows with context %}
 {% from "_block.html" import block %}
-<div class="row page-head{{ ' mgr' if not is_admin }}"><h1>{{ _('Новые лиды') }} <span class="muted">{{ new_n }}</span></h1><div class="spacer"></div>
+<div class="row page-head{{ ' mgr' if not is_admin }}">{% set pick = _('Выбрать всех') if is_admin and team and groups else '' %}{% if pick %}<input type="checkbox" class="pick-all" autocomplete="off" title="{{ pick }}" aria-label="{{ pick }}">{% endif %}<h1>{{ _('Новые лиды') }} <span class="muted">{{ new_n }}</span></h1><div class="spacer"></div>
   {% if is_admin %}{% include '_filter_btn.html' %}{% endif %}
   {% if is_admin and groups %}{% if team %}<button type="button" class="primary head-btn" id="assign-open" onclick="openAssign()">Назначить</button>{% else %}<a class="btn primary head-btn" href="/team">Добавить менеджера</a>{% endif %}{% endif %}</div>
 {% if due %}<a class="card nudge" href="/leads?due=1&campaign="><b>{{ _('Требуют внимания:') }} {{ due|length }}</b><span class="muted small">{{ _('ответили или пора повторить') }}</span><span class="spacer"></span>→</a>{% endif %}
@@ -21,19 +21,34 @@
   <button type="submit" class="primary wide">Назначить</button>
 </form></dialog>{% endif %}
 
-{% macro queues(g) %}{% for q in g.queues %}{% if q.title %}{% call block('q-' ~ g.camp.id ~ '-' ~ q.key, _(q.title), q.n, open=found) %}<div class="rows">{{ rows(q, '/') }}</div>{% endcall %}
-  {% else %}<div class="rows">{{ rows(q, '/') }}</div>{% endif %}{% endfor %}{% endmacro %}
-{% for g in groups %}{% call block('camp-' ~ (g.camp.id if g.camp.id != 'none' else 'other'), _(g.camp.name), g.n, g.camp.icon or '📣', found or groups|length == 1) %}{{ queues(g) }}{% endcall %}{% endfor %}
+{% macro part(g, q) %}<div class="rows"{% if pick %} data-group="{{ g.camp.id }}:{{ q.key }}" data-n="{{ q.n }}" data-owners="{{ q.owners|tojson|forceescape }}"{% endif %}>{{ rows(q, '/') }}</div>{% endmacro %}
+{% macro queues(g) %}{% for q in g.queues %}{% if q.title %}{% call block('q-' ~ g.camp.id ~ '-' ~ q.key, _(q.title), q.n, open=found, pick=pick) %}{{ part(g, q) }}{% endcall %}{% else %}{{ part(g, q) }}{% endif %}{% endfor %}{% endmacro %}
+{% for g in groups %}{% call block('camp-' ~ (g.camp.id if g.camp.id != 'none' else 'other'), _(g.camp.name), g.n, g.camp.icon or '📣', found or groups|length == 1, pick) %}{{ queues(g) }}{% endcall %}{% endfor %}
 {% if not groups %}<div class="card empty"><b>{{ _('Новых лидов нет') }}</b><div class="muted">{{ 'Новые компании появятся здесь после поиска или загрузки.' if is_admin else _('Когда вам назначат новых, они появятся здесь.') }}</div></div>{% endif %}
 {% include "_fold.html" %}
 {% if is_admin and team and groups %}<script>
 const box = document.getElementById('assign-box'), form = document.getElementById('assign');
 const owners = {{ owners|tojson }};                        // сколько лидов списка у кого, '' — без менеджера
-const picked = () => [...document.querySelectorAll('.sel:checked')], sum = a => a.reduce((x, y) => x + y, 0);
-const chosen = {picked: () => picked().length, free: () => owners[''] || 0, all: () => sum(Object.values(owners))};
+const sum = a => a.reduce((x, y) => x + y, 0);
+// Очередь можно отметить целиком, даже если её строки ещё не загружены: тогда снятые галочки — исключения
+const parts = [...document.querySelectorAll('.rows[data-group]')].map(el => ({el, on: false, n: +el.dataset.n, owners: JSON.parse(el.dataset.owners)}));
+const ticks = (p, yes) => [...p.el.querySelectorAll('.sel')].filter(b => b.checked === yes);
+const taken = p => p.on ? p.n - ticks(p, false).length : ticks(p, true).length;
+const foreign = (map, to) => sum(Object.entries(map).map(([id, k]) => id && id !== to ? k : 0));
+const others = (list, to) => list.filter(b => b.dataset.owner && b.dataset.owner !== to).length;
+const inside = b => { const block = b.closest('details'); return parts.filter(p => !block || block.contains(p.el)); };
+const chosen = {picked: () => sum(parts.map(taken)), free: () => owners[''] || 0, all: () => sum(Object.values(owners))};
 function showPicked() {
   const n = chosen.picked();
   document.getElementById('assign-open').textContent = {{ _('Назначить')|tojson }} + (n ? ': ' + n : '');
+  document.querySelectorAll('.pick-all').forEach(b => {
+    const mine = inside(b), k = sum(mine.map(taken));
+    b.checked = k > 0 && k === sum(mine.map(p => p.n)); b.indeterminate = k > 0 && !b.checked;
+  });
+}
+function pickAll(b) {
+  inside(b).forEach(p => { p.on = b.checked; ticks(p, !b.checked).forEach(x => { x.checked = b.checked; }); });
+  showPicked();
 }
 function openAssign() {
   for (const k in chosen) {
@@ -45,10 +60,18 @@ function openAssign() {
 }
 function checkAssign() {
   const to = form.elements.user.value, scope = form.elements.pick.value;
-  const n = scope === 'free' ? 0 : scope === 'picked' ? picked().filter(b => b.dataset.owner && b.dataset.owner !== to).length
-    : sum(Object.entries(owners).map(([id, k]) => id && id !== to ? k : 0));
+  const n = scope === 'free' ? 0 : scope === 'picked' ? sum(parts.map(p => p.on ? foreign(p.owners, to) - others(ticks(p, false), to) : others(ticks(p, true), to)))
+    : foreign(owners, to);
+  form.querySelectorAll('.whole').forEach(i => i.remove());
+  const add = (name, value) => form.insertAdjacentHTML('beforeend', `<input type="hidden" class="whole" name="${name}" value="${value}">`);
+  parts.filter(p => p.on).forEach(p => { add('group', p.el.dataset.group); ticks(p, false).forEach(b => add('skip', b.value)); });
   return !n || confirm({{ _('Уже назначены другому, передать их?')|tojson }} + ' ' + n);
 }
-document.addEventListener('change', e => { if (e.target.matches('.sel')) showPicked(); }); showPicked();
+document.addEventListener('change', e => { if (e.target.matches('.sel')) showPicked(); else if (e.target.matches('.pick-all')) pickAll(e.target); });
+document.addEventListener('rows', () => {                  // догрузились строки уже отмеченной очереди
+  parts.filter(p => p.on).forEach(p => p.el.querySelectorAll('.sel:not([data-seen])').forEach(b => { b.checked = true; })); seen(); showPicked();
+});
+const seen = () => document.querySelectorAll('.sel').forEach(b => { b.dataset.seen = 1; });
+seen(); showPicked();
 </script>{% endif %}
 {% endblock %}

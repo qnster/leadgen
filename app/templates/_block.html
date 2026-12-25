@@ -1,5 +1,5 @@
 {# Сворачиваемый блок списка: кампания со значком или очередь внутри неё. Что открыли, помнит _fold.html #}
-{% macro block(id, title, n, icon='', open=False) %}<details class="block{{ ' camp' if icon else ' queue' }}" id="{{ id }}"{{ ' open data-auto' if open }}>
-  <summary>{% if icon %}<span class="camp-logo" aria-hidden="true">{{ icon }}</span>{% endif %}<h2>{{ title }}</h2><span class="muted">{{ n }}</span></summary>
+{% macro block(id, title, n, icon='', open=False, pick='') %}<details class="block{{ ' camp' if icon else ' queue' }}" id="{{ id }}"{{ ' open data-auto' if open }}>
+  <summary>{% if pick %}<input type="checkbox" class="pick-all" autocomplete="off" title="{{ pick }}" aria-label="{{ pick }}: {{ title }}">{% endif %}{% if icon %}<span class="camp-logo" aria-hidden="true">{{ icon }}</span>{% endif %}<h2>{{ title }}</h2><span class="muted">{{ n }}</span></summary>
   {{ caller() }}
 </details>{% endmacro %}
