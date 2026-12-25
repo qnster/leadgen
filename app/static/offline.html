@@ -1,9 +1,11 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Offline</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#121417;color:#e7e9ec;text-align:center;padding:24px}
 button{font:inherit;padding:12px 20px;border-radius:10px;border:0;background:#6d9ef5;color:#10131a}</style></head>
-<body><div><h1 style="font-size:22px" id="h">Нет связи с сервером</h1><p id="p">Проверьте интернет и попробуйте ещё раз.</p><button id="b" onclick="location.reload()">Обновить</button></div>
+<body><div><h1 style="font-size:22px" id="h">Нет связи с сервером</h1><p id="p">Сервер запускается или нет интернета. Страница откроется сама, обычно в течение минуты.</p><button id="b" onclick="location.reload()">Обновить</button></div>
 <script>
-const T={en:['No connection to the server','Check your internet and try again.','Reload'],tr:['Sunucuya bağlanılamıyor','İnternetinizi kontrol edip tekrar deneyin.','Yenile']};
+const T={en:['No connection to the server','The server is starting or you are offline. The page will open by itself, usually within a minute.','Reload'],tr:['Sunucuya bağlanılamıyor','Sunucu başlatılıyor veya internet yok. Sayfa kendiliğinden açılır, genellikle bir dakika içinde.','Yenile']};
 const l=(document.cookie.match(/(?:^|; )lang=(\w\w)/)||[])[1]||navigator.language.slice(0,2),t=T[l];
 if(t){document.documentElement.lang=l;['h','p','b'].forEach((id,i)=>{document.getElementById(id).textContent=t[i]})}
+// Как только сервер ответит, открываем страницу, которую хотел человек
+setInterval(()=>fetch('/healthz',{cache:'no-store'}).then(r=>{if(r.ok)location.reload()}).catch(()=>{}),5000);
 </script></body></html>
