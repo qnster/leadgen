@@ -24,7 +24,7 @@ def book() -> tuple[dict, list]:
         else:
             exact[cells[0]] = cells[1:]
     patterns.sort(key=lambda x: -len(x[0].pattern))         # сначала самые точные
-    patterns.append((re.compile(r"^([^,(]+) \((\d+)\)$"), "{} ({})", "{} ({})"))
+    patterns.append((re.compile(r"^([^()]+) \((\d+)\)$"), "{} ({})", "{} ({})"))
     return exact, patterns
 
 
@@ -43,6 +43,8 @@ def translator(lang: str, base):
             return done
         if " · " in s:
             return " · ".join(say(x) for x in s.split(" · "))
+        if "), " in s and s.endswith(")"):                  # «цена и доплаты (51), качество, чистота или порча (17)»
+            return ", ".join(say(x) for x in re.split(r"(?<=\)), ", s))
         for rx, *out in patterns:
             m = rx.match(s)
             if m:
