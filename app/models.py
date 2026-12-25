@@ -349,6 +349,7 @@ class LeadNote(Base):
     hidden_at = Column(DateTime)             # автор удалил у себя; на сервере заметка остаётся
     audio_secs = Column(Integer)             # есть голосовая запись, сама она в note_audio_part (старые — в note_audio)
     audio_mime = Column(String(40))
+    audio_kind = Column(String(10))          # call — запись звонка, пусто — надиктовано
     audio_state = Column(String(10))         # запись прервалась: full — нет места, error и cut — сбой
     created_at = Column(DateTime, default=utcnow, index=True)
     company = relationship("Company", back_populates="notes")
@@ -371,6 +372,17 @@ class NoteAudio(Base):
     note_id = Column(Integer, primary_key=True, autoincrement=False)
     mime = Column(String(40), nullable=False)
     data = Column(LargeBinary, nullable=False)
+
+
+class NoteText(Base):
+    """Расшифровка голосовой записи и её переводы. Делается по нажатию, кусками."""
+    __tablename__ = "note_text"
+    note_id = Column(Integer, primary_key=True, autoincrement=False)
+    pos = Column(Integer, default=0)                 # сколько секунд записи уже распознано
+    text = Column(Text, default="")
+    lang = Column(String(5))
+    done = Column(Boolean, default=False)
+    tr = Column(JSON, default=dict)                  # {"en": {"pos", "text", "done"}}
 
 
 class Shot(Base):

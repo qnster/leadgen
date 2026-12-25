@@ -4,7 +4,8 @@
   const box = document.getElementById('note-box'), area = box.querySelector('textarea'), list = box.querySelector('.note-list');
   const idle = box.querySelector('.note-idle'), rec = box.querySelector('.note-rec'), clock = box.querySelector('.note-clock'), alarm = box.querySelector('.note-alarm');
   const bar = document.getElementById('offline-bar');
-  let btn = null, recorder = null, urls = [];
+  const call = box.querySelector('.note-call'), input = box.querySelector('.call-input'), texts = new Map();
+  let btn = null, recorder = null, urls = [], busyFile = false;
   const draftKey = () => `note-${ME}-${btn.dataset.lead}`;
   const uid = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
   const two = n => String(Math.floor(n)).padStart(2, '0'), mmss = s => s >= 3600 ? `${Math.floor(s / 3600)}:${two(s % 3600 / 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
@@ -14,6 +15,7 @@
 
   function row(n) {
     const div = el('div', 'note' + (n.gone ? ' gone' : '')), head = el('div', 'note-meta small muted');
+    if (n.kind) head.append(el('b', '', T.call));
     head.append(el('span', '', [when(n.at), n.who].filter(Boolean).join(' · ')));
     if (n.state) head.append(el('span', 'warn-text', n.state));
     if (n.remove) { const x = el('button', 'link-btn', '×'); x.type = 'button'; x.title = x.ariaLabel = T.remove; x.onclick = n.remove; head.append(x); }
@@ -27,10 +29,58 @@
           const a = el('audio'); a.controls = true; a.src = url; a.onloadedmetadata = () => { if (a.duration === Infinity) { a.currentTime = 1e7; a.ontimeupdate = () => { a.ontimeupdate = null; a.currentTime = 0; }; } }; p.replaceWith(a); a.play().catch(() => {});
         } catch (e) { p.disabled = false; toast(T.noplay); }
       };
-      div.append(p);
+      const line = el('div', 'note-line'); line.append(p); div.append(line);
+      const t = el('button', 'note-play', T.totext); t.type = 'button'; line.append(t);
+      const out = el('div', 'note-tr'); div.append(out);
+      if (n.server && texts.has(n.server)) { t.hidden = true; paint(n.server, out); }
+      t.onclick = () => { if (!n.server) return toast(T.why.wait); t.hidden = true; texts.set(n.server, {view: ''}); paint(n.server, out); step(n.server, '', true); };
     }
     if (n.text) div.append(el('div', 'note-text', n.text));
     return div;
+  }
+
+  // ---------------------------------------------------------------- голос в текст: один запрос — пять минут записи
+  function paint(id, out) {
+    const s = texts.get(id), d = s.data || {}; out.dataset.nid = id;
+    const lang = s.view && s.view !== d.lang ? s.view : '', tr = lang && d.tr?.[lang], text = lang ? tr?.text : d.text, kids = [];
+    if (d.done && d.text) {
+      const pick = el('div', 'note-langs');
+      const codes = Object.keys(T.langs); if (!d.lang) codes.unshift('');
+      for (const k of codes) {
+        const b = el('button', '', k ? T.langs[k] : T.original); b.type = 'button'; b.setAttribute('aria-pressed', k === lang || (!lang && k === d.lang));
+        if (k && k === d.lang) b.title = T.original;
+        b.onclick = () => { s.view = k; s.why = ''; repaint(id); if (k && k !== d.lang && !d.tr?.[k]?.done) step(id, k); };
+        pick.append(b);
+      }
+      kids.push(pick);
+    }
+    if (text) kids.push(el('div', 'note-text', text));
+    if (d.done && !d.text) kids.push(el('div', 'small muted', T.nospeech));
+    if (s.busy) kids.push(el('div', 'small muted', s.busy === 'tr' ? T.translating : T.reading.replace('{p}', d.pct || 0)));
+    else if (s.why) {
+      kids.push(el('div', 'small warn-text', T.why[s.why].replace('{m}', Math.max(1, Math.ceil((s.wait || 60) / 60)))));
+      if (s.why !== 'bad') { const b = el('button', 'note-play', T.more); b.type = 'button'; b.onclick = () => step(id, lang); kids.push(b); }
+    }
+    out.replaceChildren(...kids);
+  }
+  const repaint = id => { const out = list.querySelector(`.note-tr[data-nid="${id}"]`); if (out) paint(id, out); };
+  async function step(id, lang, first) {
+    const s = texts.get(id);
+    if (s.busy) return;
+    s.busy = lang ? 'tr' : 'text'; s.why = ''; repaint(id);
+    const ready = () => s.data?.done && (!lang || lang === s.data.lang || s.data.tr?.[lang]?.done || !s.data.text);
+    try {
+      if (first) { const r = await fetch(`/notes/${id}/text`); if (r.ok && !r.redirected) s.data = await r.json(); }
+      while (!ready()) {
+        const r = await fetch(`/notes/${id}/text`, {method: 'POST', headers: {'X-Ajax': '1'}, body: new URLSearchParams({lang})});
+        if (r.redirected || r.status >= 500) throw 0;
+        const d = await r.json();
+        if (d.started !== undefined) s.data = d;
+        if (!d.ok) { s.why = T.why[d.why] ? d.why : 'later'; s.wait = d.wait; break; }
+        repaint(id);
+      }
+    } catch (e) { s.why = navigator.onLine ? 'later' : 'net'; }
+    s.busy = ''; repaint(id);
   }
 
   async function show() {
@@ -40,16 +90,16 @@
     for (const s of btn.nextElementSibling.content.children) {
       const d = s.dataset; known.add(d.uid);
       if (hidden.has(+d.id) || hidden.has(d.uid)) continue;
-      rows.push({at: Date.parse(d.at), who: d.who, text: s.textContent, gone: d.gone, state: [d.gone && T.gone, T.cuts[d.state]].filter(Boolean).join(' · '), secs: +d.secs,
+      rows.push({at: Date.parse(d.at), who: d.who, text: s.textContent, gone: d.gone, state: [d.gone && T.gone, T.cuts[d.state]].filter(Boolean).join(' · '), secs: +d.secs, kind: d.kind, server: d.secs && +d.id,
         play: d.secs && (async () => { const r = await fetch(`/notes/${d.id}/audio`); if (!r.ok) throw 0; return r.blob(); }),
         remove: d.own && (() => hide({uid: 'hide-' + d.id, nid: +d.id}))});
     }
     for (const n of local) {
       if (n.nid || n.hidden || n.lead !== btn.dataset.lead || known.has(n.uid)) continue;
-      rows.push({at: n.at, text: n.text, secs: n.secs, state: [!n.sent && T.problems[n.problem], T.cuts[n.state]].filter(Boolean).join(' · '),
+      rows.push({at: n.at, text: n.text, secs: n.secs, kind: n.kind, server: n.sent && n.sid, state: [!n.sent && T.problems[n.problem], T.cuts[n.state]].filter(Boolean).join(' · '),
         play: (n.audio || n.parts) && (() => voice(n)), remove: n.rec ? null : () => hide(n)});
     }
-    list.replaceChildren(...rows.sort((a, b) => b.at - a.at).map(row));
+    list.replaceChildren(...rows.filter(r => box.dataset.mode !== 'rec' || r.play).sort((a, b) => b.at - a.at).map(row));
   }
 
   async function voice(n) {                       // из телефона, а если место уже освободили — с сервера
@@ -60,11 +110,14 @@
     return r.blob();
   }
 
-  async function marks() {                        // заливка: заметки есть
+  async function marks() {                        // точка: на листке — есть текст, на микрофоне — есть записи
     const local = await mine();
-    document.querySelectorAll('.note-btn').forEach(b => {
+    const gone = new Set(local.filter(n => n.hidden).map(n => String(n.nid || n.uid)));
+    document.querySelectorAll('.note-btn:not(.mic-btn)').forEach(b => {
       const n = local.filter(x => x.lead === b.dataset.lead && !x.hidden && !x.nid);
-      b.classList.toggle('has', b.nextElementSibling.content.children.length > 0 || n.length > 0);
+      const s = [...b.nextElementSibling.content.children].filter(x => !gone.has(x.dataset.id) && !gone.has(x.dataset.uid));
+      b.classList.toggle('has', s.some(x => x.textContent) || n.some(x => x.text));
+      b.nextElementSibling.nextElementSibling.classList.toggle('has', s.some(x => x.dataset.secs) || n.some(x => x.parts || x.audio));
     });
   }
 
@@ -86,11 +139,12 @@
     keep( {...n, me: ME, at: Date.now(), hidden: true}, T.removed);
   }
 
-  window.openNotes = b => {
-    btn = b; box.querySelector('h2').textContent = b.dataset.name;
+  window.openVoice = b => { openNotes(b.previousElementSibling.previousElementSibling, 'rec'); };
+  window.openNotes = (b, mode = 'text') => {
+    btn = b; box.dataset.mode = mode; call.hidden = true; box.querySelector('h2').textContent = b.dataset.name;
     try { area.value = localStorage.getItem(draftKey()) || ''; } catch (e) {}
     list.replaceChildren(); alarm.hidden = true; show(); box.showModal();
-    if (matchMedia('(hover:hover)').matches) area.focus(); else box.focus();      // на телефоне клавиатура не закрывает кнопку диктовки
+    if (mode === 'text' && matchMedia('(hover:hover)').matches) area.focus(); else box.focus();      // на телефоне клавиатура не закрывает кнопку диктовки
   };
   area.addEventListener('input', () => { try { area.value ? localStorage.setItem(draftKey(), area.value) : localStorage.removeItem(draftKey()); } catch (e) {} });
   box.querySelector('form').addEventListener('submit', async e => {
@@ -112,21 +166,36 @@
     try { r.lamp = await navigator.wakeLock.request('screen'); } catch (e) {}
   }
 
-  async function dictate() {
-    if (recorder || idle.dataset.busy) return;
+  const canCall = !!navigator.mediaDevices?.getDisplayMedia && matchMedia('(hover:hover)').matches;
+  async function callSound() {                    // звонок на компьютере: звук экрана или вкладки вместе с микрофоном
+    const screen = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: 1}, audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}, systemAudio: 'include', selfBrowserSurface: 'exclude'});
+    if (!screen.getAudioTracks().length) { screen.getTracks().forEach(t => t.stop()); throw new DOMException('', 'NoSound'); }
+    return screen;
+  }
+  async function dictate(kind) {
+    if (busyFile || recorder || idle.dataset.busy) return;
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast(T.nomic);
     idle.dataset.busy = 1; alarm.hidden = true;
-    let stream, r; const lead = btn.dataset.lead, id = uid();
-    const drop = () => stream.getTracks().forEach(t => t.stop());
+    let stream, r, screen, mixer; const lead = btn.dataset.lead, id = uid();
+    const drop = () => { [stream, screen].forEach(s => s?.getTracks().forEach(t => t.stop())); mixer?.close().catch(() => {}); };
     try {
+      if (kind === 'call') {
+        try { screen = await callSound(); } catch (e) { if (e.name === 'NoSound') warn(T.nosound); return; }
+      }
       if (await room() < LOW) await NoteQueue.free();
-      if (await room() < LOW) return warn(T.full);
-      try { stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, noiseSuppression: true, echoCancellation: false}}); } catch (e) { return toast(T.denied); }
+      if (await room() < LOW) { drop(); return warn(T.full); }
+      try { stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, noiseSuppression: true, echoCancellation: kind === 'call'}}); } catch (e) { drop(); return toast(T.denied); }
       if (!box.open) return drop();
+      let sound = stream;
+      if (screen) {
+        mixer = new AudioContext(); const mix = mixer.createMediaStreamDestination(); mix.channelCount = 1;
+        for (const s of [stream, new MediaStream(screen.getAudioTracks())]) mixer.createMediaStreamSource(s).connect(mix);
+        await mixer.resume(); sound = mix.stream;
+      }
       const mime = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/ogg;codecs=opus'].find(m => MediaRecorder.isTypeSupported(m));
-      r = new MediaRecorder(stream, {...(mime && {mimeType: mime}), audioBitsPerSecond: 32000});
-      await NoteQueue.put({uid: id, me: ME, lead, at: Date.now(), text: '', mime: (mime || 'audio/webm').split(';')[0], secs: 0, parts: 0, have: 0, rec: true});
-    } catch (e) { if (stream) drop(); return warn(isFull(e) ? T.full : T.failed); } finally { delete idle.dataset.busy; }
+      r = new MediaRecorder(sound, {...(mime && {mimeType: mime}), audioBitsPerSecond: 32000});
+      await NoteQueue.put({uid: id, me: ME, lead, at: Date.now(), text: '', mime: (mime || 'audio/webm').split(';')[0], secs: 0, parts: 0, have: 0, rec: true, ...(kind === 'call' && {kind})});
+    } catch (e) { drop(); return warn(isFull(e) ? T.full : T.failed); } finally { delete idle.dataset.busy; }
 
     const start = Date.now(), secs = () => Math.max(1, (Date.now() - start) / 1000);
     let count = 0, chain = Promise.resolve(), lost = false, release;
@@ -154,6 +223,7 @@
       }).catch(() => { stop('error'); });
     };
     r.onerror = () => stop('error');
+    screen?.getTracks().forEach(t => { t.onended = () => stop(); });     // нажали «Прекратить показ» — это обычный конец записи
     stream.getAudioTracks().forEach(t => {
       t.onended = () => stop('error');
       t.onmute = () => { rec.classList.add('muted'); toast(T.muted); };
@@ -168,14 +238,14 @@
         else { ends.set(id, {rec: false, state: dropIt || why === 'max' ? '' : why, hidden: dropIt}); await finish(); }
       } catch (e) {}                              // места нет даже на отметку — finish() повторит, а после перезапуска поможет recover()
       if (release) release();
-      recorder = null; idle.hidden = false; rec.hidden = true; rec.classList.remove('muted');
+      recorder = null; delete box.dataset.live; idle.hidden = false; rec.hidden = true; rec.classList.remove('muted');
       if (why === 'full') warn(T.fullrec.replace('{t}', mmss((await NoteQueue.get(id).catch(() => 0))?.secs || 0)));
       else if (why === 'error') warn(count ? T.errrec : T.failed);
       else if (why === 'max') warn(T.max);
       else if (!dropIt) toast(T.saved);
       marks(); show(); push();
     };
-    clock.textContent = '0:00'; idle.hidden = true; rec.hidden = false; r.start(CHUNK); awake(r);
+    clock.textContent = '0:00'; box.dataset.live = 1; idle.hidden = true; rec.hidden = false; r.start(CHUNK); awake(r);
   }
 
   const ends = new Map();                         // законченные записи, которым ещё не удалось поставить отметку «готово»
@@ -191,8 +261,37 @@
     }
   }
 
+  // ---------------------------------------------------------------- готовый файл: звонок, записанный самим телефоном
+  const KINDS = {m4a: 'audio/mp4', mp4: 'audio/mp4', mp3: 'audio/mpeg', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', wav: 'audio/wav', aac: 'audio/aac', amr: 'audio/amr', '3gp': 'audio/3gpp', webm: 'audio/webm'};
+  const length = file => new Promise(ok => {
+    const a = new Audio(), url = URL.createObjectURL(file), end = s => { URL.revokeObjectURL(url); ok(Number.isFinite(s) && s > 0 ? s : 1); };
+    a.preload = 'metadata'; a.onloadedmetadata = () => end(a.duration); a.onerror = () => end(0); setTimeout(() => end(0), 4000); a.src = url;
+  });
+  async function addFile(file) {
+    const mime = KINDS[file.name.split('.').pop().toLowerCase()] || Object.values(KINDS).find(m => m === file.type.split(';')[0]);
+    if (!mime || !file.size || file.size > 60 * 1024 * 1024) return warn(T.badfile);
+    const id = uid(), lead = btn.dataset.lead, STEP = 256 * 1024; let release;
+    busyFile = true; alarm.hidden = true; toast(T.adding);
+    if (navigator.locks) navigator.locks.request('lg-rec-' + id, () => new Promise(ok => { release = ok; }));
+    try {
+      if (await room() < file.size + LOW) await NoteQueue.free();
+      const secs = await length(file);
+      await NoteQueue.put({uid: id, me: ME, lead, at: Math.min(file.lastModified || Date.now(), Date.now()), text: '', mime, kind: 'call', secs, parts: 0, have: 0, rec: true});
+      for (let i = 0; i * STEP < file.size; i++) await NoteQueue.addPart(id, i, await file.slice(i * STEP, (i + 1) * STEP).arrayBuffer(), secs);
+      await NoteQueue.edit(id, {rec: false}); toast(T.saved);
+    } catch (e) { await NoteQueue.del(id).catch(() => {}); warn(isFull(e) ? T.full : T.failed); }
+    finally { busyFile = false; if (release) release(); }
+    await marks(); await show(); push();
+  }
+
   const close = () => recorder ? toast(T.stopfirst) : box.close();
-  box.querySelector('.note-mic').onclick = dictate;
+  box.querySelector('.note-mic').onclick = box.querySelector('.kind-voice').onclick = () => { call.hidden = true; dictate(); };
+  box.querySelector('.kind-call').onclick = () => { call.hidden = !call.hidden; };
+  box.querySelector('.call-how').textContent = canCall ? T.callpc : T.callphone;
+  box.querySelector('.call-start').hidden = !canCall;
+  box.querySelector('.call-start').onclick = () => dictate('call');
+  box.querySelector('.call-file').onclick = () => input.click();
+  input.onchange = () => { const f = input.files[0]; input.value = ''; if (f) addFile(f); };
   box.querySelector('.note-stop').onclick = () => stop();
   box.querySelector('.note-cancel').onclick = () => { if (!recorder || clock.textContent.length > 4 || clock.textContent >= '0:10' ? confirm(T.sure) : true) stop('cancel'); };
   box.querySelector('.note-x').onclick = close;
@@ -208,7 +307,7 @@
   addEventListener('online', () => { net(); push(); }); addEventListener('offline', net);
   document.addEventListener('visibilitychange', () => { if (document.hidden) return save5(); if (recorder) awake(recorder); recover().then(push); });
   setInterval(async () => { await finish().catch(() => {}); if ((await mine()).some(n => !n.sent && n.problem !== 'refused')) push(); }, 15000);
-  net(); recover().catch(() => {}).then(push);
+  net(); marks(); recover().catch(() => {}).then(push);
   navigator.serviceWorker?.ready.then(r => {     // обе вкладки держим готовыми к работе без сети
     let last = 0; try { last = +sessionStorage.getItem('warm') || 0; } catch (e) {}
     if (!navigator.onLine || Date.now() - last < 6e5) return;

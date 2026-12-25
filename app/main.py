@@ -1310,7 +1310,7 @@ def lead_tags(request: Request, cid: int, tags: str = Form(""), add: str = Form(
     return back(request, next if next.startswith("/") else f"/leads/{cid}", "Теги сохранены")
 
 
-AUDIO_TYPES = {"audio/mp4", "audio/webm", "audio/ogg", "audio/aac", "audio/mpeg"}
+AUDIO_TYPES = {"audio/mp4", "audio/webm", "audio/ogg", "audio/aac", "audio/mpeg", "audio/wav", "audio/amr", "audio/3gpp"}
 AUDIO_MAX = 4 * 1024 * 1024          # за один запрос
 AUDIO_STATES = {"full", "error", "cut"}
 
@@ -1343,7 +1343,7 @@ def _note_new(db: Session, request: Request, uid: str, lead: int, **fields):
 
 @app.post("/notes/audio", dependencies=[Depends(auth)])
 def note_audio_part(request: Request, uid: str = Form(...), me: int = Form(...), lead: int = Form(...), at: float = Form(...),
-                    start: int = Form(...), count: int = Form(...), secs: int = Form(0), mime: str = Form(""),
+                    start: int = Form(...), count: int = Form(...), secs: int = Form(0), mime: str = Form(""), kind: str = Form(""),
                     audio: UploadFile = File(...), db: Session = Depends(get_db)):
     """Очередная часть голосовой записи. Отвечаем, сколько кусочков уже есть: телефон продолжит с этого места."""
     from sqlalchemy.exc import IntegrityError
@@ -1358,7 +1358,8 @@ def note_audio_part(request: Request, uid: str = Form(...), me: int = Form(...),
         return JSONResponse({"ok": False}, status_code=507)
     n = db.scalar(select(LeadNote).where(LeadNote.uid == uid))
     if n is None:
-        n = _note_new(db, request, uid, lead, text="", audio_secs=max(1, secs), audio_mime=mime, created_at=_note_time(at))
+        n = _note_new(db, request, uid, lead, text="", audio_secs=max(1, secs), audio_mime=mime, created_at=_note_time(at),
+                      audio_kind="call" if kind == "call" else None)
     if n is None or n.user_id != me:
         return JSONResponse({"ok": False}, status_code=403)
     nid = n.id
@@ -1434,6 +1435,32 @@ def note_audio(nid: int, db: Session = Depends(get_db)):
         return StreamingResponse(body(), media_type=n.audio_mime, headers={**head, "Content-Length": str(sum(x for _, x in parts))})
     a = db.get(NoteAudio, nid)
     return Response(a.data, media_type=a.mime, headers=head) if a else Response(status_code=404)
+
+
+@app.get("/notes/{nid}/text", dependencies=[Depends(auth)])
+def note_text(nid: int, db: Session = Depends(get_db)):
+    from . import speech
+    from .models import LeadNote, NoteText
+    n = db.get(LeadNote, nid)
+    return speech.view(n, db.get(NoteText, nid)) if n else JSONResponse({"ok": False}, status_code=404)
+
+
+@app.post("/notes/{nid}/text", dependencies=[Depends(auth)])
+def note_text_step(nid: int, lang: str = Form(""), db: Session = Depends(get_db)):
+    """Один шаг: распознать следующие 5 минут или перевести следующий кусок. Телефон повторяет, пока не готово."""
+    from . import speech
+    from .models import LeadNote, NoteText
+    n = db.get(LeadNote, nid)
+    if not n or not n.audio_secs or lang not in ("", *speech.NAMES):
+        return JSONResponse({"ok": False, "why": "bad"}, status_code=400)
+    try:
+        t = speech.to_text(db, n)
+        if lang and t.done and lang != t.lang:
+            t = speech.translate(db, t, lang)
+        return speech.view(n, t)
+    except speech.SpeechError as e:
+        db.rollback()
+        return {**speech.view(n, db.get(NoteText, nid)), "ok": False, "why": e.why, "wait": e.wait}
 
 
 @app.get("/awaiting", response_class=HTMLResponse, dependencies=[Depends(auth)])

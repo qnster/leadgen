@@ -19,7 +19,7 @@ NEW_COLUMNS = {
                   "campaign": "VARCHAR(40)", "owner_id": "INTEGER", "assigned_at": "TIMESTAMP"},
     "events": {"user_id": "INTEGER"}, "lead_thread": {"user_id": "INTEGER"},
     "lead_notes": {"user_id": "INTEGER", "uid": "VARCHAR(40)", "hidden_at": "TIMESTAMP", "audio_secs": "INTEGER",
-                   "audio_mime": "VARCHAR(40)", "audio_state": "VARCHAR(10)"},
+                   "audio_mime": "VARCHAR(40)", "audio_state": "VARCHAR(10)", "audio_kind": "VARCHAR(10)"},
     "messages": {"kind": "VARCHAR(20)", "variant": "VARCHAR(30)"},
     "replies": {"header_id": "VARCHAR(300)", "subject": "VARCHAR(300)"},
 }
@@ -118,4 +118,5 @@ def init_db() -> None:
             conn.execute(text("ALTER TABLE team_users ENABLE ROW LEVEL SECURITY"))
             conn.execute(text("ALTER TABLE note_audio ENABLE ROW LEVEL SECURITY"))
             conn.execute(text("ALTER TABLE note_audio_part ENABLE ROW LEVEL SECURITY"))
+            conn.execute(text("ALTER TABLE note_text ENABLE ROW LEVEL SECURITY"))
     _archive_old_leads()

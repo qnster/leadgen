@@ -96,6 +96,9 @@ class Settings:
         self.wa_daily_limit = int(os.getenv("WA_DAILY_LIMIT", "10"))
         self.ig_daily_limit = int(os.getenv("IG_DAILY_LIMIT", "10"))
         self.fb_daily_limit = int(os.getenv("FB_DAILY_LIMIT", "10"))
+        self.groq_key = os.getenv("GROQ_API_KEY", "")          # голос в текст и перевод записей
+        self.speech_model = os.getenv("SPEECH_MODEL", "whisper-large-v3-turbo")
+        self.translate_model = os.getenv("TRANSLATE_MODEL", "openai/gpt-oss-120b")
         self.google_places_key = os.getenv("GOOGLE_PLACES_API_KEY", "")
         # Даты постов в Instagram через официальный API: id своего бизнес-аккаунта и ключ
         self.ig_user_id = os.getenv("IG_USER_ID", "")

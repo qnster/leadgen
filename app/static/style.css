@@ -400,7 +400,14 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .tip>summary:hover,.tip[open]>summary{color:var(--accent);border-color:var(--accent)}
 .tip>summary::after{content:"";position:absolute;inset:-9px}
 .msg-field{position:relative}.tip{position:static}.tip>summary{position:relative}.tip .menu-box{right:auto;left:0;top:calc(100% + 6px);width:max-content;max-width:min(340px,75vw);padding:10px 12px;font-size:14px;line-height:1.4}
-.note-btn{color:#a08a45;border-color:var(--border)}.note-btn:hover{border-color:#a08a45}.note-btn.has svg{fill:#c9ae5a47}
+.note-btn{color:#a08a45;border-color:var(--border)}.note-btn:hover{border-color:#a08a45}.note-btn.has::after{content:"";position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:#b59a4a}
+.mic-btn{color:var(--muted)}.mic-btn:hover{border-color:var(--muted)}
+.note-kinds{display:flex;gap:10px;margin-top:14px}.note-kinds button{flex:1;min-height:52px;display:flex;align-items:center;justify-content:center;gap:8px}.note-kinds button[hidden]{display:none}
+.note-kinds svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.note-call{margin-top:12px;padding:12px;border-radius:10px;background:var(--bg)}.note-call p{margin:0 0 6px}.note-call .note-kinds{margin-top:10px}
+.note-modal[data-mode=text]>.note-kinds,.note-modal[data-mode=text]>.note-call,.note-modal[data-mode=rec] textarea,.note-modal[data-mode=rec] .note-idle,.note-modal[data-live]>.note-kinds,.note-modal[data-live]>.note-call{display:none}
+.note-modal[data-mode=rec] .note-rec{margin-top:14px}
+.note-line{display:flex;gap:8px;flex-wrap:wrap}.note-line audio{flex:1 1 100%}.note-langs{display:flex;gap:6px;margin:6px 0}.note-langs button{min-width:44px;min-height:36px;padding:4px 10px;font-size:13px}.note-langs [aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
 .stage-cell{display:flex;gap:8px;align-items:center}
 .note-modal textarea{width:100%;margin:14px 0 10px;font-size:16px;resize:vertical}
 .note-idle,.note-rec{display:flex;gap:10px;align-items:center;min-height:48px}.note-idle[hidden],.note-rec[hidden]{display:none}

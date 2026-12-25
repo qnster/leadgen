@@ -14,3 +14,4 @@ anthropic
 psycopg[binary]>=3.2
 telethon>=1.36
 tldextract>=5.1
+imageio-ffmpeg>=0.5

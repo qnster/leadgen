@@ -60,7 +60,7 @@ const NoteQueue = (() => {
       const list = await parts(n.uid, have, BATCH);
       if (!list.length) break;
       if (list[0].i !== have) return 'refused';
-      const f = form(n, ['uid', 'me', 'lead', 'at', 'mime']);
+      const f = form(n, ['uid', 'me', 'lead', 'at', 'mime', 'kind']);
       f.set('start', have); f.set('count', list.length); f.set('secs', Math.round((await get(n.uid))?.secs || 0));
       f.set('audio', new Blob(list.map(p => p.data), {type: n.mime}), 'note');
       const r = await post('/notes/audio', f);
