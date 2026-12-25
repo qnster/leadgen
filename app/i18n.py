@@ -173,7 +173,6 @@ _TABLE = """
 Контакт скопирован | Contact copied | İletişim bilgisi kopyalandı
 Скопировать контакт | Copy contact | İletişim bilgisini kopyala
 откуда ↗ | source ↗ | kaynak ↗
-Нашли ЛПРа? Ссылка, номер или почта | Found the decision maker? Link, number or email | Karar vericiyi buldunuz mu? Bağlantı, numara veya e-posta
 Контакт ЛПРа | Decision maker's contact | Karar vericinin iletişim bilgisi
 Имя | Name | Ad
 Добавить | Add | Ekle
@@ -333,7 +332,6 @@ follow-up | follow-up | takip
 По названию | By name | İsme göre
 По статусу | By status | Duruma göre
 Подробнее | More | Daha fazla
-Найти ЛПРа в LinkedIn | Find the decision maker on LinkedIn | Karar vericiyi LinkedIn'de bul
 Готового текста нет. | No ready text. | Hazır metin yok.
 Написал ещё раз | Wrote again | Tekrar yazdım
 Текст скопирован | Text copied | Metin kopyalandı
