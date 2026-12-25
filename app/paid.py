@@ -203,8 +203,9 @@ def ours(url: str, text: str, names: list[str]) -> bool:
     """Жалоба точно на эту компанию: лежит на её странице или называет её по имени.
     Если страницы нет, скрапер молча отдаёт поиск по слову: по «Volkan» приходили жалобы на автошколу и Instagram."""
     m = re.search(r"sikayetvar\.com/([^/?#]+)", url or "")
-    if m and m[1].lower() in names:
-        return True
+    page = m[1].lower() if m else ""
+    if page and (page in names or "-" in page and len(page) >= 10 and any(n.startswith(page + "-") for n in names)):
+        return True                                          # имя целиком или его начало: queenzz-guzellik
     said = " " + " ".join(re.findall(r"[a-z0-9]+", fold(text))) + " "
     pairs = {" ".join(n.split("-")[:2]) for n in names if "-" in n}
     return any(len(x) >= 10 and f" {x} " in said for x in pairs)
@@ -591,7 +592,7 @@ def clean(db: Session, theirs: dict[int, dict], log) -> int:
         c = db.get(Company, cid)
         old = (campaigns.data(c).get("facts") or {}).get("sikayet") or {}
         good = [r for r in rows.values() if r["ours"]]
-        if len(good) == len(rows):
+        if len(good) == len(rows) and (old.get("n") or 0) >= len(good):
             continue
         keep = {r["url"] for r in good}
         bad = db.scalars(select(LeadNote).where(LeadNote.company_id == cid, LeadNote.source == SOURCES["sikayet"], LeadNote.user_id.is_(None),
