@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Коммерческие предложения') }}{% endblock %}
+{% block content %}
+<div class="ab-page">{% include '_about_head.html' %}
+{% if not offers %}<div class="card muted ab-empty">{{ _('Материалы скоро появятся') }}</div>{% endif %}
+<div class="of-list">{% for o in offers %}<article class="card of">
+  <img src="{{ o.cover }}" alt="" width="360" height="509">
+  <div><h2>{{ o.name.get(lang) or o.name.ru }}</h2>
+  {% for l in ('tr', 'ru') if l in o.files %}<div class="of-row"><b>{{ LANG_NAMES[l] }}</b><a class="btn primary" href="/about/offers/{{ o.id }}/{{ l }}.pdf" target="_blank" rel="noopener" aria-label="{{ _('Открыть') }}: {{ LANG_NAMES[l] }}">{{ _('Открыть') }}</a><a class="btn" href="/about/offers/{{ o.id }}/{{ l }}.pdf?save=1" download="{{ o.files[l] }}" aria-label="{{ _('Скачать') }}: {{ LANG_NAMES[l] }}">{{ _('Скачать') }}</a></div>{% endfor %}</div>
+</article>{% endfor %}</div></div>
+{% endblock %}
+{% block scripts %}{% include '_about_smoke.html' %}{% endblock %}

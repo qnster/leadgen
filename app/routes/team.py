@@ -1,7 +1,7 @@
 """Сотрудники, назначение, статистика и кампании."""
 
 from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import func, select
 
@@ -24,7 +24,26 @@ def about_page(request: Request, db: Session = Depends(get_db)):
     """О компании: услуги, шаги, цены и кейсы. Тексты лежат в базе, а не в коде: в них цены, а код открыт."""
     row = db.get(KV, "about")
     a = (row.value if row else None) or {}
-    return render(request, db, "about.html", a=a.get(i18n.pick(request)) or a.get("ru"), landing=LANDING)
+    return render(request, db, "about.html", a=a.get(i18n.pick(request)) or a.get("ru"), landing=LANDING, tab="about")
+
+
+@router.get("/about/offers", response_class=HTMLResponse, dependencies=[Depends(auth)])
+def offers_page(request: Request, db: Session = Depends(get_db)):
+    """Коммерческие предложения. Файлы лежат в базе: в них цены и телефоны, а код открыт."""
+    row = db.get(KV, "offers")
+    return render(request, db, "offers.html", offers=(row.value if row else None) or [], lang=i18n.pick(request), LANG_NAMES=i18n.LANGS,
+                  landing=LANDING, tab="offers")
+
+
+@router.get("/about/offers/{oid}/{lang}.pdf", dependencies=[Depends(auth)])
+def offer_pdf(oid: str, lang: str, save: int = 0, db: Session = Depends(get_db)):
+    import base64
+    row = db.get(KV, f"offer:{oid}:{lang}"[:100])
+    if not row:
+        return HTMLResponse("", status_code=404)
+    how = "attachment" if save else "inline"
+    return Response(base64.b64decode(row.value["pdf"]), media_type="application/pdf",
+                    headers={"Content-Disposition": f'{how}; filename="{row.value["name"]}"', "Cache-Control": "private, no-cache"})
 
 
 @router.get("/stats", response_class=HTMLResponse, dependencies=[Depends(auth)])

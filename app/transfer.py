@@ -1,4 +1,5 @@
 """Перенос проанализированных лидов между базами (компьютер → сервер) без повторного AI-анализа."""
+import re
 from datetime import datetime
 
 from sqlalchemy import select
@@ -66,6 +67,22 @@ def _merge_camp(c: Company, it: dict) -> bool:
     return True
 
 
+def _save_offers(db: Session, offers: list[dict]) -> None:
+    """Заменяет весь список: [{id, name: {ru, en, tr}, cover, files: {язык: {name, pdf}}}], pdf в base64."""
+    import base64
+    from sqlalchemy import delete
+    for o in offers:
+        assert re.fullmatch(r"[a-z0-9-]{1,40}", o["id"]) and o["cover"].startswith("data:image/")
+        for lang, f in o["files"].items():
+            assert re.fullmatch(r"[a-z]{2}", lang) and re.fullmatch(r"[\w.-]{1,80}\.pdf", f["name"], re.A) and base64.b64decode(f["pdf"]).startswith(b"%PDF")
+    db.execute(delete(KV).where(KV.key.like("offer:%")))
+    for o in offers:
+        for lang, f in o["files"].items():
+            db.merge(KV(key=f"offer:{o['id']}:{lang}", value={"name": f["name"], "pdf": f["pdf"]}))
+    db.merge(KV(key="offers", value=[{"id": o["id"], "name": o["name"], "cover": o["cover"],
+                                      "files": {k: f["name"] for k, f in o["files"].items()}} for o in offers]))
+
+
 def import_companies(db: Session, items: list[dict]) -> dict:
     """Новые компании создаёт, а уже проанализированные на сервере не трогает."""
     from .collectors.common import is_suppressed
@@ -77,6 +94,9 @@ def import_companies(db: Session, items: list[dict]) -> dict:
             continue
         if isinstance(it.get("about"), dict):                   # материалы вкладки «О компании»
             db.merge(KV(key="about", value=it["about"]))
+            continue
+        if isinstance(it.get("offers"), list):                  # PDF вкладки «Коммерческие предложения»
+            _save_offers(db, it["offers"])
             continue
         domain = (it.get("domain") or "").lower()
         if not domain or is_suppressed(db, domain):
