@@ -27,6 +27,16 @@ def about_page(request: Request, db: Session = Depends(get_db)):
     return render(request, db, "about.html", a=a.get(i18n.pick(request)) or a.get("ru"), landing=LANDING, tab="about")
 
 
+@router.get("/about/img/{name}.webp", dependencies=[Depends(auth)])
+def about_image(name: str, db: Session = Depends(get_db)):
+    """Экраны из примеров работ. Лежат в базе, имя меняется вместе с картинкой."""
+    import base64
+    row = db.get(KV, f"about:img:{name}"[:100])
+    if not row:
+        return HTMLResponse("", status_code=404)
+    return Response(base64.b64decode(row.value["webp"]), media_type="image/webp", headers={"Cache-Control": "private, max-age=2592000"})
+
+
 @router.get("/about/offers", response_class=HTMLResponse, dependencies=[Depends(auth)])
 def offers_page(request: Request, db: Session = Depends(get_db)):
     """Коммерческие предложения. Файлы лежат в базе: в них цены и телефоны, а код открыт."""

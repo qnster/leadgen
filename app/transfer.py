@@ -67,6 +67,16 @@ def _merge_camp(c: Company, it: dict) -> bool:
     return True
 
 
+def _save_images(db: Session, images: dict[str, str]) -> None:
+    import base64
+    from sqlalchemy import delete
+    for name, data in images.items():
+        assert re.fullmatch(r"[a-z0-9-]{1,60}", name) and base64.b64decode(data)[8:12] == b"WEBP"
+    db.execute(delete(KV).where(KV.key.like("about:img:%")))
+    for name, data in images.items():
+        db.merge(KV(key=f"about:img:{name}", value={"webp": data}))
+
+
 def _save_offers(db: Session, offers: list[dict]) -> None:
     """Заменяет весь список: [{id, name: {ru, en, tr}, cover, files: {язык: {name, pdf}}}], pdf в base64."""
     import base64
@@ -94,6 +104,8 @@ def import_companies(db: Session, items: list[dict]) -> dict:
             continue
         if isinstance(it.get("about"), dict):                   # материалы вкладки «О компании»
             db.merge(KV(key="about", value=it["about"]))
+            if isinstance(it.get("images"), dict):              # экраны из примеров работ: {имя: webp в base64}
+                _save_images(db, it["images"])
             continue
         if isinstance(it.get("offers"), list):                  # PDF вкладки «Коммерческие предложения»
             _save_offers(db, it["offers"])
