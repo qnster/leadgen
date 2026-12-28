@@ -18,11 +18,11 @@
 {% if not a %}<h1>{{ _('О компании') }}</h1><div class="card muted">{{ _('Материалы скоро появятся') }}</div>{% else %}
 <div class="ab-page">
 <header class="ab-head"><h1>{{ a.title }}</h1><p>{{ a.sub }}</p></header>
+{% if a.site %}<div class="card ab-site">{{ ic('globe') }}<div><h3>{{ a.site.t }}</h3><p>{{ a.site.d }}</p></div>{{ say(a.site.url) }}<a class="btn" href="{{ a.site.url }}" target="_blank" rel="noopener">{{ a.site.open }}</a></div>{% endif %}
 <nav class="ab-nav" aria-label="{{ a.title }}">{% for id, t in a.nav %}<a href="#{{ id }}">{{ t }}</a>{% endfor %}</nav>
 
 <section id="us">
   <div class="ab-facts">{% for i, t, d in a.facts %}<div class="card">{{ ic(i) }}<div><h3>{{ t }}</h3><p>{{ d }}</p></div></div>{% endfor %}</div>
-  {% if a.site %}<div class="card ab-site">{{ ic('globe') }}<div><h3>{{ a.site.t }}</h3><p>{{ a.site.d }}</p></div>{{ say(a.site.url) }}<a class="btn" href="{{ a.site.url }}" target="_blank" rel="noopener">{{ a.site.open }}</a></div>{% endif %}
   <h2>{{ a.areas_title }}</h2>
   <ul class="ab-areas">{% for i, t in a.areas %}<li class="card">{{ ic(i) }}<b>{{ t }}</b></li>{% endfor %}</ul>
   <div class="card ab-split">{{ pic('talk', 800, 468) }}<div><h3>{{ a.pitch_title }}</h3>{{ say(a.pitch) }}</div></div>
