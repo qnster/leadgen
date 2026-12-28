@@ -17,8 +17,9 @@
 {% block content %}
 {% if not a %}<h1>{{ _('О компании') }}</h1><div class="card muted">{{ _('Материалы скоро появятся') }}</div>{% else %}
 <div class="ab-page">
-<header class="ab-head"><h1>{{ a.title }}</h1><p>{{ a.sub }}</p></header>
-{% if a.site %}<div class="card ab-site">{{ ic('globe') }}<div><h3>{{ a.site.t }}</h3><p>{{ a.site.d }}</p></div>{{ say(a.site.url) }}<a class="btn" href="{{ a.site.url }}" target="_blank" rel="noopener">{{ a.site.open }}</a></div>{% endif %}
+<header class="ab-head"><div><h1>{{ a.title }}</h1><p>{{ a.sub }}</p></div>
+{% if landing %}<div class="ab-land"><a class="btn" href="{{ landing }}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>{{ _('Лендинг') }}</a><button type="button" class="ab-copy" aria-label="{{ _('Скопировать ссылку') }}" title="{{ _('Скопировать ссылку') }}" data-t="{{ landing }}" onclick="navigator.clipboard.writeText(this.dataset.t).then(() => toast({{ _('Ссылка скопирована')|tojson|forceescape }}))"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button></div>
+{% elif request.state.user.role == 'superadmin' %}<form class="ab-land" method="post" action="/about/landing"><input name="url" type="url" required maxlength="200" placeholder="https://" aria-label="{{ _('Ссылка на лендинг') }}" title="{{ _('Ссылка на лендинг') }}"><button class="btn">{{ _('Добавить лендинг') }}</button></form>{% endif %}</header>
 <nav class="ab-nav" aria-label="{{ a.title }}">{% for id, t in a.nav %}<a href="#{{ id }}">{{ t }}</a>{% endfor %}</nav>
 
 <section id="us">
