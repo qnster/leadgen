@@ -1,5 +1,4 @@
 """Сотрудники, назначение, статистика и кампании."""
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
@@ -12,6 +11,7 @@ from ..web import auth, back, get_db, render, saved
 from .lists import _lead_filter, _new_filter
 
 router = APIRouter()
+LANDING = "https://optimus.onl/"
 
 
 def _member(db: Session, uid: int):
@@ -24,20 +24,7 @@ def about_page(request: Request, db: Session = Depends(get_db)):
     """О компании: услуги, шаги, цены и кейсы. Тексты лежат в базе, а не в коде: в них цены, а код открыт."""
     row = db.get(KV, "about")
     a = (row.value if row else None) or {}
-    a, own = a.get(i18n.pick(request)) or a.get("ru"), db.get(KV, "landing")
-    url = (own.value if own else None) or ((a or {}).get("site") or {}).get("url")
-    return render(request, db, "about.html", a=a, landing=url if str(url).startswith("https://") else None)
-
-
-@router.post("/about/landing", dependencies=[Depends(auth)])
-def about_landing(request: Request, url: str = Form(...), db: Session = Depends(get_db)):
-    """Адрес лендинга для кнопки вверху «О компании». Менеджеру недоступно: пути нет в MANAGER_ROUTES."""
-    u = urlsplit(url.strip())
-    if u.scheme != "https" or "." not in (u.hostname or "") or u.username or len(url) > 200:
-        return back(request, "/about", "Ссылка должна начинаться с https://")
-    db.merge(KV(key="landing", value=url.strip()))
-    db.commit()
-    return back(request, "/about", "Лендинг добавлен")
+    return render(request, db, "about.html", a=a.get(i18n.pick(request)) or a.get("ru"), landing=LANDING)
 
 
 @router.get("/stats", response_class=HTMLResponse, dependencies=[Depends(auth)])

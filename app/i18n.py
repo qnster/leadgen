@@ -211,10 +211,6 @@ _TABLE = """
 Лендинг | Landing page | Web sitemiz
 Скопировать ссылку | Copy link | Bağlantıyı kopyala
 Ссылка скопирована | Link copied | Bağlantı kopyalandı
-Ссылка на лендинг | Landing page link | Web sitesi bağlantısı
-Добавить лендинг | Add landing page | Web sitesi ekle
-Лендинг добавлен | Landing page added | Web sitesi eklendi
-Ссылка должна начинаться с https:// | The link must start with https:// | Bağlantı https:// ile başlamalı
 Чем занимается: | What it does: | Faaliyeti:
 не указано | not specified | belirtilmemiş
 Рынки: | Markets: | Pazarlar:
