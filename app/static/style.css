@@ -511,3 +511,4 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 @media (max-width:700px){.ab-facts,.ab-three,.ab-split{grid-template-columns:minmax(0,1fr)}.ab-split{gap:14px}.ab-areas{grid-template-columns:repeat(2,minmax(0,1fr))}.ab-facts{gap:10px}.ab-page h1{font-size:24px}.ab-page h2{font-size:20px}.ab-page section{margin-top:36px;scroll-margin-top:56px}
 .ab-how ol,.ab-how .paid ol{grid-template-columns:1fr;gap:16px;padding:16px 8px}.ab-how li{display:grid;grid-template-columns:44px 1fr;column-gap:14px;align-content:start}.ab-how li .ab-ic{grid-row:1/4}.ab-how li small{margin:0}}
 @media (max-width:900px){.ab-nav{top:calc(54px + env(safe-area-inset-top))}}
+.ab-page .card.ab-site{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin-top:14px}.ab-page .ab-site>div:first-of-type{flex:1 1 220px;min-width:0}.ab-site .ab-say{align-items:center;padding-block:4px}
