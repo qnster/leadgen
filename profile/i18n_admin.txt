@@ -472,3 +472,45 @@ linkedin.com/in/…, x.com/…, t.me/… или +номер WhatsApp | linkedin.
 Выключить копии | Turn backups off | Yedeklemeyi kapat
 Копии выключены, ключ больше не действует | Backups are off, the key no longer works | Yedekleme kapatıldı, anahtar artık geçersiz
 Ещё | More | Daha fazla
+Email рассылка | Email campaign | E-posta gönderimi
+Подключите почту | Connect your mailbox | E-postanızı bağlayın
+Войдите в почту, с которой будете писать, и откройте | Sign in to the mailbox you will write from and open | Yazacağınız e-posta hesabına girin ve açın:
+Google Скрипты | Google Apps Script | Google Apps Script
+Удалите там весь текст, вставьте этот и сохраните. | Delete all the text there, paste this one and save. | Oradaki tüm metni silin, bunu yapıştırıp kaydedin.
+Скопировать текст | Copy the text | Metni kopyala
+Нажмите «Начать развёртывание», «Новое развёртывание», тип «Веб-приложение». Доступ: «Все». Разрешите отправку писем. | Press Deploy, New deployment, type Web app. Who has access: Anyone. Allow it to send email. | Dağıt, Yeni dağıtım, tür olarak Web uygulaması seçin. Erişim: Herkes. E-posta göndermeye izin verin.
+Скопируйте ссылку на веб-приложение и вставьте сюда: | Copy the web app link and paste it here: | Web uygulaması bağlantısını kopyalayıp buraya yapıştırın:
+Подключить | Connect | Bağla
+Идёт | Running | Çalışıyor
+На паузе | Paused | Duraklatıldı
+Пауза | Pause | Duraklat
+Рассылка остановилась: {} | The campaign stopped: {} | Gönderim durdu: {}
+Письмо | Letter | E-posta
+Тема | Subject | Konu
+От кого | From | Gönderen
+Писем в день | Letters per day | Günlük e-posta
+Ссылка «отписаться» добавится сама. Письма уходят по будням с 9 до 18 по Турции. | An unsubscribe link is added automatically. Letters go out on weekdays, 9:00 to 18:00 Turkish time. | Listeden çıkma bağlantısı kendiliğinden eklenir. E-postalar hafta içi 9-18 arasında gider.
+Отправить себе | Send to myself | Kendime gönder
+Запустить | Start | Başlat
+Адреса | Addresses | Adresler
+ждут | waiting | bekliyor
+отправлено | sent | gönderildi
+Вставьте адреса, можно сразу много | Paste addresses, as many as you like | Adresleri yapıştırın, birden fazla olabilir
+Ждёт | Waiting | Bekliyor
+Отправляется | Sending | Gönderiliyor
+Почта: | Mailbox: | E-posta:
+Адресов не нашли | No addresses found | Adres bulunamadı
+Добавлено: {}. Пропущено: {} | Added: {}. Skipped: {} | Eklendi: {}. Atlandı: {}
+Напишите тему и текст письма | Write the subject and the text | Konu ve metni yazın
+Сначала подключите почту | Connect your mailbox first | Önce e-postanızı bağlayın
+Пробное письмо отправлено вам | A test letter was sent to you | Deneme e-postası size gönderildi
+Добавьте адреса | Add addresses | Adres ekleyin
+Рассылка запущена | The campaign has started | Gönderim başladı
+Рассылка на паузе | The campaign is paused | Gönderim duraklatıldı
+Почта подключена | Mailbox connected | E-posta bağlandı
+Нужна ссылка вида https://script.google.com/macros/s/…/exec | The link must look like https://script.google.com/macros/s/…/exec | Bağlantı https://script.google.com/macros/s/…/exec şeklinde olmalı
+Скрипт Google не ответил. Проверьте доступ «Все» в настройках развёртывания | The Google script did not answer. Check that access is set to Anyone | Google betiği yanıt vermedi. Erişimin Herkes olduğunu kontrol edin
+Текст | Text | Metin
+сегодня | today | bugün
+Ошибка | Error | Hata
+Ссылка | Link | Bağlantı

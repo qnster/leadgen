@@ -512,3 +512,5 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .ab-how ol,.ab-how .paid ol{grid-template-columns:1fr;gap:16px;padding:16px 8px}.ab-how li{display:grid;grid-template-columns:44px 1fr;column-gap:14px;align-content:start}.ab-how li .ab-ic{grid-row:1/4}.ab-how li small{margin:0}}
 @media (max-width:900px){.ab-nav{top:calc(54px + env(safe-area-inset-top))}}
 .ab-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 20px}.ab-land{display:flex;align-items:center;gap:4px;margin:0;max-width:100%}.ab-land .btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;white-space:nowrap}.ab-land input{flex:0 1 210px;width:210px;min-width:0;min-height:44px;margin:0 4px 0 0}
+/* Email рассылка */
+.mail-form{display:grid;gap:10px}.mail-form>label{display:grid;gap:4px;font-size:12px;color:var(--muted)}.mail-form .team-form{margin:0}.mail-steps{padding-left:20px;margin:8px 0}.mail-steps li{margin-bottom:10px}.mail-steps .row{margin-top:6px}.mail-list{margin-top:14px}.mail-list td:first-child{overflow-wrap:anywhere}.mail-list td:last-child{width:44px;text-align:right}

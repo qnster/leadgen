@@ -208,7 +208,7 @@ _TABLE = """
 меньше | fewer | daha az
 больше | more | daha fazla
 О компании | About the company | Şirket hakkında
-Лендинг | Landing page | Web sitemiz
+Наш сайт | Our website | Web sitemiz
 Скопировать ссылку | Copy link | Bağlantıyı kopyala
 Ссылка скопирована | Link copied | Bağlantı kopyalandı
 Чем занимается: | What it does: | Faaliyeti:

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Email рассылка{% endblock %}
+{% macro setup() %}<ol class="mail-steps">
+    <li>Войдите в почту, с которой будете писать, и откройте <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">Google Скрипты</a>.</li>
+    <li>Удалите там весь текст, вставьте этот и сохраните.
+      <div class="row"><button type="button" onclick="navigator.clipboard.writeText(document.getElementById('mail-script').value).then(() => toast('✓'))">Скопировать текст</button></div>
+      <textarea id="mail-script" readonly hidden>{{ script }}</textarea></li>
+    <li>Нажмите «Начать развёртывание», «Новое развёртывание», тип «Веб-приложение». Доступ: «Все». Разрешите отправку писем.</li>
+    <li>Скопируйте ссылку на веб-приложение и вставьте сюда:</li></ol>
+  <form method="post" action="/mailing/connect" class="row team-form"><label>Ссылка<input name="url" type="url" required placeholder="https://script.google.com/macros/s/…/exec"></label><button class="primary">Подключить</button></form>{% endmacro %}
+{% block content %}
+<div class="row" style="margin-bottom:12px"><h1 style="margin:0">Email рассылка</h1><div class="spacer"></div>
+  {% if s.on %}<span class="pill ok">Идёт</span><form method="post" action="/mailing/pause"><button>Пауза</button></form>{% else %}<span class="pill">На паузе</span>{% endif %}</div>
+{% if s.error %}<div class="banner">Рассылка остановилась: {{ s.error }}</div>{% endif %}
+{% if not s.url %}<div class="card"><h2>Подключите почту</h2>{{ setup() }}</div>{% endif %}
+<div class="card"><h2>Письмо</h2>
+  <form method="post" action="/mailing/letter" class="mail-form">
+    <label>Тема<input name="subject" maxlength="200" value="{{ s.subject }}"></label>
+    <label>Текст<textarea name="text" maxlength="10000">{{ s.text }}</textarea></label>
+    <div class="row team-form"><label>От кого<input name="name" maxlength="80" value="{{ s.name }}"></label>
+      <label>Писем в день<input name="per_day" type="number" min="1" max="{{ MAX_DAY }}" value="{{ s.per_day }}"></label></div>
+    <p class="small muted">Ссылка «отписаться» добавится сама. Письма уходят по будням с 9 до 18 по Турции.</p>
+    <div class="row"><button name="todo" value="save">Сохранить</button><button name="todo" value="test">Отправить себе</button>
+      {% if not s.on %}<button class="primary" name="todo" value="start">Запустить</button>{% endif %}</div>
+  </form></div>
+<div class="card"><h2>Адреса</h2>
+  <div class="stats"><span><b>{{ n.get('wait', 0) }}</b> ждут</span><span><b>{{ n.get('sent', 0) }}</b> отправлено</span><span><b>{{ today }}</b> сегодня</span></div>
+  <form method="post" action="/mailing/add" class="mail-form"><label>Вставьте адреса, можно сразу много<textarea name="emails" required style="min-height:80px"></textarea></label>
+    <div class="row"><button class="primary">Добавить</button></div></form>
+  {% if rows %}<table class="mail-list">{% for r in rows %}<tr><td>{{ r.email }}</td><td><span class="pill {{ {'sent': 'ok', 'error': 'bad'}.get(r.status, '') }}"{% if r.error %} title="{{ r.error }}"{% endif %}>{{ STATUS[r.status] }}</span></td>
+    <td>{% if r.status in ('wait', 'error') %}<form method="post" action="/mailing/{{ r.id }}/delete"><button class="small" aria-label="Удалить" title="Удалить">×</button></form>{% endif %}</td></tr>{% endfor %}</table>{% endif %}</div>
+{% if s.url %}<details class="card"><summary><b>Почта:</b> {{ s['from'] }}</summary>{{ setup() }}</details>{% endif %}
+{% endblock %}

@@ -178,7 +178,7 @@ def unsubscribe(token: str, db: Session = Depends(get_db)):
                 m.status = "cancelled"
         contact.company.status = "unsubscribed"
     db.commit()
-    return HTMLResponse("<p style='font-family:sans-serif'>You have been unsubscribed. We won't email you again.</p>")
+    return HTMLResponse("<p style='font-family:sans-serif'>Listeden çıkarıldınız, size bir daha yazmayacağız.<br>You have been unsubscribed. We won't email you again.</p>")
 
 
 @router.get("/install", response_class=HTMLResponse, dependencies=[Depends(auth)])

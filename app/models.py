@@ -341,6 +341,17 @@ class KV(Base):
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
 
+class MailTo(Base):
+    """Адрес для email рассылки. sent_at ставится до отправки, чтобы никто не получил письмо дважды."""
+    __tablename__ = "mail_to"
+    id = Column(Integer, primary_key=True)
+    email = Column(String(254), unique=True, nullable=False)
+    status = Column(String(10), default="wait", nullable=False, index=True)   # wait / sending / sent / error / stop
+    error = Column(String(300))
+    sent_at = Column(DateTime, index=True)
+    created_at = Column(DateTime, default=utcnow)
+
+
 class User(Base):
     """Сотрудник. Владельца здесь нет: он входит паролем ADMIN_PASSWORD."""
     __tablename__ = "team_users"

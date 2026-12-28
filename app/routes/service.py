@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_, select
 
-from .. import campaigns as campaigns_mod, channels as channels_mod, metrics as metrics_mod, pipeline
+from .. import campaigns as campaigns_mod, channels as channels_mod, mailing, metrics as metrics_mod, pipeline
 from ..config import settings
 from ..db import SessionLocal
 from ..jobs import _checks_due, _load_sender, _rescore_later, _voice_due
@@ -23,6 +23,7 @@ def cron(kind: str, token: str = ""):
         return JSONResponse({"ok": False}, status_code=403)
     if kind not in pipeline.RUN_KINDS:
         return JSONResponse({"ok": False, "error": "unknown kind"}, status_code=404)
+    mailing.tick_later()                                       # своя пауза на вкладке «Email рассылка»
     with SessionLocal() as db:
         if campaigns_mod.score_state(db):
             _rescore_later()

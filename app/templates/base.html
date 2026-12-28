@@ -24,6 +24,7 @@
     <a href="/" class="{{ 'active' if on_new }}">{{ _('Новые') }}{% if new_n %} <span class="badge">{{ new_n }}</span>{% endif %}</a>
     <a href="/leads" class="{{ 'active' if path.startswith('/leads') and not on_new }}">{{ _('В работе') }}{% if due %} <span class="badge warn" title="{{ _('Требуют внимания') }}">{{ due|length }}</span>{% endif %}</a>
     {% if is_admin %}<a href="/campaigns" class="{{ 'active' if path == '/campaigns' }}">Кампании</a>{% endif %}
+    {% if is_admin %}<a href="/mailing" class="{{ 'active' if path == '/mailing' }}">Email рассылка</a>{% endif %}
     <a href="/stats" class="{{ 'active' if path == '/stats' }}">{{ _('Статистика') }}</a>
     <a href="/about" class="{{ 'active' if path == '/about' }}">{{ _('О компании') }}</a>
     {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}">{{ _('Команда') }}</a>{% endif %}
