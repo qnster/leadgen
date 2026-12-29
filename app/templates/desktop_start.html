@@ -3,7 +3,8 @@
 <link rel="icon" href="/static/logo-48.png"><link rel="stylesheet" href="/static/style.css"></head>
 <body><main class="desk-start"><img src="/static/logo-192.png" width="88" height="88" alt="">
 <div id="link"><h1>Подключите компьютер</h1><p>Один раз. Потом программа будет открываться без пароля.</p>
-<p><button class="primary" onclick="fetch('/desktop/open',{method:'POST',body:encodeURIComponent({{ url|tojson }})})">Открыть сайт и подключить</button></p>
+<p><button class="primary" onclick="fetch('/desktop/open',{method:'POST',body:encodeURIComponent({{ url|tojson|forceescape }})})">Открыть сайт и подключить</button></p>
+<p><a href="{{ url }}" target="_blank" rel="noopener">Если кнопка не сработала, откройте эту ссылку</a></p>
 <p class="muted">Код для сверки</p><p class="big-code">{{ code }}</p></div>
 <div id="load" hidden><h1>Загружаю базу</h1><p>Первый раз это займёт до нескольких минут.</p><progress></progress></div>
 <p id="net" class="muted" hidden>Нет связи с сервером, пробую ещё раз…</p></main>
