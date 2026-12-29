@@ -6,11 +6,11 @@
 {% if infra.projects %}<p class="muted">Где что работает и сколько стоит. Описание от {{ infra.updated }}, кружки проверяются прямо сейчас.</p>
 <div class="inf">
 {% for p in infra.projects %}<section class="card inf-card">
-  <div class="inf-top"><span class="inf-ico" aria-hidden="true">{{ p.icon }}</span><div><h2>{{ p.name }}</h2><p class="muted">{{ p.about }}</p></div><b class="inf-cost">{{ p.cost }}</b></div>
+  <div class="inf-top">{% if infra.icons and p.logo in infra.icons %}<img class="inf-logo" src="{{ infra.icons[p.logo] }}" alt="">{% else %}<span class="inf-ico" aria-hidden="true">{{ p.icon }}</span>{% endif %}<div><h2>{{ p.name }}</h2><p class="muted">{{ p.about }}</p></div><b class="inf-cost">{{ p.cost }}</b></div>
   {% if p.warn %}<p class="inf-warn">{{ p.warn }}</p>{% endif %}
   <div class="inf-links">{% for l in p.links %}<a href="{{ l.url }}" target="_blank" rel="noopener"{% if l.check %} data-check="{{ l.url }}"{% endif %}>{% if l.check %}<i class="dot" title="Проверяю"></i>{% endif %}<span><b>{{ l.name }}</b><small>{{ l.show or l.url|replace('https://', '') }}</small></span>{{ out() }}</a>{% endfor %}</div>
   <details class="inf-more" {% if loop.first %}open{% endif %}><summary>Где что лежит</summary>
-    <dl>{% for s in p.parts %}<div><dt>{{ s.what }}</dt><dd>{% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.where }}</a>{% else %}<b>{{ s.where }}</b>{% endif %}{% if s.note %}<small>{{ s.note }}</small>{% endif %}</dd></div>{% endfor %}</dl></details>
+    <dl>{% for s in p.parts %}<div><dt>{{ s.what }}</dt><dd>{% if infra.icons and s.icon in infra.icons %}<img src="{{ infra.icons[s.icon] }}" alt="">{% endif %}{% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.where }}</a>{% else %}<b>{{ s.where }}</b>{% endif %}{% if s.note %}<small>{{ s.note }}</small>{% endif %}</dd></div>{% endfor %}</dl></details>
 </section>{% endfor %}</div>
 {% else %}<p class="muted">Описание ещё не загружено.</p>{% endif %}
 {% endblock %}

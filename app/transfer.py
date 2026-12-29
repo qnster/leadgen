@@ -121,6 +121,8 @@ def import_companies(db: Session, items: list[dict]) -> dict:
             urls = [x.get("url") for p in it["infra"]["projects"] for x in [*p["links"], *p["parts"]] if x.get("url")]
             if not all(u.startswith(("https://", "http://localhost:")) for u in urls):
                 raise ValueError("В описании инфраструктуры есть неправильная ссылка")
+            if not all(v.startswith("data:image/") for v in it["infra"].get("icons", {}).values()):
+                raise ValueError("В описании инфраструктуры есть неправильная иконка")
             db.merge(KV(key="infra", value=it["infra"]))
             continue
         if isinstance(it.get("video"), dict):                   # обучающее видео вкладки «О компании»
