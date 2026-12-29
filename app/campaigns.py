@@ -81,7 +81,21 @@ CHECKS = {"ads_google": "Реклама в Google", "ads_meta": "Реклама 
 
 @lru_cache
 def all_campaigns() -> list[dict]:
-    return json.loads((BASE_DIR / "profile" / "campaigns.json").read_text(encoding="utf-8"))
+    rows = json.loads((BASE_DIR / "profile" / "campaigns.json").read_text(encoding="utf-8"))
+    for key, city in (("tr_finike", "Finike"), ("tr_kumluca", "Kumluca")):
+        rows.append(dict(id=key, icon="📍", name=f"{city} · все отрасли · 15+", country="TR",
+            about=f"Частный бизнес в районе {city}, Анталья",
+            requirements=["от 15 сотрудников", "Местное предприятие или подтверждённое подразделение"],
+            excluded=["Подтверждённый штат менее 15", "Стоп-лист, архив, дубли и госучреждения"],
+            sources=["Публичные профили компаний", "OpenStreetMap", "Сайты предприятий"],
+            notes=["Размер компании может отличаться от штата филиала. Оценки по выручке требуют проверки.",
+                   "Запуск через журнал поиска. Без рассылки. Наличие компании не означает спрос."],
+            reasons={k:v for k,v in rows[0]["reasons"].items() if k != "ens_route"},
+            first=rows[0]["first"], second=rows[0]["second"],
+            search=dict(ask=f"Все отрасли в {city}. Проверяем штат, вакансии и признаки ручной обработки заказов.",
+                        who=["Все отрасли"], where=[city], words=["ERP", "Excel", "ввод данных", "разработка"],
+                        fresh="для датированных вакансий и новостей до 90 дней")))
+    return rows
 
 
 def get(cid: str | None) -> dict | None:

@@ -443,7 +443,7 @@ def status(db: Session) -> dict:
 TOTALS = ("checked", "places", "with_reviews", "brands", "complaints", "ads", "ads_checked")
 
 
-def run(db: Session, log=print, limit: int = 1000) -> dict:
+def run(db: Session, log=print, limit: int = 1000, *, districts=False) -> dict:
     """Идёт порциями, пока не кончатся лиды или месячный лимит. Каждая порция сохраняется сразу."""
     if not ready():
         log("Нет APIFY_TOKEN: добавьте его в Render → Environment")
@@ -451,7 +451,9 @@ def run(db: Session, log=print, limit: int = 1000) -> dict:
     start, seen = budget(), set()
     log(f"Apify: потрачено за месяц ${start['spent']:.2f}, остановимся на ${start['cap']:.2f}")
     out = {**dict.fromkeys(TOTALS, 0), "at": f"{utcnow():%d.%m.%Y}", "spent": 0, "errors": []}
-    ask = [c for c in queue(db) if "sikayet" in missing(c)][:limit]
+    def eligible():
+        return [c for c in queue(db) if not districts or c.campaign in ("tr_finike", "tr_kumluca")]
+    ask = [c for c in eligible() if "sikayet" in missing(c)][:limit]
     for part in [ask[i:i + BATCH] for i in range(0, len(ask), BATCH)] if len(ask) > BATCH else []:
         if budget()["left"] - KEEP < .2:                     # сначала жалобы по всем лидам: это дёшево и важнее всего
             break
@@ -463,7 +465,7 @@ def run(db: Session, log=print, limit: int = 1000) -> dict:
         if got["errors"]:
             break
     while len(seen) < limit:
-        todo = [c for c in queue(db) if c.id not in seen]
+        todo = [c for c in eligible() if c.id not in seen]
         if not todo:
             break
         now = budget()

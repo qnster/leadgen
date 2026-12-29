@@ -19,6 +19,9 @@ from .utils import memory_mb, utcnow
 _lock = threading.Lock()
 
 RUN_KINDS = {
+    "district_reviews": "Apify · отзывы и реклама только Finike и Kumluca (до 10 лидов, расходует лимит)",
+    "collect_finike": "Finike · все отрасли · 15+",
+    "collect_kumluca": "Kumluca · все отрасли · 15+",
     "collect_appstore": "Сигналы: App Store",
     "collect_jobs": "Сигналы: вакансии",
     "collect_remote": "Сигналы: удалённые вакансии (RemoteOK, Remotive, We Work Remotely)",
@@ -523,6 +526,9 @@ def run(kind: str) -> int | None:
             stats["tenders_assessed"] = assess_tenders(db, log)
         if kind in ("collect_local", "full"):
             stats["local"] = local_business.collect(db, log)
+        if kind in ("collect_finike", "collect_kumluca"):
+            from . import regional
+            stats["regional"] = regional.collect(db, kind.split("_")[1].title(), log)
         if kind == "collect_tr":
             from .collectors import tr_logistics
             stats["tr"] = tr_logistics.collect(db, log)
@@ -532,6 +538,9 @@ def run(kind: str) -> int | None:
         if kind == "check_leads":
             from . import checks
             stats["checks"] = checks.run(db, log)
+        if kind == "district_reviews":
+            from . import paid
+            stats["district_reviews"] = paid.run(db, log, limit=10, districts=True)
         if kind == "apify":
             from . import paid
             stats["apify"] = paid.run(db, log)
