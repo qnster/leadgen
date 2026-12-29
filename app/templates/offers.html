@@ -9,4 +9,3 @@
   {% for l in ('tr', 'ru') if l in o.files %}<div class="of-row"><b>{{ LANG_NAMES[l] }}</b><a class="btn primary" href="/about/offers/{{ o.id }}/{{ l }}.pdf" target="_blank" rel="noopener" aria-label="{{ _('Открыть') }}: {{ LANG_NAMES[l] }}">{{ _('Открыть') }}</a><a class="btn" href="/about/offers/{{ o.id }}/{{ l }}.pdf?save=1" download="{{ o.files[l] }}" aria-label="{{ _('Скачать') }}: {{ LANG_NAMES[l] }}">{{ _('Скачать') }}</a></div>{% endfor %}</div>
 </article>{% endfor %}</div></div>
 {% endblock %}
-{% block scripts %}{% include '_about_smoke.html' %}{% endblock %}
