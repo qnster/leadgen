@@ -210,8 +210,10 @@ _TABLE = """
 О компании | About the company | Şirket hakkında
 Лендинг | Landing page | Web sitemiz
 Обучающее видео | Training video | Eğitim videosu
-4 минуты, на турецком | 4 minutes, in Turkish | 4 dakika, Türkçe
 Коммерческие предложения | Commercial offers | Ticari teklifler
+Портфолио | Portfolio | Portföy
+Сайт ресторана | Restaurant website | Restoran sitesi
+Платформа ресторана | Restaurant platform | Restoran programı
 Открыть | Open | Aç
 Скачать | Download | İndir
 Скопировать ссылку | Copy link | Bağlantıyı kopyala
