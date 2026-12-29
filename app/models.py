@@ -1,6 +1,6 @@
 import secrets
 
-from sqlalchemy import (JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text,
+from sqlalchemy import (JSON, BigInteger, Boolean, Column, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text,
                         UniqueConstraint)
 from sqlalchemy import event
 from sqlalchemy.orm import relationship
@@ -339,6 +339,22 @@ class KV(Base):
     key = Column(String(100), primary_key=True)
     value = Column(JSON)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class SyncRow(Base):
+    """Какая строка когда менялась: по этим отметкам компьютер забирает только новое. Пишут триггеры, см. sync.py"""
+    __tablename__ = "sync_rows"
+    tbl = Column(String(40), primary_key=True)
+    pk = Column(String(120), primary_key=True)
+    xid = Column(BigInteger, nullable=False, index=True)
+
+
+class SyncOp(Base):
+    """Действие, которое прислал компьютер. Повторная отправка после обрыва связи не выполнит его дважды."""
+    __tablename__ = "sync_ops"
+    id = Column(String(36), primary_key=True)
+    at = Column(DateTime, nullable=False)
+    done = Column(Boolean, default=False, nullable=False)
 
 
 class MailTo(Base):

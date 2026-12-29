@@ -514,3 +514,24 @@ Google Скрипты | Google Apps Script | Google Apps Script
 сегодня | today | bugün
 Ошибка | Error | Hata
 Ссылка | Link | Bağlantı
+Инфраструктура | Infrastructure | Altyapı
+Где что лежит | What is where | Ne nerede
+Описание ещё не загружено. | No description loaded yet. | Açıklama henüz yüklenmedi.
+Программа на компьютере | Desktop app | Bilgisayar programı
+Подключить этот компьютер? | Connect this computer? | Bu bilgisayar bağlansın mı?
+Сверьте код с кодом в программе: | Check that the code matches the one in the app: | Kodu programdaki kodla karşılaştırın:
+Программа будет открываться без пароля и хранить копию базы. Подключайте только свой компьютер. | The app will open without a password and keep a copy of the database. Connect only your own computer. | Program şifresiz açılır ve veritabanının bir kopyasını saklar. Yalnızca kendi bilgisayarınızı bağlayın.
+Готово | Done | Hazır
+Компьютер подключён. Вернитесь в программу, она загрузит базу сама. | The computer is connected. Go back to the app, it will load the database itself. | Bilgisayar bağlandı. Programa dönün, veritabanını kendisi yükler.
+Подключённые компьютеры | Connected computers | Bağlı bilgisayarlar
+Отключить | Disconnect | Bağlantıyı kes
+Пока нет. | None yet. | Henüz yok.
+Проверяю связь… | Checking connection… | Bağlantı kontrol ediliyor…
+Компьютер отключён от сервера | Computer is disconnected from the server | Bilgisayarın sunucu bağlantısı kesildi
+Нет сети | No internet | İnternet yok
+Ждут отправки | Waiting to be sent | Gönderilmeyi bekliyor
+Отправляю на сервер… | Sending to the server… | Sunucuya gönderiliyor…
+Есть новое. Обновить | There are updates. Refresh | Yenilik var. Yenile
+Всё на сервере | Everything is on the server | Her şey sunucuda
+Не выполнено: для этого действия нужен интернет | Not done: this action needs the internet | Yapılmadı: bu işlem için internet gerekli
+Где что работает и сколько стоит. Описание от {}, кружки проверяются прямо сейчас. | What runs where and what it costs. Description from {}, the dots are checked right now. | Ne nerede çalışıyor ve ne kadar tutuyor. Açıklama tarihi {}, noktalar şu anda kontrol ediliyor.

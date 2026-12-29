@@ -37,7 +37,7 @@ def _lines(after: int | None):
         if engine.dialect.name == "postgresql":              # вся копия — на один момент времени
             conn = conn.execution_options(isolation_level="REPEATABLE READ")
         for t in Base.metadata.sorted_tables:
-            if (t.name == AUDIO) != (after is not None):
+            if t.name in ("sync_rows", "sync_ops") or (t.name == AUDIO) != (after is not None):
                 continue
             q = select(t).order_by(*t.primary_key.columns)
             if after is not None:

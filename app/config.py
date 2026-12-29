@@ -70,6 +70,7 @@ class Settings:
         # 4 письма за 2 недели: на follow-up приходится 42–59% всех ответов (Instantly, Belkins 2025)
         self.followup_days = [int(x) for x in os.getenv("FOLLOWUP_DAYS", "3,7,14").split(",") if x.strip()]
         self.enable_scheduler = _bool("ENABLE_SCHEDULER", False)
+        self.desktop = bool(os.getenv("DESKTOP_DIR"))          # программа на компьютере владельца, см. desktop.py
 
         try:
             self.mailboxes = json.loads(os.getenv("MAILBOXES_JSON") or "[]")

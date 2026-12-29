@@ -530,3 +530,13 @@ nav.side .foot-row .exit{display:flex;align-items:center;justify-content:center;
 .mail-form{display:grid;gap:10px}.mail-form>label{display:grid;gap:4px;font-size:12px;color:var(--muted)}.mail-form .team-form{margin:0}.mail-steps{padding-left:20px;margin:8px 0}.mail-steps li{margin-bottom:10px}.mail-steps .row{margin-top:6px}.mail-list{margin-top:14px}.mail-list td:first-child{overflow-wrap:anywhere}.mail-list td:last-child{width:44px;text-align:right}
 .ab-video{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px;align-items:center}.ab-page .ab-video .ab-sub{margin:0}.ab-video video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:12px;background:#080a18}
 @media (max-width:700px){.ab-video{grid-template-columns:minmax(0,1fr);gap:12px}}
+/* Инфраструктура */
+.inf{columns:2 360px;column-gap:16px}.inf-card{margin:0 0 16px;break-inside:avoid;display:grid;gap:14px;min-width:0}
+.inf-top{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:start}.inf-top h2,.inf-top p{margin:0}.inf-ico{font-size:28px;line-height:1.1}.inf-cost{white-space:nowrap}
+.inf-warn{margin:0;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,#e8a200 16%,transparent)}
+.inf-links{display:grid;gap:8px}.inf-links a{display:flex;align-items:center;gap:10px;padding:10px 12px;min-height:48px;border:1px solid var(--border);border-radius:10px;text-decoration:none;color:inherit}.inf-links a:hover{border-color:currentColor}.inf-links span{flex:1;min-width:0;display:grid}.inf-links small,.inf-more small{color:var(--muted,#777);overflow-wrap:anywhere}
+.dot{width:12px;height:12px;border-radius:50%;background:#9aa3ad;flex:none}.dot.ok{background:#22a45d}.dot.down{background:#d9362f}
+.inf-more summary{cursor:pointer;font-weight:600;min-height:32px}.inf-more dl{margin:8px 0 0;display:grid;gap:10px}.inf-more dl div{display:grid;grid-template-columns:130px 1fr;gap:12px}.inf-more dt{color:var(--muted,#777)}.inf-more dd{margin:0;display:grid;gap:2px;min-width:0}
+/* Программа на компьютере */
+.big-code{font:700 34px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.12em;margin:8px 0}.desk-start{max-width:460px;margin:12vh auto;padding:20px;text-align:center}
+.desk-sync{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;padding:6px 0;font-size:13px;color:inherit;cursor:pointer}.desk-sync i{width:10px;height:10px;border-radius:50%;background:#9aa3ad;flex:none}.desk-sync[data-s=ok] i{background:#22a45d}.desk-sync[data-s=off] i{background:#e8a200}.desk-sync[data-s=bad] i{background:#d9362f}.desk-sync.fresh{font-weight:700;text-decoration:underline}

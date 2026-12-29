@@ -1,10 +1,15 @@
+import contextvars
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 
+# Действие сделано на компьютере без сети и пришло позже: записываем его настоящим временем, см. sync.py
+ACT_AT: contextvars.ContextVar = contextvars.ContextVar("act_at", default=None)
+
+
 def utcnow() -> datetime:
     """Naive UTC: so SQLite and Postgres store the same thing."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return ACT_AT.get() or datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def parse_iso(value) -> datetime | None:

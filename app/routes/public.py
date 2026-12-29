@@ -45,8 +45,9 @@ def login(request: Request, password: str = Form(...), login: str = Form(""), db
         user = team_mod.OWNER
         ok = secrets.compare_digest(password.encode(), settings.admin_password.encode())
     if ok and user:
+        to = request.session.get("next") or "/"
         team_mod.sign_in(request.session, user)
-        return RedirectResponse("/", status_code=303)
+        return RedirectResponse(to, status_code=303)
     team_mod.failed(key)
     return templates.TemplateResponse(request, "login.html", {"login": login, "error": "Неверный логин или пароль"},
                                       status_code=401)

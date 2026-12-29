@@ -150,3 +150,5 @@ def init_db() -> None:
             conn.execute(text("ALTER TABLE note_text ENABLE ROW LEVEL SECURITY"))
     _archive_old_leads()
     _fill_staff()
+    from . import sync
+    sync.setup()

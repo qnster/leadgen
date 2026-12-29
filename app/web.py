@@ -16,7 +16,7 @@ from .scoring import explain as explain_score
 from .utils import utcnow
 
 
-CSS_V = str(int(max((BASE_DIR / "app" / "static" / f).stat().st_mtime for f in ("style.css", "leads.js", "notes.js", "notes-queue.js"))))
+CSS_V = str(int(max((BASE_DIR / "app" / "static" / f).stat().st_mtime for f in ("style.css", "leads.js", "notes.js", "notes-queue.js", "desktop.js"))))
 
 
 def _pick_campaign(request: Request) -> str:
@@ -69,6 +69,8 @@ class NeedLogin(Exception):
 
 
 async def _need_login(request: Request, exc: NeedLogin):
+    if request.method == "GET" and request.url.path == "/devices":      # подключение компьютера: после входа вернём на эту же страницу
+        request.session["next"] = f"/devices?{request.url.query}"
     return RedirectResponse("/login", status_code=303)
 
 

@@ -15,6 +15,13 @@ from .utils import utcnow
 async def lifespan(app: FastAPI):
     init_db()
     _load_sender()
+    if settings.desktop:                              # свои задачи делает сервер, компьютер только обменивается с ним
+        import asyncio
+        from . import desktop
+        task = asyncio.create_task(desktop.loop())
+        yield
+        task.cancel()
+        return
     _close_interrupted_runs()
     with SessionLocal() as db:
         state = campaigns_mod.score_state(db)

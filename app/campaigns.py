@@ -49,6 +49,9 @@ def stage_of(status: str) -> str:
 
 def set_status(db: Session, c: Company, status: str) -> None:
     """Меняет статус и ведёт отсчёт до напоминания: 7 дней тишины после первого сообщения."""
+    from .sync import outdated
+    if outdated(db, c.id):
+        return
     if status == "awaiting" and c.status != "awaiting":
         db.add(Event(company_id=c.id, kind="awaiting"))
     if status in NOT_STARTED:                    # вернули в новые — отсчёт начнётся заново

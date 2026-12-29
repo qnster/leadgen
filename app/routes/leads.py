@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, select
 
-from .. import (campaigns as campaigns_mod, channels as channels_mod, i18n, metrics as metrics_mod, outreach, pipeline, team as
+from .. import (campaigns as campaigns_mod, channels as channels_mod, i18n, metrics as metrics_mod, outreach, pipeline, sync, team as
                 team_mod, texts as texts_mod)
 from ..config import settings
 from ..models import Company, Event, REPLY_LABELS, STATUS_LABELS
@@ -60,7 +60,7 @@ def lead_status(request: Request, cid: int, status: str = Form(...), next: str =
                 db: Session = Depends(get_db)):
     c = db.get(Company, cid)
     allowed = STATUS_LABELS if request.state.user.role == "superadmin" else team_mod.MANAGER_STATUSES
-    if c and status in allowed:
+    if c and status in allowed and not sync.outdated(db, cid):
         campaigns_mod.set_status(db, c, status)
         if status == "awaiting" and not db.scalar(select(func.count()).select_from(Event).where(
                 Event.company_id == cid, Event.kind == "manual_sent")):

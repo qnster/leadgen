@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Программа на компьютере{% endblock %}
+{% block content %}
+<h1>Программа на компьютере</h1>
+{% if new %}<div class="card">
+  <h2>Подключить этот компьютер?</h2>
+  <p>Сверьте код с кодом в программе:</p>
+  <p class="big-code">{{ new.code }}</p>
+  <p class="muted">Программа будет открываться без пароля и хранить копию базы. Подключайте только свой компьютер.</p>
+  <form method="post" action="/devices/link"><input type="hidden" name="h" value="{{ new.hash }}"><input type="hidden" name="n" value="{{ new.name }}"><button class="primary">Подключить</button></form>
+</div>{% elif linked %}<div class="card"><h2>Готово</h2><p>Компьютер подключён. Вернитесь в программу, она загрузит базу сама.</p></div>{% endif %}
+<div class="card"><h2>Подключённые компьютеры</h2>
+  {% for d in rows %}<div class="row"><b>{{ d.name }}</b><span class="muted">{{ d.since.strftime('%d.%m.%Y') }}</span>
+    <form method="post" action="/devices/unlink" onsubmit="return confirm(this.dataset.ask)" data-ask="Отключить компьютер? Обмен с сервером остановится."><input type="hidden" name="h" value="{{ d.hash }}"><button class="small">Отключить</button></form></div>
+  {% else %}<p class="muted">Пока нет.</p>{% endfor %}</div>
+{% endblock %}

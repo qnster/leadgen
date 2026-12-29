@@ -117,6 +117,12 @@ def import_companies(db: Session, items: list[dict]) -> dict:
             if isinstance(it.get("images"), dict):              # экраны из примеров работ: {имя: webp в base64}
                 _save_images(db, it["images"])
             continue
+        if isinstance(it.get("infra"), dict):                   # вкладка «Инфраструктура»
+            urls = [x.get("url") for p in it["infra"]["projects"] for x in [*p["links"], *p["parts"]] if x.get("url")]
+            if not all(u.startswith(("https://", "http://localhost:")) for u in urls):
+                raise ValueError("В описании инфраструктуры есть неправильная ссылка")
+            db.merge(KV(key="infra", value=it["infra"]))
+            continue
         if isinstance(it.get("video"), dict):                   # обучающее видео вкладки «О компании»
             _save_video(db, it["video"])
             continue
