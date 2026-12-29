@@ -31,6 +31,15 @@ PROFILES = {
         ("medikumhastanesi.com.tr", "Özel Medikum Hastanesi", 201, 500, "medikumhastanesi"),
     ],
 }
+DIRECTORY = {
+    "Finike": {"meysangroup.com":"Meysan", "portakalbahcem.com":"PortakalBahçem",
+               "ekertarimplastik.com":"Eker Tarım Plastik", "yasafide.com":"Yaşa Fide",
+               "seramtarim.com":"Seram Tarım", "goldfreshturkey.com":"Gold Fresh",
+               "albayrakhazirbeton.com":"Albayrak Hazır Beton"},
+    "Kumluca": {"sahafidecilik.com":"Saha Fide", "karaaslantarim.com":"Karaaslan Tarım",
+                "zeyfafresh.com":"Zeyfa Fresh", "serragreen.com":"Serra Green",
+                "semirsgida.com":"Semirs Gıda", "kumlucabeton.com":"Kumluca Beton"},
+}
 BLOCK = {"isbul.net", "yenibiris.com", "kodilan.com", "ik-danismanlik.com", "freehire.me", "kariyer.net"}
 AGENT = "OptimusResearch"
 LINKS = re.compile("iletisim|contact|hakkimiz|about|kariyer|career|insan.kaynak|ilan|duyuru|haber|basin|yatirim|finans|rapor|is.basvuru")
@@ -42,6 +51,7 @@ TASKS = [
 ]
 def candidates(city, log):
     pool = {d: (n, lo, hi, "https://www.linkedin.com/company/"+slug) for d,n,lo,hi,slug in PROFILES[city]}
+    pool.update({d:(n,None,None,None) for d,n in DIRECTORY[city].items()})
     query = ('[out:json][timeout:20];area["admin_level"="6"]["name"="'+city+'"]->.a;'
              'nwr(area.a)["name"][~"^(website|contact:website)$"~"."][~"^(shop|office|craft|amenity|tourism|industrial|company|healthcare|leisure|man_made)$"~"."];out tags;')
     for api in tr_maps.OVERPASS:
@@ -57,7 +67,7 @@ def candidates(city, log):
                     pool.setdefault(d,(t["name"][:140],None,None,None))
             break
         except Exception as e:
-            log(f"OSM: {type(e).__name__}")
+            log(f"OSM: {type(e).__name__} {getattr(getattr(e,'response',None),'status_code','')}")
     log(f"{city}: {len(pool)} доменов, включая {len(PROFILES[city])} профилей. © OpenStreetMap contributors, ODbL.")
     return pool
 
@@ -115,7 +125,7 @@ def pages(domain):
                 yield url, tr.text_of(raw), raw
                 for a in soup.select("a[href]"):
                     link = urljoin(url,a["href"]).split("#")[0]
-                    if LINKS.search(tr.fold(a.get_text()+" "+link)) and urlsplit(link).netloc==u.netloc:
+                    if (LINKS.search(tr.fold(a.get_text()+" "+link)) or re.search(r"/tr/?$|garanti-ve-iade-kosullari",link)) and urlsplit(link).netloc==u.netloc:
                         queue.append(link)
             except (httpx.HTTPError,ValueError,OSError):
                 continue
@@ -154,12 +164,24 @@ def estimate(text):
         return
     return round(float(m[1].replace(",","."))*1e6/ratio)
 
+def workflow(text):
+    # Explicit order instructions or a documented claims procedure; never just a chat widget.
+    pattern = (r"whatsapp (?:uzerinden|ile|hattimizdan) (?:hemen )?siparis ver(?:in)?\b|"
+               r"(?:urun|paketin bir) fotografini .{0,70}(?:bizimle paylasmak|bize iletmenizi)")
+    m = re.search(pattern,tr.fold(text))
+    if m:
+        quote = text[max(0,m.start()-60):m.end()+50]
+        if re.search(pattern,tr.fold(quote)) and tr._quoted(quote,text):
+            return quote
+
 def inspect_site(city, domain, profile):
     name,lo,hi,source = profile
-    docs, signals, approx = {}, {}, None
+    docs, signals, approx, procedure = {}, {}, None, None
     for url,text,raw in pages(domain):
         docs[url] = text
         signal = evidence(raw,text,utcnow())
+        if not procedure and (quote := workflow(text)):
+            procedure = ("manual_site",url,quote,utcnow())
         if signal:
             kind,quote,when = signal
             signals.setdefault(tr.fold(quote), (kind,url,quote,when))
@@ -170,6 +192,8 @@ def inspect_site(city, domain, profile):
                 source = url
             elif estimate(text):
                 approx = (estimate(text),url)
+    if procedure:
+        signals.setdefault("procedure",procedure)
     if not signals:
         return "no_signal" if docs else "unavailable"
     joined = tr.fold(" ".join(docs.values()))
