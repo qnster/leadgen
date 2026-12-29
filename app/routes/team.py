@@ -28,14 +28,6 @@ def about_page(request: Request, db: Session = Depends(get_db)):
     return render(request, db, "about.html", video=video.value if video else None, a=a.get(i18n.pick(request)) or a.get("ru"), landing=LANDING, tab="about")
 
 
-@router.get("/about/portfolio", response_class=HTMLResponse, dependencies=[Depends(auth)])
-def portfolio_page(request: Request, db: Session = Depends(get_db)):
-    """Примеры наших работ. Тексты, экраны и ссылки лежат в базе, вместе с «О компании»."""
-    row = db.get(KV, "about")
-    a = (row.value if row else None) or {}
-    return render(request, db, "portfolio.html", a=a.get(i18n.pick(request)) or a.get("ru"), landing=LANDING, tab="portfolio")
-
-
 @router.get("/about/video/{v}.mp4", dependencies=[Depends(auth)])
 def about_video(v: str, db: Session = Depends(get_db)):
     """Обучающее видео. Телефон просит его кусками, поэтому из базы берём один раз, а дальше отдаём с диска."""

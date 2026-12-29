@@ -211,9 +211,6 @@ _TABLE = """
 Лендинг | Landing page | Web sitemiz
 Обучающее видео | Training video | Eğitim videosu
 Коммерческие предложения | Commercial offers | Ticari teklifler
-Портфолио | Portfolio | Portföy
-Сайт ресторана | Restaurant website | Restoran sitesi
-Платформа ресторана | Restaurant platform | Restoran programı
 Открыть | Open | Aç
 Скачать | Download | İndir
 Скопировать ссылку | Copy link | Bağlantıyı kopyala
