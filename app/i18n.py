@@ -209,6 +209,8 @@ _TABLE = """
 больше | more | daha fazla
 О компании | About the company | Şirket hakkında
 Лендинг | Landing page | Web sitemiz
+Обучающее видео | Training video | Eğitim videosu
+4 минуты, на турецком | 4 minutes, in Turkish | 4 dakika, Türkçe
 Коммерческие предложения | Commercial offers | Ticari teklifler
 Открыть | Open | Aç
 Скачать | Download | İndir

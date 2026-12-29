@@ -1,7 +1,7 @@
 """Сотрудники, назначение, статистика и кампании."""
 
 from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import func, select
 
@@ -24,7 +24,29 @@ def about_page(request: Request, db: Session = Depends(get_db)):
     """О компании: услуги, шаги, цены и кейсы. Тексты лежат в базе, а не в коде: в них цены, а код открыт."""
     row = db.get(KV, "about")
     a = (row.value if row else None) or {}
-    return render(request, db, "about.html", a=a.get(i18n.pick(request)) or a.get("ru"), landing=LANDING, tab="about")
+    video = db.get(KV, "about:video")
+    return render(request, db, "about.html", video=video.value if video else None, a=a.get(i18n.pick(request)) or a.get("ru"), landing=LANDING, tab="about")
+
+
+@router.get("/about/video/{v}.mp4", dependencies=[Depends(auth)])
+def about_video(v: str, db: Session = Depends(get_db)):
+    """Обучающее видео. Телефон просит его кусками, поэтому из базы берём один раз, а дальше отдаём с диска."""
+    import base64
+    import os
+    import tempfile
+    from pathlib import Path
+    row = db.get(KV, "about:video")
+    if not row or row.value["v"] != v:
+        return HTMLResponse("", status_code=404)
+    path = Path(tempfile.gettempdir()) / f"about-{v}.mp4"
+    if not path.exists():
+        part = path.with_suffix(f".{os.getpid()}-{os.urandom(4).hex()}")
+        part.write_bytes(base64.b64decode(db.get(KV, "about:video:data").value["mp4"]))
+        try:
+            part.replace(path)
+        except PermissionError:             # Windows: файл уже положил и отдаёт соседний запрос
+            part.unlink()
+    return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "private, max-age=2592000"})
 
 
 @router.get("/about/img/{name}.webp", dependencies=[Depends(auth)])

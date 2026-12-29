@@ -77,6 +77,16 @@ def _save_images(db: Session, images: dict[str, str]) -> None:
         db.merge(KV(key=f"about:img:{name}", value={"webp": data}))
 
 
+def _save_video(db: Session, v: dict) -> None:
+    """Обучающее видео: {mp4, cover} в base64. Описание отдельно от файла, чтобы страница не тянула мегабайты."""
+    import base64
+    import hashlib
+    raw = base64.b64decode(v["mp4"])
+    assert raw[4:8] == b"ftyp" and len(raw) <= 20 * 1024 * 1024 and v["cover"].startswith("data:image/")
+    db.merge(KV(key="about:video:data", value={"mp4": v["mp4"]}))
+    db.merge(KV(key="about:video", value={"v": hashlib.sha256(raw).hexdigest()[:12], "cover": v["cover"]}))
+
+
 def _save_offers(db: Session, offers: list[dict]) -> None:
     """Заменяет весь список: [{id, name: {ru, en, tr}, cover, files: {язык: {name, pdf}}}], pdf в base64."""
     import base64
@@ -106,6 +116,9 @@ def import_companies(db: Session, items: list[dict]) -> dict:
             db.merge(KV(key="about", value=it["about"]))
             if isinstance(it.get("images"), dict):              # экраны из примеров работ: {имя: webp в base64}
                 _save_images(db, it["images"])
+            continue
+        if isinstance(it.get("video"), dict):                   # обучающее видео вкладки «О компании»
+            _save_video(db, it["video"])
             continue
         if isinstance(it.get("offers"), list):                  # PDF вкладки «Коммерческие предложения»
             _save_offers(db, it["offers"])

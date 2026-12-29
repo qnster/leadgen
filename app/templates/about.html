@@ -17,6 +17,8 @@
 {% macro steps(list, start) %}{% for i, t, d in list %}<li>{{ ic(i) }}<small>{{ a.how.step }} {{ start + loop.index0 }}</small><h3>{{ t }}</h3><p>{{ d }}</p></li>{% endfor %}{% endmacro %}
 {% block content %}
 <div class="ab-page">{% include '_about_head.html' %}
+{% if video %}<section class="card ab-video"><div><h2>{{ _('Обучающее видео') }}</h2><p class="ab-sub">{{ _('4 минуты, на турецком') }}</p></div>
+  <video controls playsinline preload="none" poster="{{ video.cover }}" width="1280" height="720" src="/about/video/{{ video.v }}.mp4" aria-label="{{ _('Обучающее видео') }}"></video></section>{% endif %}
 {% if not a %}<div class="card muted ab-empty">{{ _('Материалы скоро появятся') }}</div>{% else %}
 <section id="us">
   <div class="ab-facts">{% for i, t, d in a.facts %}<div class="card">{{ ic(i) }}<div><h3>{{ t }}</h3><p>{{ d }}</p></div></div>{% endfor %}</div>
