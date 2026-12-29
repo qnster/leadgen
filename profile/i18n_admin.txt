@@ -515,7 +515,6 @@ Google Скрипты | Google Apps Script | Google Apps Script
 Ошибка | Error | Hata
 Ссылка | Link | Bağlantı
 Инфраструктура | Infrastructure | Altyapı
-Где что лежит | What is where | Ne nerede
 Описание ещё не загружено. | No description loaded yet. | Açıklama henüz yüklenmedi.
 Программа на компьютере | Desktop app | Bilgisayar programı
 Подключить этот компьютер? | Connect this computer? | Bu bilgisayar bağlansın mı?
@@ -534,4 +533,3 @@ Google Скрипты | Google Apps Script | Google Apps Script
 Есть новое. Обновить | There are updates. Refresh | Yenilik var. Yenile
 Всё на сервере | Everything is on the server | Her şey sunucuda
 Не выполнено: для этого действия нужен интернет | Not done: this action needs the internet | Yapılmadı: bu işlem için internet gerekli
-Где что работает и сколько стоит. Описание от {}, кружки проверяются прямо сейчас. | What runs where and what it costs. Description from {}, the dots are checked right now. | Ne nerede çalışıyor ve ne kadar tutuyor. Açıklama tarihi {}, noktalar şu anda kontrol ediliyor.
