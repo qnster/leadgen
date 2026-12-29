@@ -125,7 +125,7 @@ def _clean(name: str, row: dict) -> dict | None:
         if row["key"] in SECRET and isinstance(row["value"], dict):
             row["value"] = {k: ("•" if k in SECRET[row["key"]] and v else v) for k, v in row["value"].items()}
     if name == "team_users":
-        row["password_hash"] = None                           # пароли сотрудников с сервера не уходят
+        row["password_hash"] = row["password_hash"] and "•"   # пароли сотрудников с сервера не уходят, видно только, что пароль есть
     return row
 
 

@@ -121,6 +121,7 @@ def render(request: Request, db: Session, name: str, **ctx):
         if "new_n" not in ctx:
             ctx["new_n"] = db.scalar(select(func.count(Company.id)).where(*listing.new(request.state.user.role == "superadmin")))
     return _html(request, db, name, {**ctx, "running": pipeline._lock.locked(), "now_date": utcnow().date(), "css_v": CSS_V,
+                                     "desk": settings.desktop or bool(request.scope.get("device")),   # окно программы, в том числе страницы с сервера
                                      "flash": request.session.pop("flash", None)})
 
 

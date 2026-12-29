@@ -201,7 +201,7 @@
       try { stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, noiseSuppression: true, echoCancellation: false}}); } catch (e) { drop(); return toast(T.denied); }
       if (!box.open) return drop();
       const mime = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/ogg;codecs=opus'].find(m => MediaRecorder.isTypeSupported(m));
-      r = new MediaRecorder(stream, {...(mime && {mimeType: mime}), audioBitsPerSecond: 32000});
+      r = window.noteRec = new MediaRecorder(stream, {...(mime && {mimeType: mime}), audioBitsPerSecond: 32000});
       await NoteQueue.put({uid: id, me: ME, lead, at: Date.now(), text: '', mime: (mime || 'audio/webm').split(';')[0], secs: 0, parts: 0, have: 0, rec: true});
     } catch (e) { drop(); return warn(isFull(e) ? T.full : T.failed); } finally { delete idle.dataset.busy; }
 

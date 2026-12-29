@@ -37,7 +37,9 @@ EVERY = float(os.getenv("DESKTOP_EVERY", "45"))
 HERE = re.compile(r"/leads/\d+/(status|sent|check|contact-sent|contact-add|log|no-dm|awaiting|next|deal|notfound|tags|assign)"
                   r"|/api/status/\d+|/leads/bulk-(status|assign)|/notes/(sync|audio)|/notes/\d+/hide")
 ONLY_HERE = re.compile(r"/lang|/view-as/stop|/team/\d+/view-as")
-FROM_SERVER = re.compile(r"/(mailing|backup|runs|devices|messengers(/\d+)?)")   # страницы, которые есть смысл видеть только живыми
+FROM_SERVER = re.compile(r"/(mailing|backup|runs|settings|devices|messengers(/\d+)?)")   # страницы, которые есть смысл видеть только живыми
+BETTER_LIVE = re.compile(r"/campaigns")                       # ключи и расходы знает только сервер, без сети показываем свою
+COMMIT, SKIP = os.getenv("DESKTOP_COMMIT", ""), os.getenv("DESKTOP_SKIP", "")
 OFFLINE = """<!doctype html><meta charset="utf-8"><title>Нет связи</title><link rel="stylesheet" href="/static/style.css">
 <main style="max-width:480px;margin:15vh auto;padding:20px"><h1>Нет связи с сервером</h1><p>Этот раздел работает только с интернетом. Лиды, заметки и статистика доступны и без него.</p><p><a class="btn" href="/">К лидам</a></p></main>"""
 
@@ -46,6 +48,7 @@ class Box:
     """Настройки и очередь действий. Отдельный файл: полная перезапись базы его не касается."""
 
     def __init__(self):
+        self.one = threading.RLock()                          # к файлу обращаются и окно, и обмен
         self.db = sqlite3.connect(DIR / "queue.db", check_same_thread=False, isolation_level=None)
         self.db.execute("PRAGMA synchronous=FULL")
         self.db.execute("CREATE TABLE IF NOT EXISTS ops (n INTEGER PRIMARY KEY, id TEXT, at INTEGER, path TEXT, head TEXT, body BLOB, held INTEGER DEFAULT 0)")
@@ -56,29 +59,37 @@ class Box:
         if not self.get("door"):
             self.put("door", secrets.token_urlsafe(32))
 
+    def row(self, sql, args=()):
+        with self.one:
+            return self.db.execute(sql, args).fetchone()
+
+    def do(self, sql, args=()) -> int:
+        with self.one:
+            return self.db.execute(sql, args).lastrowid
+
     def get(self, k, default=None):
-        r = self.db.execute("SELECT v FROM conf WHERE k=?", (k,)).fetchone()
+        r = self.row("SELECT v FROM conf WHERE k=?", (k,))
         return json.loads(r[0]) if r else default
 
     def put(self, k, v):
-        self.db.execute("INSERT OR REPLACE INTO conf VALUES (?,?)", (k, json.dumps(v)))
+        self.do("INSERT OR REPLACE INTO conf VALUES (?,?)", (k, json.dumps(v)))
 
     def add(self, path, head, body) -> int:
-        return self.db.execute("INSERT INTO ops (id, at, path, head, body) VALUES (?,?,?,?,?)",
-                               (str(uuid.uuid4()), int(time.time() * 1000), path, json.dumps(head), body)).lastrowid
+        return self.do("INSERT INTO ops (id, at, path, head, body) VALUES (?,?,?,?,?)",
+                               (str(uuid.uuid4()), int(time.time() * 1000), path, json.dumps(head), body))
 
     def drop(self, n):
-        self.db.execute("DELETE FROM ops WHERE n=?", (n,))
+        self.do("DELETE FROM ops WHERE n=?", (n,))
 
     def waiting(self) -> int:
-        return self.db.execute("SELECT count(*) FROM ops").fetchone()[0]
+        return self.row("SELECT count(*) FROM ops")[0]
 
 
 box: Box | None = None
 turn, pushing = asyncio.Lock(), threading.Lock()
 lock = asyncio.Lock()                                         # действия и запись ответа сервера не пересекаются
 wake = asyncio.Event()
-state = {"online": None, "linked": None, "busy": "", "rev": 0, "lost": 0, "last": None}
+state = {"online": None, "linked": None, "busy": "", "rev": 0, "lost": 0, "last": None, "site": "", "asked": 0.0}
 
 
 def digest() -> str:
@@ -138,7 +149,7 @@ def _path(path: str) -> str | None:
     if not m or int(m[2]) < sync.LOCAL_ID:
         return path
     from .db import SessionLocal
-    row = box.db.execute("SELECT uid FROM notes WHERE nid=?", (int(m[2]),)).fetchone()
+    row = box.row("SELECT uid FROM notes WHERE nid=?", (int(m[2]),))
     ids = box.get("ids", {})
     with SessionLocal() as db:
         n = db.get(LeadNote, int(m[2]))
@@ -150,7 +161,7 @@ def _path(path: str) -> str | None:
 def push() -> None:
     """Отправляет очередь по порядку. Сеть оборвалась — остальное уйдёт в следующий раз, дважды ничего не выполнится."""
     with pushing, _client() as c:
-        while row := box.db.execute("SELECT n, id, at, path, head, body FROM ops WHERE held < ? ORDER BY n LIMIT 1", (int(time.time()),)).fetchone():
+        while row := box.row("SELECT n, id, at, path, head, body FROM ops WHERE held < ? ORDER BY n LIMIT 1", (int(time.time()),)):
             n, op, at, path, head, body = row
             to = _path(path)
             if to is None:
@@ -161,7 +172,7 @@ def push() -> None:
                 raise Stop("сервер занят")
             _check(r)
             if r.status_code == 507:                          # на сервере нет места под голос: запись бережём, пробуем через час
-                box.db.execute("UPDATE ops SET held=? WHERE n=?", (int(time.time()) + 3600, n))
+                box.do("UPDATE ops SET held=? WHERE n=?", (int(time.time()) + 3600, n))
                 continue
             if r.status_code >= 500:
                 raise Stop(f"сервер ответил {r.status_code}")
@@ -199,6 +210,7 @@ def fetch() -> tuple[Path, int, int]:
         if r.status_code != 200:
             raise Stop(f"сервер ответил {r.status_code}")
         box.put("uid", int(r.headers.get("x-uid", "0")))
+        state["site"] = r.headers.get("x-commit", "")
         with open(file, "wb") as f:
             for chunk in r.iter_raw():
                 f.write(chunk)
@@ -209,7 +221,7 @@ def write(file: Path, mark: int, left: int) -> int:
     from .db import SessionLocal, engine
     with SessionLocal() as db:
         for nid, uid in db.execute(select(LeadNote.id, LeadNote.uid).where(LeadNote.id >= sync.LOCAL_ID)):
-            box.db.execute("INSERT OR REPLACE INTO notes VALUES (?,?)", (nid, uid))
+            box.do("INSERT OR REPLACE INTO notes VALUES (?,?)", (nid, uid))
     with gzip.open(file, "rt", encoding="utf-8") as f, engine.begin() as conn:
         done = sync.apply(conn, f, mark)
         numbers(conn)
@@ -284,8 +296,15 @@ def _again(body: bytes, receive):
     return give
 
 
+def _newer() -> bool:
+    """На сайте другая версия. Не получилось обновиться — снова предложим через 10 минут."""
+    site = state["site"]
+    return bool(COMMIT and site and not COMMIT.startswith(site) and site != SKIP and time.time() - state["asked"] > 600)
+
+
 def _public_state() -> dict:
-    return {k: state[k] for k in ("online", "linked", "busy", "rev", "lost")} | {"wait": box.waiting(), "ready": box.get("since") is not None}
+    return {k: state[k] for k in ("online", "linked", "busy", "rev", "lost")} | {"wait": box.waiting(), "ready": box.get("since") is not None,
+                                                                                "ver": COMMIT[:7], "update": _newer()}
 
 
 class Desktop:
@@ -321,6 +340,12 @@ class Desktop:
             if urlparse(url).scheme in ("http", "https", "mailto", "tel"):
                 await run_in_threadpool(webbrowser.open, url)
             return await JSONResponse({"ok": True})(scope, receive, send)
+        if path == "/desktop/update" and scope["method"] == "POST":   # меняет версию launcher.py, он следит за этим файлом
+            if ok := _newer():
+                state["asked"] = time.time()
+                (DIR / "update.tmp").write_text(state["site"])
+                (DIR / "update.tmp").replace(DIR / "update")
+            return await JSONResponse({"ok": ok})(scope, receive, send)
         if path == "/desktop/sync":
             wake.set()
             return await JSONResponse({"ok": True})(scope, receive, send)
@@ -340,6 +365,8 @@ class Desktop:
         if method in ("GET", "HEAD"):
             if FROM_SERVER.fullmatch(path):
                 return await self._server(scope, receive, send, b"")
+            if BETTER_LIVE.fullmatch(path) and state["online"] and state["linked"]:
+                return await self._server(scope, receive, send, b"", self.app)
             return await self.app(scope, receive, send)
         if ONLY_HERE.fullmatch(path):
             return await self.app(scope, receive, send)
@@ -384,7 +411,7 @@ class Desktop:
                 return path
         return _path(path) or path
 
-    async def _server(self, scope, receive, send, body: bytes):
+    async def _server(self, scope, receive, send, body: bytes, spare=None):
         """Просим сервер и сразу забираем то, что изменилось."""
         head, method = dict(scope["headers"]), scope["method"]
         ask = {k.decode(): v.decode("latin-1") for k, v in head.items() if k in (b"content-type", b"x-ajax")}
@@ -397,13 +424,17 @@ class Desktop:
         def go():
             push()                                            # сервер должен знать обо всём, что сделано раньше
             path = _path(scope["path"]) or scope["path"]
-            with _client(180) as c:
+            with _client(8 if spare else 180) as c:
                 r = c.request(method, path + ("?" + scope["query_string"].decode() if scope["query_string"] else ""), content=body, headers=ask)
             _check(r)
+            if spare and r.status_code != 200:
+                raise Stop(f"сервер ответил {r.status_code}")
             return r
         try:
             r = await run_in_threadpool(go)
         except (Stop, httpx.HTTPError):
+            if spare:
+                return await spare(scope, receive, send)
             if head.get(b"x-ajax") or scope["path"].startswith("/notes/"):
                 return await JSONResponse({"ok": False, "why": "net", "wait": 0}, 503)(scope, receive, send)
             if method == "POST":

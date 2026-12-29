@@ -1,4 +1,5 @@
 """Подключение программы на компьютере и обмен данными с ней. Сам обмен — в app/sync.py."""
+import os
 import re
 from datetime import datetime
 
@@ -47,4 +48,5 @@ async def api_sync(request: Request):
     since = ask.get("since") if isinstance(ask.get("since"), int) else None
     refresh = [x for x in ask.get("refresh") or [] if isinstance(x, list) and len(x) == 2][:20000]
     return StreamingResponse(sync.stream(since, str(ask.get("epoch") or ""), refresh), media_type="application/gzip",
-                             headers={"cache-control": "no-store", "x-uid": str(request.scope["device"].id)})
+                             headers={"cache-control": "no-store", "x-uid": str(request.scope["device"].id),
+                                      "x-commit": os.getenv("RENDER_GIT_COMMIT", "")})

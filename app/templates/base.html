@@ -30,13 +30,13 @@
     {% if is_admin %}<a href="/team" class="{{ 'active' if path.startswith('/team') }}">{{ _('Команда') }}</a>{% endif %}
     {% if is_admin %}<a href="/infrastructure" class="{{ 'active' if path == '/infrastructure' }}">Инфраструктура</a>{% endif %}
     <div class="side-foot">
-      {% if settings.desktop %}<button type="button" id="desk-sync" class="desk-sync" onclick="deskSync()"><i aria-hidden="true"></i><span>Проверяю связь…</span></button><div id="desk-words" hidden><b>Компьютер отключён от сервера</b><b>Нет сети</b><b>Ждут отправки</b><b>Отправляю на сервер…</b><b>Есть новое. Обновить</b><b>Всё на сервере</b></div>{% endif %}
+      {% if desk %}<button type="button" id="desk-sync" class="desk-sync" onclick="deskSync()"><i aria-hidden="true"></i><span>Проверяю связь…</span></button><div id="desk-words" hidden><b>Компьютер отключён от сервера</b><b>Нет сети</b><b>Ждут отправки</b><b>Отправляю на сервер…</b><b>Есть новое. Обновить</b><b>Всё на сервере</b><b>Новая версия. Обновить</b><b>Обновляю…</b></div>{% endif %}
       {% if real and real.id %}<div class="small muted who">{{ _(real.name) }}</div>{% endif %}
       <div class="foot-row"><button type="button" class="theme-toggle" id="theme-toggle" role="switch" aria-checked="false" aria-label="{{ _('Тёмная тема') }}" title="{{ _('Тёмная тема') }}" onclick="toggleTheme()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><i aria-hidden="true"></i></button>
-        {% if is_admin and not settings.desktop %}<a href="/devices" class="exit {{ 'active' if path == '/devices' }}" aria-label="Программа на компьютере" title="Программа на компьютере"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></a>{% endif %}
+        {% if is_admin and not desk %}<a href="/devices" class="exit {{ 'active' if path == '/devices' }}" aria-label="Программа на компьютере" title="Программа на компьютере"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></a>{% endif %}
         <a href="/install" class="exit phone {{ 'active' if path == '/install' }}" aria-label="{{ _('Приложение на телефон') }}" title="{{ _('Приложение на телефон') }}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg></a>
         {% if is_admin %}{% include '_lang.html' %}{% endif %}
-        {% if not settings.desktop %}<a href="/logout" class="exit" aria-label="{{ _('Выйти') }}" title="{{ _('Выйти') }}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></a>{% endif %}</div>
+        {% if not desk %}<a href="/logout" class="exit" aria-label="{{ _('Выйти') }}" title="{{ _('Выйти') }}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></a>{% endif %}</div>
     </div>
   </nav>
   <main>
@@ -48,8 +48,8 @@
     {% if not settings.privacy_url and settings.inline_privacy %}<div class="banner">{{ _('Уведомление о данных добавлено в подпись писем — письма в UK и ЕС готовятся. Мессенджеры в UK и ЕС ждут ссылку на политику (PRIVACY_URL); полная политика для ответа на запрос —') }} <a href="/privacy" target="_blank">/privacy</a>.</div>
     {% elif not settings.privacy_url %}<div class="banner">{{ _('Политика конфиденциальности не опубликована: письма и сообщения в UK и ЕС не готовятся автоматически (только ручные задачи в LinkedIn). США, Канада и Австралия работают.') }}</div>{% endif %}
     {% endif %}
-    {% if is_admin and settings.insecure_password and not settings.desktop %}<div class="banner">{{ _('Задайте свой ADMIN_PASSWORD в .env перед публикацией админки в интернете.') }}</div>{% endif %}
-    {% if is_admin and not settings.ai_enabled and not settings.desktop %}<div class="banner">{{ _('AI выключен (нет ANTHROPIC_API_KEY): брифы и письма собираются по шаблонам.') }}</div>{% endif %}
+    {% if is_admin and settings.insecure_password and not desk %}<div class="banner">{{ _('Задайте свой ADMIN_PASSWORD в .env перед публикацией админки в интернете.') }}</div>{% endif %}
+    {% if is_admin and not settings.ai_enabled and not desk %}<div class="banner">{{ _('AI выключен (нет ANTHROPIC_API_KEY): брифы и письма собираются по шаблонам.') }}</div>{% endif %}
     {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
     {% block content %}{% endblock %}
   </main>
@@ -163,7 +163,7 @@ function copyOpen(id, url, btn) {
 </script>
 {% if real %}{% from "_notes.html" import note_dialog with context %}{{ note_dialog() }}
 <script src="/static/notes-queue.js?v={{ css_v }}"></script><script src="/static/notes.js?v={{ css_v }}"></script>{% endif %}
-{% if settings.desktop %}<script src="/static/desktop.js?v={{ css_v }}"></script>{% endif %}
+{% if desk %}<script src="/static/desktop.js?v={{ css_v }}"></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

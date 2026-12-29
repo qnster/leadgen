@@ -532,4 +532,7 @@ Google Скрипты | Google Apps Script | Google Apps Script
 Отправляю на сервер… | Sending to the server… | Sunucuya gönderiliyor…
 Есть новое. Обновить | There are updates. Refresh | Yenilik var. Yenile
 Всё на сервере | Everything is on the server | Her şey sunucuda
+Новая версия. Обновить | New version. Update | Yeni sürüm. Güncelle
+Обновляю… | Updating… | Güncelleniyor…
+Расходы и запуск видны, когда есть интернет. | Costs and the start button appear when you are online. | Masraflar ve başlatma düğmesi internet varken görünür.
 Не выполнено: для этого действия нужен интернет | Not done: this action needs the internet | Yapılmadı: bu işlem için internet gerekli

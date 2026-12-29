@@ -3,8 +3,10 @@
 Папка программы: app — этот репозиторий, venv — Python, data — база, очередь действий, журнал. Ставит desktop/setup.py."""
 import json
 import os
+import re
 import secrets
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -15,10 +17,20 @@ from pathlib import Path
 CODE = Path(__file__).resolve().parents[1]
 HOME = Path(os.getenv("LEADGEN_HOME") or CODE.parent)
 DATA = HOME / "data"
+SERVER = os.getenv("DESKTOP_SERVER", "https://leadgen-en66.onrender.com").rstrip("/")
 PORT = int(os.getenv("LEADGEN_PORT", "8790"))
 URL = f"http://127.0.0.1:{PORT}"
 QUIET = {"creationflags": subprocess.CREATE_NO_WINDOW, "stdin": subprocess.DEVNULL}
 PROGRAMS = [Path(os.environ.get(k, "C:/")) for k in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")]
+
+
+def listening() -> bool:
+    """Быстрая проверка: на закрытый порт обычный запрос в Windows ждёт две секунды."""
+    try:
+        socket.create_connection(("127.0.0.1", PORT), timeout=.2).close()
+        return True
+    except OSError:
+        return False
 
 
 def ask(path: str, post: bool = False) -> dict | None:
@@ -30,7 +42,7 @@ def ask(path: str, post: bool = False) -> dict | None:
 
 
 def running() -> bool:
-    return (ask("/desktop/ping") or {}).get("app") == "leadgen-desktop"
+    return listening() and (ask("/desktop/ping") or {}).get("app") == "leadgen-desktop"
 
 
 def conf(key: str):
@@ -49,14 +61,15 @@ def git(*args, timeout=60) -> str:
     return r.stdout.strip() if r and r.returncode == 0 else ""
 
 
-def serve(log) -> subprocess.Popen:
+def serve(log, skip: str = "") -> subprocess.Popen:
     secret = DATA / "secret"
     if not secret.exists():
         secret.write_text(secrets.token_urlsafe(48))
     env = {k: v for k, v in os.environ.items() if k in (
         "PATH", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH",
         "COMSPEC", "PATHEXT", "COMPUTERNAME", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMDATA", "DESKTOP_SERVER")}
-    env |= {"DATABASE_URL": f"sqlite:///{(DATA / 'leadgen.db').as_posix()}", "DESKTOP_DIR": str(DATA), "DESKTOP_VERSION": git("rev-parse", "HEAD:app"),
+    env |= {"DATABASE_URL": f"sqlite:///{(DATA / 'leadgen.db').as_posix()}", "DESKTOP_DIR": str(DATA), "DESKTOP_VERSION": git("rev-parse", "HEAD:app/models.py", "HEAD:app/sync.py").replace("\n", "."),
+            "DESKTOP_COMMIT": git("rev-parse", "HEAD"), "DESKTOP_SKIP": skip,
             "SECRET_KEY": secret.read_text(), "ADMIN_PASSWORD": secrets.token_urlsafe(24), "PUBLIC_BASE_URL": URL,
             "ENABLE_SCHEDULER": "false", "DRY_RUN": "true", "MAILBOXES_JSON": "[]", "PYTHONUTF8": "1"}
     return subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(PORT), "--log-level", "warning"],
@@ -79,21 +92,84 @@ def say(text: str) -> None:
     ctypes.windll.user32.MessageBoxW(None, text, "Лидогенератор", 0x40)
 
 
-def update() -> None:
-    """После закрытия окна, чтобы запуск был быстрым. Нет сети — обновимся в другой раз."""
-    before = git("rev-parse", "HEAD")
+def site_version() -> str:
+    """Какая версия сейчас на сайте. Сайт спит или нет сети — запускаемся с тем, что есть, а версию сверим уже в работе."""
+    try:
+        with urllib.request.urlopen(SERVER + "/version", timeout=3) as r:
+            return str(json.load(r).get("commit") or "")
+    except (OSError, ValueError):
+        return ""
+
+
+def news(want: str) -> str:
+    """Скачивает версию сайта, программу ещё не трогает. Пусто — обновлять нечего."""
+    have = git("rev-parse", "HEAD")
+    if not have or not re.fullmatch(r"[0-9a-f]{7,40}", want) or have.startswith(want):
+        return ""
     git("fetch", "-q", "origin", "main")
-    if not before or git("rev-parse", "origin/main") == before:
-        return
-    git("merge", "-q", "--ff-only", "origin/main")
+    new = git("rev-parse", "--verify", "-q", want + "^{commit}")
+    # только вперёд и только то, что лежит в основной ветке
+    return new if new and new != have and git("rev-list", "-1", f"{have}..{new}") and git("merge-base", new, "origin/main") == new else ""
+
+
+def install(new: str) -> bool:
+    before = git("rev-parse", "HEAD")
+    git("merge", "-q", "--ff-only", new)
+    if git("rev-parse", "HEAD") != new:
+        return False
     need = (CODE / "requirements.txt").read_bytes()
     mark = DATA / "requirements.done"
     if not mark.exists() or mark.read_bytes() != need:
         r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", str(CODE / "requirements.txt")], timeout=600, **QUIET)
         if r.returncode:                                      # библиотеки не поставились — остаёмся на прежней версии
             git("reset", "-q", "--keep", before)
-            return
+            return False
         mark.write_bytes(need)
+    return True
+
+
+def up(server: subprocess.Popen) -> bool:
+    for _ in range(600):
+        if running() or server.poll() is not None:
+            break
+        time.sleep(.1)
+    return server.poll() is None and running()
+
+
+def stop(server: subprocess.Popen) -> None:
+    server.terminate()
+    server.wait(15)
+    for _ in range(25):                                       # порт освобождается чуть позже, чем закрывается программа
+        if not listening():
+            break
+        time.sleep(.1)
+
+
+def swap(server: subprocess.Popen, log, want: str) -> subprocess.Popen:
+    """Новая версия при открытом окне: пара секунд, страница перезагрузится сама. Не запустилась — возвращаем прежнюю."""
+    before = git("rev-parse", "HEAD")
+    try:
+        new = news(want)
+        if not new:
+            return server
+        stop(server)
+        try:
+            done = install(new)
+        except (OSError, subprocess.SubprocessError) as e:
+            log.write(f"обновление: {e}\n".encode())
+            git("reset", "-q", "--keep", before)
+            done = False
+        server = serve(log, "" if done else want)
+        if up(server) or not done:
+            return server
+        stop(server)
+        git("reset", "-q", "--keep", before)
+        log.write(f"версия {want} не запустилась, вернули прежнюю\n".encode())
+        server = serve(log, want)
+        up(server)
+    except (OSError, subprocess.SubprocessError) as e:
+        log.write(f"обновление: {e}\n".encode())
+    return server
 
 
 def main() -> None:
@@ -101,35 +177,39 @@ def main() -> None:
     if running():
         window()
         return
-    file = DATA / "log.txt"
+    file, wish = DATA / "log.txt", DATA / "update"
     if file.exists() and file.stat().st_size > 2_000_000:
         file.replace(DATA / "log-old.txt")
-    with open(file, "ab") as log:
+    with open(file, "ab", buffering=0) as log:
+        wish.unlink(missing_ok=True)
+        try:
+            me = Path(__file__).read_bytes()
+            if (new := news(site_version())) and install(new) and Path(__file__).read_bytes() != me:
+                subprocess.Popen([sys.executable, str(Path(__file__).resolve())], **QUIET)   # обновился и сам запуск
+                return
+        except (OSError, subprocess.SubprocessError) as e:
+            log.write(f"обновление: {e}\n".encode())
         server = serve(log)
         try:
-            for _ in range(240):
-                if running() or server.poll() is not None:
-                    break
-                time.sleep(.25)
-            if server.poll() is not None or not running():
+            if not up(server):
                 say("Программа не запустилась. Подробности в файле log.txt в папке data.")
                 return
             w = window()
             if not w:
                 say("Нужен браузер Chrome или Edge.")
                 return
-            w.wait()
+            while w.poll() is None:
+                if wish.exists():                             # окно просит новую версию
+                    want = wish.read_text().strip()
+                    wish.unlink(missing_ok=True)
+                    server = swap(server, log, want)
+                time.sleep(.3)
             for _ in range(20):                               # последние действия успеют уйти на сервер; не успеют — уйдут при следующем запуске
                 if not waiting():
                     break
                 time.sleep(.5)
         finally:
-            server.terminate()
-            server.wait(15)
-        try:
-            update()
-        except (OSError, subprocess.SubprocessError) as e:
-            log.write(f"обновление: {e}\n".encode())
+            stop(server)
 
 
 if __name__ == "__main__":

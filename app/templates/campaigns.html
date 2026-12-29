@@ -33,7 +33,7 @@
 </section>{% endif %}
 <section class="card paid" id="apify"><h2>Отзывы и реклама (Apify)</h2>
   <p class="small muted">Отзывы Google Карт, жалобы Şikayetvar и реклама Facebook и Instagram. Две похожие жалобы за 3 месяца (на Şikayetvar за 30 дней) дают сигнал «{{ SIGNAL_LABELS.ops_complaints }}».</p>
-  {% if not paid.ready %}<ol class="steps"><li>В Apify откройте <a href="https://console.apify.com/settings/integrations" target="_blank" rel="noopener">Settings → API &amp; Integrations ↗</a> и скопируйте токен.</li>
+  {% if settings.desktop %}<p class="small muted">Расходы и запуск видны, когда есть интернет.</p>{% elif not paid.ready %}<ol class="steps"><li>В Apify откройте <a href="https://console.apify.com/settings/integrations" target="_blank" rel="noopener">Settings → API &amp; Integrations ↗</a> и скопируйте токен.</li>
     <li>В <a href="https://dashboard.render.com" target="_blank" rel="noopener">Render ↗</a> откройте <b>leadgen → Environment → Add Environment Variable</b>.</li>
     <li>Key: <code>APIFY_TOKEN</code>, Value: ваш токен. Нажмите <b>Save Changes</b>.</li></ol>
     <p class="small muted">Через пару минут здесь появится кнопка запуска.</p>
