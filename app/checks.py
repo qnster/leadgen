@@ -8,6 +8,7 @@
 null — проверили, но узнать не удалось. Ответ человека (checks) важнее.
 """
 import json
+import random
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -25,6 +26,7 @@ from .models import Company
 from .utils import utcnow
 
 EVERY_DAYS = 7
+PORTION = 120                                               # за один запуск: у сервера 512 МБ памяти и слабый процессор
 AUTO = ("ads_google", "ads_meta", "social_active", "investment", "court", "sanctions", "intake")
 GOOGLE_ADS = "https://adstransparency.google.com/anji/_/rpc/SearchService/SearchCreatives?authuser=0"
 NEWS = "https://api.gdeltproject.org/api/v2/doc/doc"
@@ -182,11 +184,20 @@ def save(db: Session, cid: int, out: dict) -> None:
 
 def run(db: Session, log=print, companies: list[Company] | None = None) -> dict:
     """Сначала быстрое (сайты, санкции), потом источники, которые просят не спешить. Каждый ответ сохраняем сразу."""
-    todo = pending(db) if companies is None else companies
+    if companies is None:
+        todo = pending(db)
+        log(f"Ждут проверки: {len(todo)}, берём до {PORTION}")
+        random.shuffle(todo)                                 # чтобы неотвечающие сайты не занимали каждую порцию
+        todo = todo[:PORTION]
+    else:
+        todo = companies
     if not todo:
         return {"checked": 0}
     jobs = [(c.id, c.domain, c.name or c.domain, dict(campaigns.data(c))) for c in todo]
     missed = {cid: [] for cid, *_ in jobs}
+    edge, had = f"{utcnow() - timedelta(days=EVERY_DAYS):%Y-%m-%d}", {cid: camp.get("facts") or {} for cid, _, _, camp in jobs}
+    need = lambda cid, *keys: companies is not None or any((had[cid].get(k) or {}).get("at", "") < edge for k in keys)   # свежее не спрашиваем
+    sites = [j for j in jobs if need(j[0], "ads_meta", "social_active", "intake")]
 
     def look(job):
         try:
@@ -194,18 +205,16 @@ def run(db: Session, log=print, companies: list[Company] | None = None) -> dict:
         except Exception:
             return None
     with ThreadPoolExecutor(3) as pool:
-        for job, out in zip(jobs, pool.map(look, jobs)):
+        for job, out in zip(sites, pool.map(look, sites)):
             if out:
                 save(db, job[0], out)
             else:
                 missed[job[0]].append("сайт")
-    log(f"Сайты проверены: {len(jobs)}")
-    listed = sanctioned(db, todo, log)
+    log(f"Сайты проверены: {len(sites)}")
+    listed = sanctioned(db, todo, log) if any(need(j[0], "sanctions") for j in jobs) else None
     if listed is not None:
         for cid, *_ in jobs:
             save(db, cid, {"sanctions": {"v": cid in listed}})
-    edge, had = f"{utcnow() - timedelta(days=EVERY_DAYS):%Y-%m-%d}", {cid: camp.get("facts") or {} for cid, _, _, camp in jobs}
-    need = lambda cid, *keys: companies is not None or any((had[cid].get(k) or {}).get("at", "") < edge for k in keys)   # свежее не спрашиваем
     closed = set()                                           # источник попросил подождать: до следующего раза не трогаем
     for cid, domain, name, _ in jobs:
         for key, fn in (("Google", lambda: {"ads_google": google_ads(domain)}), ("новости", lambda: news(name))):

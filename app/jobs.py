@@ -64,12 +64,12 @@ def _start_turkey_once() -> None:
 
 
 def _checks_due() -> bool:
-    """Есть лиды без свежих проверок, и последний раз запускали не меньше 6 часов назад."""
+    """Есть лиды без свежих проверок, и последний раз запускали не меньше 2 часов назад."""
     from . import checks
     from .models import RunLog
     with SessionLocal() as db:
         last = db.scalar(select(RunLog).where(RunLog.kind == "check_leads").order_by(RunLog.id.desc()).limit(1))
-        wait = timedelta(minutes=20) if last is not None and last.status == "error" else timedelta(hours=6)   # прерванное продолжаем
+        wait = timedelta(minutes=20) if last is not None and last.status == "error" else timedelta(hours=2)   # прерванное продолжаем
         return (last is None or last.started_at < utcnow() - wait) and checks.anything_due(db)
 
 
