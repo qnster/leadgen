@@ -83,7 +83,7 @@ CHECKS = {"ads_google": "Реклама в Google", "ads_meta": "Реклама 
 def all_campaigns() -> list[dict]:
     rows = json.loads((BASE_DIR / "profile" / "campaigns.json").read_text(encoding="utf-8"))
     for key, city in (("tr_finike", "Finike"), ("tr_kumluca", "Kumluca"), ("tr_demre", "Demre"), ("tr_kemer", "Kemer")):
-        rows.append(dict(id=key, icon="📍", name=f"{city} · все отрасли · без порога", country="TR",
+        rows.append(dict(id=key, icon="📍", name=f"{city} · все отрасли", country="TR",
             about=f"Частный бизнес в районе {city}, Анталья",
             requirements=["Любой размер. Штат от 20 и признаки оборота дают бонус", "Местное предприятие или подтверждённое подразделение"],
             excluded=["Стоп-лист, архив, дубли и госучреждения"],
@@ -216,6 +216,10 @@ def breakdown(company: Company) -> dict:
         if (district.get("size_mid") or 0) >= 20:
             bonus = 20
         elif (district.get("size_estimate") or 0) >= 20:
+            bonus = max(14, bonus)
+        turnover = district.get("turnover_staff_equivalent")
+        if (type(turnover) in (int, float) and turnover >= 20 and district.get("turnover_source")
+                and district.get("turnover_method")):
             bonus = max(14, bonus)
         if bonus:
             before = parts["demand"]

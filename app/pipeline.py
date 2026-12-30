@@ -20,10 +20,10 @@ _lock = threading.Lock()
 
 RUN_KINDS = {
     "district_reviews": "Apify · отзывы и реклама только Finike и Kumluca (до 10 лидов, расходует лимит)",
-    "collect_demre": "Demre · все отрасли · без порога",
-    "collect_kemer": "Kemer · все отрасли · без порога",
-    "collect_finike": "Finike · все отрасли · без порога",
-    "collect_kumluca": "Kumluca · все отрасли · без порога",
+    "collect_demre": "Demre · все отрасли",
+    "collect_kemer": "Kemer · все отрасли",
+    "collect_finike": "Finike · все отрасли",
+    "collect_kumluca": "Kumluca · все отрасли",
     "collect_appstore": "Сигналы: App Store",
     "collect_jobs": "Сигналы: вакансии",
     "collect_remote": "Сигналы: удалённые вакансии (RemoteOK, Remotive, We Work Remotely)",
