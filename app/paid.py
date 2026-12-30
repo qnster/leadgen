@@ -5,6 +5,7 @@
 только тему, число реакций и ссылку плюс короткую вырезку, если сам ЛПР написал по теме. Имён авторов и картинок не берём.
 Ключ APIFY_TOKEN живёт в настройках сервера. Перед каждым шагом смотрим расход за месяц, у каждого запуска свой потолок.
 """
+from contextvars import ContextVar
 import hashlib
 import re
 import time
@@ -62,13 +63,15 @@ class ApifyError(RuntimeError):
     pass
 
 
+district_token = ContextVar("district_token",default=None)
+
 def ready() -> bool:
     return bool(settings.apify_token)
 
 
 def _call(method: str, path: str, **kw):
     try:
-        r = httpx.request(method, API + path, headers={"Authorization": f"Bearer {settings.apify_token}"}, timeout=90, **kw)
+        r = httpx.request(method, API + path, headers={"Authorization": f"Bearer {district_token.get() or settings.apify_token}"}, timeout=90, **kw)
     except httpx.HTTPError as exc:
         raise ApifyError(f"Apify не ответил: {type(exc).__name__}") from None
     if r.status_code == 401:
@@ -84,7 +87,7 @@ def budget() -> dict:
     """Сколько потрачено за месяц и где остановимся: лимит аккаунта или APIFY_MONTH_USD, что меньше."""
     d = _call("GET", "/users/me/limits")["data"]
     spent = float((d.get("current") or {}).get("monthlyUsageUsd") or 0)
-    cap = min(float((d.get("limits") or {}).get("maxMonthlyUsageUsd") or 5), settings.apify_month_usd)
+    cap = min(float((d.get("limits") or {}).get("maxMonthlyUsageUsd") or (0 if district_token.get() else 5)), settings.apify_month_usd)
     return {"spent": round(spent, 2), "cap": cap, "left": round(cap - spent, 2)}
 
 

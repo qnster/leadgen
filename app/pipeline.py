@@ -19,6 +19,10 @@ from .utils import memory_mb, utcnow
 _lock = threading.Lock()
 
 RUN_KINDS = {
+    "maps_hotels": "Apify 2 · отели и спа · до $0.55",
+    "maps_service": "Apify 2 · услуги и туризм · до $1.10",
+    "maps_trade": "Apify 2 · торговля и производство · до $1.10",
+    "maps_coast": "Apify 2 · побережье · до $0.85",
     "district_reviews": "Apify · отзывы и реклама только Finike и Kumluca (до 10 лидов, расходует лимит)",
     "collect_demre": "Demre · все отрасли",
     "collect_kemer": "Kemer · все отрасли",
@@ -540,6 +544,9 @@ def run(kind: str) -> int | None:
         if kind == "check_leads":
             from . import checks
             stats["checks"] = checks.run(db, log)
+        if kind in ("maps_hotels","maps_service","maps_trade","maps_coast"):
+            from . import district_places
+            stats[kind] = district_places.collect(db,kind,log)
         if kind == "district_reviews":
             from . import paid
             stats["district_reviews"] = paid.run(db, log, limit=10, districts=True)
