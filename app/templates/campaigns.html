@@ -49,6 +49,15 @@
     {% if o.scan and not o.scan.finished %}{% if running %}<p class="small muted">Проверка списка UTİKAD: {{ o.scan.checked }} из {{ o.scan.total }}, идёт запуск.</p>{% else %}<form method="post" action="/runs/collect_tr" class="row small scan-stop"><span>Проверка списка UTİKAD: {{ o.scan.checked }} из {{ o.scan.total }}.{% if o.scan.stop == 'no_credit' %} На счёте Anthropic нет денег. <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener">Пополнить ↗</a>{% endif %}</span><button>Продолжить поиск</button></form>{% endif %}{% endif %}</section>
   <section class="card"><h2>Важно</h2><ul>{% for i in k.notes %}<li>{{ i }}</li>{% endfor %}<li>До 25 декабря подходил любой найм, поэтому в списке много слабых лидов. По новым правилам всех пересчитали.</li></ul><p class="small"><a href="/runs">Журнал поиска и проверок</a></p></section>
 </div>
+{% elif o.local %}
+<section class="card"><h2>Из чего складывается сила, максимум 100</h2>
+  <div class="score-bar" aria-hidden="true">{% for p in o.local %}<i style="flex:{{ p[3] }}" class="p{{ loop.index }}"></i>{% endfor %}</div>
+  <div class="score-key">{% for p in o.local %}<div><i class="p{{ loop.index }}"></i>{{ p[1] }}<b>{{ p[3] }}</b></div>{% endfor %}</div></section>
+<section class="card"><h2>Что смотрим</h2>
+  <ol class="flow">{% for p in o.local %}
+    <li><b>{{ p[1] }}</b><span>{{ p[2] }}</span><strong>до {{ p[3] }}</strong></li>{% endfor %}
+    <li class="end"><b>Пишем первыми</b><span>от {{ k.first }} баллов, и видно, где болит</span><strong>{{ o.first }}</strong></li>
+  </ol></section>
 {% else %}
 <section class="card"><h2>Из чего складывается сила, максимум 100</h2>
   <div class="score-bar" aria-hidden="true">{% for p in CAMP_PARTS.values() %}<i style="flex:{{ p[1] }}" class="p{{ loop.index }}"></i>{% endfor %}</div>

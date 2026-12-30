@@ -102,6 +102,18 @@ def campaigns_page(request: Request, c: str = "", tab: str = "search", db: Sessi
                   tab="signals" if tab == "signals" else "search", single=campaigns_mod.SINGLE_MANUAL, paid=paid_mod.status(db), ins=paid_mod.insights(db, k))
 
 
+@router.get("/campaigns/scores.json", dependencies=[Depends(auth)])
+def campaign_scores(c: str, db: Session = Depends(get_db)):
+    """Из чего сложилась сила каждого лида: для настройки весов. Без контактов, только суперадмин."""
+    from .. import local_score
+    out = []
+    for x in db.scalars(select(Company).where(Company.campaign == c)):
+        d, b = campaigns_mod.data(x), campaigns_mod.breakdown(x)
+        out.append({"n": x.name, "t": x.tier, "s": b["total"], "p": b["parts"], "l": b["lines"], "cat": d.get("google_category"), "maps": d.get("maps"),
+                    "src": x.source, "dom": not x.domain.endswith(".unresolved"), "rev": local_score.size(d)[0]})
+    return out
+
+
 @router.get("/team", response_class=HTMLResponse, dependencies=[Depends(auth)])
 def team_page(request: Request, db: Session = Depends(get_db)):
     from ..models import User

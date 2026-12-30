@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session, defer, selectinload
 
 from .channels import CHANNELS
 from .config import BASE_DIR
+from . import local_score
 from .models import SIGNAL_LABELS, Company, Event
 from .utils import utcnow
 
@@ -175,6 +176,10 @@ def breakdown(company: Company) -> dict:
     """Из чего сложилась сила: баллы по частям (PARTS) и строки-объяснения."""
     camp, f = get(company.campaign), facts(company)
     reasons = _reasons(company, camp)
+    if company.campaign in local_score.LOCAL:
+        parts, lines = local_score.breakdown(company, data(company), f, reasons, SIGNAL_LABELS, big_ads(f))
+        return {"parts": parts, "total": round(sum(parts.values()), 1), "lines": lines, "hired": 0, "busy": overloaded(company),
+                "top": reasons[0][1] if reasons else None, "others": [s for _, s in reasons[1:]], "ok": parts["pain"] >= 6}
     parts, lines = dict.fromkeys(PARTS, 0), []
     if reasons:
         top, s = reasons[0]
@@ -210,21 +215,6 @@ def breakdown(company: Company) -> dict:
     parts["contact"] = CONTACT_POINTS.get(level, 0)
     if parts["contact"]:
         lines.append(("Контакт ЛПРа: " + CONTACT_LABELS[level], parts["contact"]))
-    if company.campaign in ("tr_finike","tr_kumluca","tr_demre","tr_kemer"):
-        district = data(company)
-        bonus = {1: 8, 2: 14, 3: 20}.get(district.get("scale_level"), 0)
-        if (district.get("size_mid") or 0) >= 20:
-            bonus = 20
-        elif (district.get("size_estimate") or 0) >= 20:
-            bonus = max(14, bonus)
-        turnover = district.get("turnover_staff_equivalent")
-        if (type(turnover) in (int, float) and turnover >= 20 and district.get("turnover_source")
-                and district.get("turnover_method")):
-            bonus = max(14, bonus)
-        if bonus:
-            before = parts["demand"]
-            parts["demand"] = min(50,before+bonus)
-            lines.append(("Масштаб бизнеса",parts["demand"]-before))
     reviews = f.get("reviews") or {}
     count = reviews.get("review_count")
     if reviews.get("place") and type(count) is int and count >= 50:
@@ -240,7 +230,7 @@ def breakdown(company: Company) -> dict:
 def rate(company: Company) -> dict:
     """Сила, главный сигнал и очередь лида по его данным на сегодня."""
     camp, b = get(company.campaign), breakdown(company)
-    tier = "A" if b["total"] >= camp["first"] and b["top"] else "B" if b["total"] >= camp["second"] else "C"
+    tier = "A" if b["total"] >= camp["first"] and b.get("ok", b["top"]) else "B" if b["total"] >= camp["second"] else "C"
     return {"score": b["total"], "primary_signal": b["top"].type if b["top"] else None, "tier": tier}
 
 
@@ -249,7 +239,7 @@ def apply(company: Company) -> None:
         setattr(company, key, value)
 
 
-RULES = 4                                                # подняли — сервер при запуске пересчитает всех лидов
+RULES = 5                                                # подняли — сервер при запуске пересчитает всех лидов
 
 
 def score_state(db: Session) -> str:
@@ -458,4 +448,5 @@ def overview(db: Session, camp: dict) -> dict:
     return {"total": len(rows), "rejected": sum(r[0] == "disqualified" for r in rows), "started": len(rows) - len(new) - sum(r[0] == "disqualified" for r in rows),
             "first": sum(r[1] == "A" for r in sized), "second": sum(r[1] == "B" for r in sized),
             "weak": sum(r[1] not in ("A", "B") for r in sized), "no_size": len(new) - len(sized),
-            "signals": signals, "scan": scan_progress(db, camp["id"])}
+            "signals": signals, "scan": scan_progress(db, camp["id"]),
+            "local": [(k, local_score.NAMES[k], local_score.HOW[k], m) for k, m in local_score.MAX.items()] if camp["id"] in local_score.LOCAL else None}

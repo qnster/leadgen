@@ -20,6 +20,9 @@ _lock = threading.Lock()
 
 RUN_KINDS = {
     "district_free": "Finike, Kumluca, Demre, Kemer: открытая карта и сайты компаний (бесплатно)",
+    "maps_reread": "Районы: дополнить лидов из уже оплаченных данных Google Карт (бесплатно)",
+    "maps_complaints": "Apify 2 · жалобы у крупных компаний районов · остаток, до $0.35",
+    "maps_more": "Apify 2 · виллы, трансфер, склады, упаковка, медцентры, бухгалтеры · остаток",
     "maps_rest": "Apify 2 · все остальные отрасли · весь остаток месяца",
     "maps_hotels": "Apify 2 · отели и спа · до $0.55",
     "maps_service": "Apify 2 · услуги и туризм · до $1.10",
@@ -546,11 +549,14 @@ def run(kind: str) -> int | None:
         if kind == "check_leads":
             from . import checks
             stats["checks"] = checks.run(db, log)
+        if kind in ("maps_reread", "maps_complaints"):
+            from . import district_places
+            stats[kind] = (district_places.reread if kind == "maps_reread" else district_places.complaints)(db, log)
         if kind == "district_free":
             from . import district_places
             stats["osm"] = district_places.osm(db, log)
             stats["sites"] = district_places.sites(db, log)
-        if kind in ("maps_hotels","maps_service","maps_trade","maps_coast","maps_rest"):
+        if kind in ("maps_hotels","maps_service","maps_trade","maps_coast","maps_rest","maps_more"):
             from . import district_places
             stats[kind] = district_places.collect(db,kind,log)
         if kind == "district_reviews":

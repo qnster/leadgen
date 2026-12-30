@@ -24,6 +24,7 @@ REST = ["narenciye paketleme ihracat","fide seracılık","sebze meyve komisyoncu
         "inşaat","yapı market","beton hafriyat","nakliye lojistik","mobilya","oto galeri","oto servis","apart otel","pansiyon bungalov",
         "tekne turu","dalış merkezi","emlak ofisi","düğün salonu","kafe","diş kliniği","veteriner","güzellik merkezi","spor salonu",
         "gıda toptan","su tesisatı elektrik","alüminyum pvc","fabrika","sigorta acentesi","sürücü kursu","anaokulu","giyim mağazası"]
+MORE = ["villa kiralama","transfer vip","soğuk hava deposu","ambalaj karton","tarım makineleri","tıp merkezi","mali müşavir","yat charter marina"]
 # Филиалы сетей и банки решают в головном офисе, госучреждения не клиенты
 NOT_LOCAL = re.compile(r"\b(migros|bim|a101|a 101|sok|carrefour\w*|hakmar|file market|ptt|atm|\w*bank|\w*bankasi|opet|shell|petrol ofisi|total|aytemiz|"
                        r"turkcell|vodafone|turk telekom|yurtici kargo|aras kargo|mng kargo|surat kargo|starbucks|burger king|mcdonalds|dominos|"
@@ -59,6 +60,22 @@ def locate(row):
     if len(exact)==1:return exact[0]
     found=[s for s in CITIES if re.search(r"\b(?:"+AREA[s]+r")\b",address)]
     if len(found)==1:return found[0]
+
+FIELDS=("title,placeId,address,city,state,countryCode,website,phone,phoneUnformatted,reviewsCount,totalScore,categoryName,permanentlyClosed,temporarilyClosed,"
+        "reviewsDistribution,hotelStars,claimThisBusiness,bookingLinks,reserveTableUrl,price,imagesCount,categories,openingHours")
+
+def extra(r):
+    """Что ещё Google Карты отдают в той же цене: распределение оценок, звёзды отеля, онлайн-бронь."""
+    d=r.get("reviewsDistribution") or {}
+    out=dict(site=bool(domain_of(r.get("website"))),at=str(utcnow().date()))
+    dist=[int(d.get(k) or 0) for k in ("oneStar","twoStar","threeStar","fourStar","fiveStar")]
+    if sum(dist):out["dist"]=dist
+    m=re.search(r"[1-5]",str(r.get("hotelStars") or ""))
+    if m:out["stars"]=int(m[0])
+    if r.get("claimThisBusiness") is True:out["unclaimed"]=True
+    if r.get("bookingLinks") or r.get("reserveTableUrl"):out["booking"]=True
+    if r.get("price"):out["price"]=str(r["price"])[:20]
+    return out
 
 def ingest(db, rows):
     stats=Counter(received=len(rows))
@@ -125,6 +142,7 @@ def ingest(db, rows):
         if type(amount) is int and amount>=0:old["review_count"]=amount
         if isinstance(r.get("totalScore"),(float,int)):old["google_rating"]=r["totalScore"]
         if not osm:facts["reviews"]=old
+        if not osm:data["maps"]=extra(r)
         contacts=list(data.get("contacts") or [])
         if tel and not any(phone(ct.get("value"))==tel for ct in contacts if ct.get("kind")=="phone"):
             contacts.append(dict(kind="phone",value=tel,source=url,level="company"))
@@ -153,15 +171,15 @@ def collect(db,kind,log):
     context=paid.district_token.set(key)
     try:
         budget=paid.budget()
-        rest=kind=="maps_rest"
-        maximum,limit,terms=(9,30,REST) if rest else PACKS[kind]
+        rest=kind in ("maps_rest","maps_more")
+        maximum,limit,terms=(9,30,REST) if kind=="maps_rest" else (9,6,MORE) if rest else PACKS[kind]
         usd=min(maximum,round(budget["left"]-(.02 if rest else .10),2))
         log(f"Apify 2: доступно ${budget['left']:.2f}, потолок запуска ${max(0,usd):.2f}")
         if usd<.10:return {"budget_stop":True}
         terms=[f"{place} Antalya {term}" for term in terms for place in CITIES]
         rows=paid.actor(paid.PLACES,dict(searchStringsArray=terms,maxCrawledPlacesPerSearch=limit,
-              countryCode="tr",language="tr",skipClosedPlaces=True,maxReviews=0),usd,minutes=25 if rest else 10,partial=True,
-              fields="title,placeId,address,city,state,countryCode,website,phone,phoneUnformatted,reviewsCount,totalScore,categoryName,permanentlyClosed,temporarilyClosed")
+              countryCode="tr",language="tr",maxReviews=0),usd,minutes=25 if rest else 10,partial=True,
+              fields=FIELDS)
         stats=ingest(db,rows)
         log("Google Maps: "+str(stats))
         log(f"Apify 2: использовано за месяц ${paid.budget()['spent']:.2f}")
@@ -257,3 +275,74 @@ def sites(db,log):
             if n%40==0:log(f"{n} из {len(todo)}: {dict(stats)}")
     log(f"Сайты: {dict(stats)}")
     return dict(stats)
+
+
+def _second(fn):
+    """Выполнить на втором ключе Apify."""
+    key=os.environ.get("APIFY_TOKEN_2","").strip()
+    if not key:raise paid.ApifyError("APIFY_TOKEN_2 отсутствует")
+    context=paid.district_token.set(key)
+    try:return fn()
+    finally:paid.district_token.reset(context)
+
+def reread(db,log):
+    """Бесплатно: перечитать места, за которые уже заплатили. Apify хранит их неделю."""
+    def read():
+        out={}
+        for run in paid._call("GET",f"/acts/{paid.PLACES}/runs",params={"desc":1,"limit":50})["data"]["items"]:
+            for r in paid._call("GET",f"/datasets/{run['defaultDatasetId']}/items",params={"clean":"true","limit":5000,"fields":FIELDS}):
+                if r.get("placeId"):out.setdefault(r["placeId"],r)
+        return out
+    rows=_second(read)
+    fill=Counter(k for r in rows.values() for k,v in r.items() if v not in (None,"",[],{},False))
+    log(f"Мест в архиве Apify: {len(rows)}. Заполнено: {dict(fill)}")
+    n=0
+    for c in db.scalars(select(Company).where(Company.campaign.in_(["tr_"+t.lower() for t in CITIES]))):
+        data=dict(campaigns.data(c))
+        r=rows.get(((data.get("facts") or {}).get("reviews") or {}).get("place"))
+        if not r:continue
+        data["maps"]=extra(r)
+        data.setdefault("google_category",r.get("categoryName"))
+        c.audit={**(c.audit or {}),"camp":data}
+        campaigns.apply(c);n+=1
+        if n%200==0:db.commit()
+    db.commit()
+    log(f"Дополнено лидов: {n}")
+    return {"places":len(rows),"leads":n}
+
+def complaints(db,log,limit=60,each=8):
+    """Платно, копейки: самые низкие отзывы только у тех, где недовольных заметно и бизнес крупный."""
+    def work():
+        left=paid.budget()["left"]
+        usd=round(left-.03,2)
+        size=min(limit,int(usd/(.0006*each)))
+        log(f"Apify 2: осталось ${left:.2f}, хватит на {max(0,size)} компаний")
+        if size<3:return {"budget_stop":True}
+        pool=[]
+        for c in db.scalars(select(Company).where(Company.campaign.in_(["tr_"+t.lower() for t in CITIES]),Company.status.in_(campaigns.NOT_STARTED))):
+            d=campaigns.data(c);r=(d.get("facts") or {}).get("reviews") or {};dist=(d.get("maps") or {}).get("dist") or []
+            if r.get("place") and not r.get("paid_at") and sum(dist[:2])>=8:pool.append((c.score or 0,sum(dist[:2]),c.id,r,dist))
+        pool.sort(key=lambda x:(-x[0],-x[1]))
+        pick={x[3]["place"]:x for x in pool[:size]}
+        log(f"Подходит {len(pool)}, берём {len(pick)}")
+        if not pick:return {"asked":0}
+        db.commit()
+        got={}
+        rows=paid.actor(paid.REVIEWS,{"placeIds":list(pick),"maxReviews":each,"reviewsSort":"lowestRanking","language":"ru","reviewsStartDate":"12 months",
+             "reviewsOrigin":"google","personalData":True},usd,minutes=8,fields="placeId,publishedAtDate,stars,text,textTranslated,reviewUrl",partial=True)
+        year=str(utcnow().date().replace(year=utcnow().year-1))
+        for r in rows:
+            if r.get("placeId") in pick and (r.get("publishedAtDate") or "")[:10]>=year:got.setdefault(r["placeId"],[]).append(r)
+        st=Counter(asked=len(pick),reviews=len(rows),fresh=sum(map(len,got.values())))
+        for place,(_,_,cid,old,dist) in pick.items():
+            found=paid.summary([{"at":r["publishedAtDate"][:10],"text":r.get("text") or "","ru":r.get("textTranslated"),"stars":r.get("stars") or 5,
+                                 "url":r.get("reviewUrl")} for r in got.get(place,[])],old.get("url"))
+            n=sum(dist)                                       # брали только худшие: общую картину считаем по всем оценкам
+            found.update(n=n,pos=dist[3]+dist[4],neg=dist[0]+dist[1],avg=round(sum((i+1)*x for i,x in enumerate(dist))/n,1))
+            paid.save(db,cid,{"reviews":{**{k:old[k] for k in ("place","url","review_count","google_rating","count_source","count_date") if k in old},**found}})
+            st["with_ops"]+=any((found.get("about") or {}).get(k) for k in paid.TOPICS)
+            st["signal"]+=bool(found["v"])
+        log(f"Отзывы: {dict(st)}")
+        log(f"Apify 2: использовано за месяц ${paid.budget()['spent']:.2f}")
+        return dict(st)
+    return _second(work)
