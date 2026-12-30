@@ -20,8 +20,10 @@ _lock = threading.Lock()
 
 RUN_KINDS = {
     "district_reviews": "Apify · отзывы и реклама только Finike и Kumluca (до 10 лидов, расходует лимит)",
-    "collect_finike": "Finike · все отрасли · 15+",
-    "collect_kumluca": "Kumluca · все отрасли · 15+",
+    "collect_demre": "Demre · все отрасли · без порога",
+    "collect_kemer": "Kemer · все отрасли · без порога",
+    "collect_finike": "Finike · все отрасли · без порога",
+    "collect_kumluca": "Kumluca · все отрасли · без порога",
     "collect_appstore": "Сигналы: App Store",
     "collect_jobs": "Сигналы: вакансии",
     "collect_remote": "Сигналы: удалённые вакансии (RemoteOK, Remotive, We Work Remotely)",
@@ -526,7 +528,7 @@ def run(kind: str) -> int | None:
             stats["tenders_assessed"] = assess_tenders(db, log)
         if kind in ("collect_local", "full"):
             stats["local"] = local_business.collect(db, log)
-        if kind in ("collect_finike", "collect_kumluca"):
+        if kind in ("collect_finike", "collect_kumluca", "collect_demre", "collect_kemer"):
             from . import regional
             stats["regional"] = regional.collect(db, kind.split("_")[1].title(), log)
         if kind == "collect_tr":

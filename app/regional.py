@@ -1,5 +1,10 @@
 """District prospecting, read-only public sources, no messaging or paid API."""
 import ipaddress
+import json
+from pathlib import Path
+
+_source = Path(__file__).resolve().parents[1]/"profile/districts.json"
+SEEDS = json.loads(_source.read_text(encoding="utf8")) if _source.is_file() else {}
 import re
 import socket
 import time
@@ -42,7 +47,7 @@ DIRECTORY = {
 }
 BLOCK = {"isbul.net", "yenibiris.com", "kodilan.com", "ik-danismanlik.com", "freehire.me", "kariyer.net"}
 AGENT = "OptimusResearch"
-LINKS = re.compile("iletisim|contact|hakkimiz|about|kariyer|career|insan.kaynak|ilan|duyuru|haber|basin|yatirim|finans|rapor|is.basvuru")
+LINKS = re.compile("siparis[- ]?ver|kapasite|tesisler|iletisim|contact|hakkimiz|about|kariyer|career|insan.kaynak|ilan|duyuru|haber|basin|yatirim|finans|rapor|is.basvuru")
 TASKS = [
     ("system_hire", r"(?:erp|sap|crm) (?:proje yoneticisi|uzmani|danismani|sorumlusu)"),
     ("dev_hire", r"(?:yazilim gelistirici|yazilim muhendisi|yazilim gelistirme uzmani|entegrasyon uzmani)"),
@@ -50,8 +55,10 @@ TASKS = [
     ("manual_hire", r"(?:veri girisi yap|fatura(?:larin)? (?:girisi|duzenlenmesi|kesilmesi)|siparislerin (?:sisteme|excel)|cari hesap mutabakat|excel.de rapor hazirla)"),
 ]
 def candidates(city, log):
-    pool = {d: (n, lo, hi, "https://www.linkedin.com/company/"+slug) for d,n,lo,hi,slug in PROFILES[city]}
-    pool.update({d:(n,None,None,None) for d,n in DIRECTORY[city].items()})
+    pool = {d: (n, lo, hi, "https://www.linkedin.com/company/"+slug) for d,n,lo,hi,slug in PROFILES.get(city,[])}
+    pool.update({d:(n,None,None,None) for d,n in DIRECTORY.get(city,{}).items()})
+    for domain, (name, _, _) in SEEDS.get(city, {}).items():
+        pool.setdefault(domain,(name,None,None,None))
     query = ('[out:json][timeout:20];area["admin_level"="6"]["name"="'+city+'"]->.a;'
              'nwr(area.a)["name"][~"^(website|contact:website)$"~"."][~"^(shop|office|craft|amenity|tourism|industrial|company|healthcare|leisure|man_made)$"~"."];out tags;')
     for api in tr_maps.OVERPASS:
@@ -68,7 +75,7 @@ def candidates(city, log):
             break
         except Exception as e:
             log(f"OSM: {type(e).__name__} {getattr(getattr(e,'response',None),'status_code','')}")
-    log(f"{city}: {len(pool)} доменов, включая {len(PROFILES[city])} профилей. © OpenStreetMap contributors, ODbL.")
+    log(f"{city}: {len(pool)} доменов, включая {len(PROFILES.get(city,[]))} профилей. © OpenStreetMap contributors, ODbL.")
     return pool
 
 def pages(domain):
@@ -166,7 +173,7 @@ def estimate(text):
 
 def workflow(text):
     # Explicit order instructions or a documented claims procedure; never just a chat widget.
-    pattern = (r"whatsapp (?:uzerinden|ile|hattimizdan) (?:hemen )?siparis ver(?:in)?\b|"
+    pattern = (r"seri numarali siparis formunu.{0,85}doldurt|siparislerinizi artik whatsapp uzerinden.{0,30}verebilirsiniz|whatsapp (?:uzerinden|ile|hattimizdan) (?:hemen )?siparis ver(?:in)?\b|"
                r"(?:urun|paketin bir) fotografini .{0,70}(?:bizimle paylasmak|bize iletmenizi)")
     m = re.search(pattern,tr.fold(text))
     if m:
@@ -194,22 +201,24 @@ def inspect_site(city, domain, profile):
                 approx = (estimate(text),url)
     if procedure:
         signals.setdefault("procedure",procedure)
-    if not signals:
-        return "no_signal" if docs else "unavailable"
+    if not docs:
+        return "unavailable"
     joined = tr.fold(" ".join(docs.values()))
-    if city.lower() not in joined or not any(w in joined for w in tr.fold(name).split() if len(w)>=4 and w!=city.lower()):
+    seed_verified = domain in SEEDS.get(city,{})
+    if city.lower() not in joined or (not seed_verified and not any(w in joined for w in tr.fold(name).split() if len(w)>=3 and w!=city.lower())):
         return "identity"
     if re.search("konkordato|iflas karari|bahis sitesi|online casino",joined):
         return "risk"
-    if lo is not None and lo < 15:
-        return "small"
+    seed = SEEDS.get(city,{}).get(domain)
+    confidence = 3 if lo and lo >= 20 else 2 if approx and approx[0]>=20 else seed[1] if seed else 0
+    if not confidence and re.search(r"\b(?:[2-9]\d|[1-9]\d{2,}) (?:odali|odamiz|yatakli|dekar|araclik)\b|\b[1-9]\d{0,2}[.]000 (?:m2|m²|ton)\b|paketleme tesisimiz|ihracat departmanimiz",joined):
+        confidence = 1
     contacts = tr_maps.phones(docs)
     for url,text in docs.items():
         for addr in set(re.findall(r"\b(?:info|iletisim|satis|sales|rezervasyon|contact)@"+re.escape(domain)+r"\b",text.lower())):
             contacts.append(dict(kind="email",value=addr,source=url,level="company"))
-    if not contacts:
-        return "no_contact"
-    camp = dict(city=city,contacts=contacts,checks={"contact":"generic"})
+
+    camp = dict(city=city,contacts=contacts,scale_level=confidence,scale_source=source if confidence==3 else approx[1] if approx and approx[0]>=20 else seed[2] if seed else next(iter(docs)),checks={"contact":"generic" if contacts else "none"})
     if lo:
         camp.update(size=str(lo) if lo==hi else f"{lo}–{hi}",size_mid=(lo+hi)//2,size_url=source)
     elif approx:
@@ -239,7 +248,7 @@ def collect(db, city, log):
                 db.rollback()
                 continue
             c.campaign = "tr_"+city.lower()
-            c.status = "linkedin_task" if camp.get("size") else "manual_review"
+            c.status = "linkedin_task" if camp["contacts"] else "manual_review"
             c.audit = {"camp":camp}
             for kind,url,quote,when in signals:
                 add_signal(db,c,kind,campaigns.SIGNAL_LABELS[kind],
@@ -248,7 +257,7 @@ def collect(db, city, log):
             db.refresh(c,["signals"])
             campaigns.apply(c)
             db.commit()
-            key = "sized" if camp.get("size") else "review"
+            key = "with_contact" if camp["contacts"] else "review"
             stats[key] = stats.get(key,0)+1
             log(f"{domain}: {key}")
         except Exception as e:

@@ -82,17 +82,17 @@ CHECKS = {"ads_google": "Реклама в Google", "ads_meta": "Реклама 
 @lru_cache
 def all_campaigns() -> list[dict]:
     rows = json.loads((BASE_DIR / "profile" / "campaigns.json").read_text(encoding="utf-8"))
-    for key, city in (("tr_finike", "Finike"), ("tr_kumluca", "Kumluca")):
-        rows.append(dict(id=key, icon="📍", name=f"{city} · все отрасли · 15+", country="TR",
+    for key, city in (("tr_finike", "Finike"), ("tr_kumluca", "Kumluca"), ("tr_demre", "Demre"), ("tr_kemer", "Kemer")):
+        rows.append(dict(id=key, icon="📍", name=f"{city} · все отрасли · без порога", country="TR",
             about=f"Частный бизнес в районе {city}, Анталья",
-            requirements=["от 15 сотрудников", "Местное предприятие или подтверждённое подразделение"],
-            excluded=["Подтверждённый штат менее 15", "Стоп-лист, архив, дубли и госучреждения"],
+            requirements=["Любой размер. Штат от 20 и признаки оборота дают бонус", "Местное предприятие или подтверждённое подразделение"],
+            excluded=["Стоп-лист, архив, дубли и госучреждения"],
             sources=["Публичные профили компаний", "OpenStreetMap", "Сайты предприятий"],
             notes=["Размер компании может отличаться от штата филиала. Оценки по выручке требуют проверки.",
                    "Запуск через журнал поиска. Без рассылки. Наличие компании не означает спрос."],
             reasons={k:v for k,v in rows[0]["reasons"].items() if k != "ens_route"},
             first=rows[0]["first"], second=rows[0]["second"],
-            search=dict(ask=f"Все отрасли в {city}. Проверяем штат, вакансии и признаки ручной обработки заказов.",
+            search=dict(ask=f"Все отрасли в {city}. Штат или признаки оборота. Вакансии и новости влияют только на приоритет.",
                         who=["Все отрасли"], where=[city], words=["ERP", "Excel", "ввод данных", "разработка"],
                         fresh="для датированных вакансий и новостей до 90 дней")))
     return rows
@@ -210,6 +210,25 @@ def breakdown(company: Company) -> dict:
     parts["contact"] = CONTACT_POINTS.get(level, 0)
     if parts["contact"]:
         lines.append(("Контакт ЛПРа: " + CONTACT_LABELS[level], parts["contact"]))
+    if company.campaign in ("tr_finike","tr_kumluca","tr_demre","tr_kemer"):
+        district = data(company)
+        bonus = {1: 8, 2: 14, 3: 20}.get(district.get("scale_level"), 0)
+        if (district.get("size_mid") or 0) >= 20:
+            bonus = 20
+        elif (district.get("size_estimate") or 0) >= 20:
+            bonus = max(14, bonus)
+        if bonus:
+            before = parts["demand"]
+            parts["demand"] = min(50,before+bonus)
+            lines.append(("Масштаб бизнеса",parts["demand"]-before))
+    reviews = f.get("reviews") or {}
+    count = reviews.get("review_count")
+    if reviews.get("place") and type(count) is int and count >= 50:
+        points = next(w for limit,w in ((1000,12),(500,9),(200,6),(50,3)) if count >= limit)
+        gain = min(points, 50 - parts["demand"])
+        if gain > 0:
+            parts["demand"] += gain
+            lines.append((f"Google Maps · {count} отзывов", gain))
     return {"parts": parts, "total": round(sum(parts.values()), 1), "lines": lines, "hired": hired, "busy": overloaded(company),
             "top": reasons[0][1] if reasons else None, "others": [s for _, s in reasons[1:]]}
 
@@ -226,7 +245,7 @@ def apply(company: Company) -> None:
         setattr(company, key, value)
 
 
-RULES = 3                                                # подняли — сервер при запуске пересчитает всех лидов
+RULES = 4                                                # подняли — сервер при запуске пересчитает всех лидов
 
 
 def score_state(db: Session) -> str:
@@ -423,7 +442,7 @@ def overview(db: Session, camp: dict) -> dict:
     rows = db.execute(select(Company.status, Company.tier, Company.primary_signal, Company.staff)
                       .where(Company.campaign == camp["id"], Company.is_demo.is_(False))).all()
     new = [r for r in rows if r[0] in NOT_STARTED]
-    sized = [r for r in new if r[3]]
+    sized = new if camp["id"] in ("tr_finike","tr_kumluca","tr_demre","tr_kemer") else [r for r in new if r[3]]
     main: dict[str, int] = {}
     for r in rows:
         if r[2] and r[0] != "disqualified":

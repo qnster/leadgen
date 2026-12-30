@@ -157,7 +157,7 @@ def summary(rows: list[dict], url: str) -> dict:
 
 def google(jobs: list[dict]) -> dict[int, dict]:
     """Находим место на карте, сверяем его сайт с доменом лида, потом берём отзывы за 3 месяца."""
-    out, places = {}, {j["id"]: {"id": j["place"], "url": j["place_url"], "n": 1} for j in jobs if j["place"]}
+    out, places = {}, {j["id"]: {"id": j["place"], "url": j["place_url"], "n": j.get("review_count")} for j in jobs if j["place"]}
     ask = {f"{j['name']} {j['city']}".strip(): j for j in jobs if not j["place"]}
     if ask:
         for r in actor(PLACES, {"searchStringsArray": list(ask), "maxCrawledPlacesPerSearch": 1, "countryCode": "tr", "language": "tr"}, 0.5):
@@ -168,7 +168,7 @@ def google(jobs: list[dict]) -> dict[int, dict]:
     for j in jobs:
         if j["id"] not in places:
             out[j["id"]] = {"v": None, "none": True}   # места нет или на карте другой сайт: чужие отзывы не берём
-    with_reviews = {p["id"]: cid for cid, p in places.items() if p["n"]}
+    with_reviews = {p["id"]: cid for cid, p in places.items() if p["n"] is None or p["n"]}
     found: dict[int, list] = {}
     if with_reviews:
         for r in actor(REVIEWS, {"placeIds": list(with_reviews), "maxReviews": YEAR_REVIEWS, "reviewsSort": "newest", "language": "ru",
@@ -178,7 +178,7 @@ def google(jobs: list[dict]) -> dict[int, dict]:
                 found.setdefault(with_reviews[r["placeId"]], []).append(r)
     for cid, p in places.items():
         out[cid] = {**summary([{"at": r["publishedAtDate"][:10], "text": r.get("text") or "", "ru": r.get("textTranslated"),
-                                "stars": r.get("stars") or 5, "url": r.get("reviewUrl")} for r in found.get(cid, [])], p["url"]), "place": p["id"]}
+                                "stars": r.get("stars") or 5, "url": r.get("reviewUrl")} for r in found.get(cid, [])], p["url"]), "place": p["id"], "review_count": p["n"]}
     return out
 
 
@@ -367,7 +367,7 @@ def queue(db: Session) -> list[Company]:
     by: dict[str, list] = {}
     for c in db.scalars(select(Company).where(*IN_WORK).options(*HEAVY)
                         .order_by(Company.score.desc(), Company.id)):
-        if campaigns.get(c.campaign) and missing(c):
+        if campaigns.get(c.campaign) and not c.domain.endswith(".unresolved") and missing(c):
             by.setdefault(c.campaign, []).append(c)
     ranked = [(i, -(c.score or 0), c.id, c) for rows in by.values() for i, c in enumerate(rows)]
     return [x[-1] for x in sorted(ranked, key=lambda x: x[:3])]
@@ -503,7 +503,7 @@ def _batch(db: Session, todo: list[Company], log, only: set | None = None) -> di
         d = campaigns.data(c)
         f = (d.get("facts") or {}).get("reviews") or {}
         jobs.append({"id": c.id, "name": c.name or c.domain, "domain": c.domain, "city": d.get("city") or "", "socials": d.get("socials") or {},
-                     "place": f.get("place"), "place_url": f.get("url"), "need": missing(c) & only if only else missing(c)})
+                     "place": f.get("place"), "place_url": f.get("url"), "review_count": f.get("review_count"), "need": missing(c) & only if only else missing(c)})
     db.commit()                                             # не держим соединение с базой, пока ждём
     res, errors, stop = {j["id"]: {} for j in jobs}, [], False
     pick = lambda key: [j for j in jobs if key in j["need"]]

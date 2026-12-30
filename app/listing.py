@@ -15,8 +15,8 @@ from .models import Company, LeadNote
 PAGE, INLINE = 50, 40
 HEAVY = (defer(Company.page_text), defer(Company.brief), defer(Company.compliance_note))     # в списках не нужны
 QUEUES = {"first": "Пишем первым", "second": "Вторая очередь", "size": "Сначала уточнить размер", "weak": "Слабый сигнал"}
-_sized = Company.staff.isnot(None)
-_QUEUE = {"first": and_(_sized, Company.tier == "A"), "second": and_(_sized, Company.tier == "B"), "size": Company.staff.is_(None),
+_sized = or_(Company.staff.isnot(None),Company.campaign.in_(("tr_finike","tr_kumluca","tr_demre","tr_kemer")))
+_QUEUE = {"first": and_(_sized, Company.tier == "A"), "second": and_(_sized, Company.tier == "B"), "size": ~_sized,
           "weak": and_(_sized, or_(Company.tier.is_(None), Company.tier.notin_(["A", "B"])))}
 NEW = (Company.is_demo.is_(False), Company.status.in_(campaigns.NOT_STARTED))
 ALL = "*"                                                    # все кампании одним списком, так видят менеджеры

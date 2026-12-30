@@ -62,10 +62,7 @@ def _merge_camp(c: Company, it: dict) -> bool:
         return False
     c.audit = {**(c.audit or {}), "camp": camp}
     from .collectors.tr_logistics import reject, size_ok
-    if c.campaign in ("tr_finike", "tr_kumluca"):
-        if camp.get("size_mid") and camp["size_mid"] < 15:
-            reject(c, f"Размер меньше 15: {camp['size']} чел.")
-    elif size_ok(camp) is False:
+    if c.campaign not in ("tr_finike","tr_kumluca","tr_demre","tr_kemer") and size_ok(camp) is False:
         reject(c, f"Размер вне 20–400: {camp['size']} чел.")
     return True
 
