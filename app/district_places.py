@@ -2,6 +2,7 @@
 import hashlib
 import os
 import re
+import time
 from collections import Counter
 from urllib.parse import quote_plus, urlsplit
 from sqlalchemy import select
@@ -18,6 +19,20 @@ PACKS = {
     "maps_trade": (1.10, 10, ["tarım ürünleri","inşaat","nakliye","mobilya","oto servis","yapı market"]),
     "maps_coast": (0.85, 10, ["apart otel","tekne turu","kafe","emlak ofisi","düğün salonu"]),
 }
+# Остаток месяца одним запуском: за одно и то же место внутри запуска Apify берёт деньги один раз. Важное первым.
+REST = ["narenciye paketleme ihracat","fide seracılık","sebze meyve komisyoncu","tarım ürünleri","gübre zirai ilaç","sera kurulum",
+        "inşaat","yapı market","beton hafriyat","nakliye lojistik","mobilya","oto galeri","oto servis","apart otel","pansiyon bungalov",
+        "tekne turu","dalış merkezi","emlak ofisi","düğün salonu","kafe","diş kliniği","veteriner","güzellik merkezi","spor salonu",
+        "gıda toptan","su tesisatı elektrik","alüminyum pvc","fabrika","sigorta acentesi","sürücü kursu","anaokulu","giyim mağazası"]
+# Филиалы сетей и банки решают в головном офисе, госучреждения не клиенты
+NOT_LOCAL = re.compile(r"\b(migros|bim|a101|a 101|sok|carrefour\w*|hakmar|file market|ptt|atm|\w*bank|\w*bankasi|opet|shell|petrol ofisi|total|aytemiz|"
+                       r"turkcell|vodafone|turk telekom|yurtici kargo|aras kargo|mng kargo|surat kargo|starbucks|burger king|mcdonalds|dominos|"
+                       r"camii?|mezarligi|muhtarligi|jandarma|polis|belediyesi|kaymakamligi|mudurlugu|devlet hastanesi|saglik ocagi|aile sagligi)\b")
+GENERIC = {"otel","hotel","hotels","oteli","restaurant","restoran","cafe","kafe","market","apart","pansiyon","ltd","sti","as","a","s","ve","the","san","tic",
+           "resort","spa","beach","club","kemer","antalya","kumluca","finike","demre"}
+def core(name):
+    words = re.findall(r"[a-z0-9]+",fold(name))
+    return " ".join(sorted(set(words)-GENERIC)) or " ".join(words)
 AREA = {"Kemer":"kemer|tekirova|camyuva|goynuk|beldibi|kiris|cirali",
         "Demre":"demre|ucagiz|beymelek|kaleucagiz","Kumluca":"kumluca|adrasan|mavikent|beykonak",
         "Finike":"finike|turuncova|hasyurt|sahilkent"}
@@ -49,14 +64,15 @@ def ingest(db, rows):
     stats=Counter(received=len(rows))
     banned=set(db.scalars(select(Suppression.value)))
     known=dict(db.execute(select(Company.domain,Company.id).execution_options(include_archived=True)).all())
-    existing=db.scalars(select(Company).where(Company.campaign.in_(["tr_"+t.lower() for t in CITIES]))
+    existing=db.scalars(select(Company).where(Company.campaign.like("tr_%"))
                         .execution_options(include_archived=True)).all()
-    byphone={};byplace={};bynames={}
+    byphone={};byplace={};bynames={};bycore={}
     for obj in existing:
         data=campaigns.data(obj)
         old=((data.get("facts") or {}).get("reviews") or {}).get("place")
         if old:byplace[old]=obj
         bynames[obj.campaign,fold(obj.name or "")]=obj
+        bycore[obj.campaign,core(obj.name or "")]=obj
         for ct in data.get("contacts") or []:
             p=phone(ct.get("value")) if ct.get("kind")=="phone" else ""
             if p:byphone[p]=obj
@@ -69,9 +85,11 @@ def ingest(db, rows):
         camp="tr_"+city.lower()
         domain=domain_of(r.get("website"))
         tel=phone(r.get("phoneUnformatted") or r.get("phone"))
-        if domain.endswith(".gov.tr") or any(v in banned or "@"+v in banned for v in (domain,tel) if v):
+        if domain.endswith((".gov.tr",".k12.tr",".edu.tr",".pol.tr")) or any(v in banned or "@"+v in banned for v in (domain,tel) if v):
             stats["suppressed"]+=1;continue
         label=fold(name)
+        if NOT_LOCAL.search(label):
+            stats["chain"]+=1;continue
         if re.search(r"\bbelediyesi\b|devlet hastanesi|kaymakamligi|ilce mudurlugu",label):
             stats["excluded"]+=1;continue
         target=domain or ("maps"+(tel or hashlib.sha256(key.encode()).hexdigest()[:22])+".unresolved")
@@ -81,6 +99,8 @@ def ingest(db, rows):
             stats["conflict"]+=1;continue
         obj=current or match
         new=obj is None
+        if new and (camp,core(name)) in bycore:            # то же название в том же районе: филиал или повтор
+            stats["same_name"]+=1;continue
         if new:
             obj=Company(domain=target,name=name,campaign=camp,status="manual_review" if domain else "needs_domain",country="TR",source="district")
             db.add(obj)
@@ -95,13 +115,16 @@ def ingest(db, rows):
         if not new and domain and obj.domain.endswith(".unresolved") and tel and byphone.get(tel) is obj:
             obj.domain=domain
             if obj.status=="needs_domain":obj.status="manual_review"
-        url="https://www.google.com/maps/search/?api=1&query="+quote_plus(name)+"&query_place_id="+quote_plus(key)
+        osm=r.get("osm")
+        if osm and not new:                                # открытая карта только добавляет новые компании
+            stats["known"]+=1;continue
+        url=osm or "https://www.google.com/maps/search/?api=1&query="+quote_plus(name)+"&query_place_id="+quote_plus(key)
         old.update(place=key,url=url,count_source="Apify Google Maps",count_date=str(utcnow().date()))
         old.setdefault("v",None)
         amount=r.get("reviewsCount")
         if type(amount) is int and amount>=0:old["review_count"]=amount
         if isinstance(r.get("totalScore"),(float,int)):old["google_rating"]=r["totalScore"]
-        facts["reviews"]=old
+        if not osm:facts["reviews"]=old
         contacts=list(data.get("contacts") or [])
         if tel and not any(phone(ct.get("value"))==tel for ct in contacts if ct.get("kind")=="phone"):
             contacts.append(dict(kind="phone",value=tel,source=url,level="company"))
@@ -117,6 +140,7 @@ def ingest(db, rows):
         byplace[key]=obj
         if tel:byphone[tel]=obj
         bynames[camp,label]=obj
+        bycore[camp,core(name)]=obj
         stats["created" if new else "updated"]+=1
         if new:stats[city]+=1
         if (old.get("review_count") or 0)>=50:stats["reviews50"]+=1
@@ -129,13 +153,14 @@ def collect(db,kind,log):
     context=paid.district_token.set(key)
     try:
         budget=paid.budget()
-        maximum,limit,terms=PACKS[kind]
-        usd=min(maximum,round(budget["left"]-.10,2))
+        rest=kind=="maps_rest"
+        maximum,limit,terms=(9,30,REST) if rest else PACKS[kind]
+        usd=min(maximum,round(budget["left"]-(.02 if rest else .10),2))
         log(f"Apify 2: доступно ${budget['left']:.2f}, потолок запуска ${max(0,usd):.2f}")
         if usd<.10:return {"budget_stop":True}
         terms=[f"{place} Antalya {term}" for term in terms for place in CITIES]
         rows=paid.actor(paid.PLACES,dict(searchStringsArray=terms,maxCrawledPlacesPerSearch=limit,
-              countryCode="tr",language="tr",skipClosedPlaces=True,maxReviews=0),usd,minutes=8,
+              countryCode="tr",language="tr",skipClosedPlaces=True,maxReviews=0),usd,minutes=25 if rest else 10,partial=True,
               fields="title,placeId,address,city,state,countryCode,website,phone,phoneUnformatted,reviewsCount,totalScore,categoryName,permanentlyClosed,temporarilyClosed")
         stats=ingest(db,rows)
         log("Google Maps: "+str(stats))
@@ -144,3 +169,91 @@ def collect(db,kind,log):
     finally:
         paid.district_token.reset(context)
 
+
+SKIP_OSM = {"place_of_worship","atm","parking","drinking_water","toilets","police","townhall","school","bank","post_office","fire_station","library",
+            "bus_station","taxi","courthouse","community_centre","grave_yard","shelter","fountain","public_building","social_facility","bench",
+            "attraction","information","viewpoint","artwork","picnic_site","museum","park","playground","pitch","nature_reserve","monitoring_station",
+            "government","political_party","ngo","diplomatic","kindergarten_public","charging_station","waste_basket","recycling"}
+
+def osm(db,log):
+    """Бесплатно: места с телефоном или сайтом на открытой карте. © OpenStreetMap contributors, ODbL."""
+    import httpx
+    from .collectors import tr_maps
+    total=Counter()
+    for city in CITIES:
+        q=('[out:json][timeout:40];area["admin_level"="6"]["name"="'+city+'"]->.a;nwr(area.a)["name"]'
+           '[~"^(phone|contact:phone|contact:mobile|mobile|website|contact:website)$"~"."];out tags;')
+        for turn,api in enumerate(tr_maps.OVERPASS*3):     # карта часто занята: ждём и пробуем снова
+            time.sleep(min(turn*6,20))
+            try:
+                r=httpx.post(api,data={"data":q},headers={"User-Agent":"OptimusResearch"},timeout=50)
+                r.raise_for_status()
+                rows=[]
+                for e in r.json()["elements"]:
+                    t=e["tags"]
+                    kinds=[t[k] for k in ("tourism","shop","office","craft","industrial","healthcare","leisure","amenity","company") if t.get(k)]
+                    if not kinds or set(kinds)&SKIP_OSM:continue
+                    tel=next((t[k] for k in ("phone","contact:phone","mobile","contact:mobile") if t.get(k)),"").split(";")[0]
+                    ref=f"{e['type']}/{e['id']}"
+                    if not phone(tel) and not domain_of(t.get("website") or t.get("contact:website")):continue
+                    rows.append(dict(placeId="osm:"+ref,osm="https://www.openstreetmap.org/"+ref,title=t["name"],city=city,address=city+" Antalya",
+                                     phone=tel,website=t.get("website") or t.get("contact:website"),categoryName=kinds[0].replace("_"," ")))
+                stats=ingest(db,rows)
+                log(f"OSM {city}: {stats}")
+                total.update({k:v for k,v in stats.items()})
+                break
+            except httpx.HTTPError as x:
+                log(f"OSM {city}: {type(x).__name__}")
+    return dict(total)
+
+
+def sites(db,log):
+    """Бесплатно: сайты найденных компаний. Почта, телефоны, число сотрудников, приём заявок вручную, свежие вакансии."""
+    from concurrent.futures import ThreadPoolExecutor
+    from . import regional
+    from .collectors.common import add_signal
+    todo=[]
+    for c in db.scalars(select(Company).where(Company.campaign.in_(["tr_"+t.lower() for t in CITIES]),Company.status.in_(campaigns.NOT_STARTED))):
+        d=campaigns.data(c)
+        if c.archived_at or c.domain.endswith(".unresolved") or d.get("site_checked") or any(c.domain in (x.get("source") or "") for x in d.get("contacts") or []):
+            continue
+        todo.append((c.id,c.domain,c.name,c.campaign[3:].title()))
+    log(f"Сайтов к проверке: {len(todo)}")
+    db.commit()
+    def look(job):
+        try:return regional.inspect_site(job[3],job[1],(job[2],None,None,None))
+        except Exception as x:return "error "+type(x).__name__
+    stats=Counter()
+    with ThreadPoolExecutor(4) as pool:
+        for n,(job,res) in enumerate(zip(todo,pool.map(look,todo)),1):
+            c=db.get(Company,job[0])
+            if not c or c.status not in campaigns.NOT_STARTED:continue
+            data=dict(campaigns.data(c));data["site_checked"]=str(utcnow().date())
+            if isinstance(res,str):
+                stats[res]+=1
+                if res=="risk":log(f"{job[1]}: на сайте слова о банкротстве или ставках, посмотрите")
+            else:
+                camp,signals=res
+                have={(x.get("kind"),phone(x.get("value")) or x.get("value")) for x in data.get("contacts") or []}
+                extra=[x for k,x in {(x["kind"],phone(x["value"]) or x["value"]):x for x in reversed(camp["contacts"])}.items() if k not in have][::-1]
+                data["contacts"]=(data.get("contacts") or [])+extra
+                if extra:
+                    stats["contacts"]+=1
+                    ck=dict(data.get("checks") or {})
+                    if ck.get("contact") in (None,"none"):ck["contact"]="generic"
+                    data["checks"]=ck
+                if (camp.get("scale_level") or 0)>(data.get("scale_level") or 0):
+                    data.update(scale_level=camp["scale_level"],scale_source=camp["scale_source"]);stats["scale"]+=1
+                for k in ("size","size_mid","size_url","size_estimate","size_method"):
+                    if camp.get(k) and not data.get(k):data[k]=camp[k]
+                if camp.get("size_mid") or camp.get("size_estimate"):stats["size"]+=1
+                for kind,url,quote,when in signals:
+                    if add_signal(db,c,kind,campaigns.SIGNAL_LABELS[kind],dict(verified=True,source_kind="origin",quote=quote),url,.5,when):stats["signals"]+=1
+                stats["read"]+=1
+            c.audit={**(c.audit or {}),"camp":data}
+            db.flush();db.refresh(c,["signals"])
+            campaigns.apply(c)
+            db.commit()
+            if n%40==0:log(f"{n} из {len(todo)}: {dict(stats)}")
+    log(f"Сайты: {dict(stats)}")
+    return dict(stats)

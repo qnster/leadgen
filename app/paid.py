@@ -91,13 +91,16 @@ def budget() -> dict:
     return {"spent": round(spent, 2), "cap": cap, "left": round(cap - spent, 2)}
 
 
-def actor(name: str, body: dict, usd: float, minutes: int = 12, fields: str = "") -> list[dict]:
+def actor(name: str, body: dict, usd: float, minutes: int = 12, fields: str = "", partial: bool = False) -> list[dict]:
     """Запускает скрапер с потолком цены, ждёт и отдаёт строки. Не успел — останавливаем, чтобы не платить дальше."""
     run = _call("POST", f"/acts/{name}/runs", params={"maxTotalChargeUsd": usd, "timeout": minutes * 60}, json=body)["data"]
     end = time.time() + minutes * 60 + 60
     try:
         while run["status"] in ("READY", "RUNNING", "TIMING-OUT", "ABORTING"):
             if time.time() > end:
+                if partial:
+                    run = _call("POST", f"/actor-runs/{run['id']}/abort")["data"]
+                    break
                 raise ApifyError("Скрапер не успел")
             run = _call("GET", f"/actor-runs/{run['id']}", params={"waitForFinish": 30})["data"]
     except ApifyError:
@@ -106,7 +109,7 @@ def actor(name: str, body: dict, usd: float, minutes: int = 12, fields: str = ""
         except ApifyError:
             pass
         raise
-    if run["status"] != "SUCCEEDED":
+    if run["status"] != "SUCCEEDED" and not (partial and run["status"] in ("TIMED-OUT", "ABORTING", "ABORTED")):   # собранное уже оплачено: забираем
         raise ApifyError(f"Скрапер {name.split('~')[1]} закончился статусом {run['status']}")
     return _call("GET", f"/datasets/{run['defaultDatasetId']}/items", params={"clean": "true", "limit": 5000, **({"fields": fields} if fields else {})})
 

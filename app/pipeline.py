@@ -19,6 +19,8 @@ from .utils import memory_mb, utcnow
 _lock = threading.Lock()
 
 RUN_KINDS = {
+    "district_free": "Finike, Kumluca, Demre, Kemer: открытая карта и сайты компаний (бесплатно)",
+    "maps_rest": "Apify 2 · все остальные отрасли · весь остаток месяца",
     "maps_hotels": "Apify 2 · отели и спа · до $0.55",
     "maps_service": "Apify 2 · услуги и туризм · до $1.10",
     "maps_trade": "Apify 2 · торговля и производство · до $1.10",
@@ -544,7 +546,11 @@ def run(kind: str) -> int | None:
         if kind == "check_leads":
             from . import checks
             stats["checks"] = checks.run(db, log)
-        if kind in ("maps_hotels","maps_service","maps_trade","maps_coast"):
+        if kind == "district_free":
+            from . import district_places
+            stats["osm"] = district_places.osm(db, log)
+            stats["sites"] = district_places.sites(db, log)
+        if kind in ("maps_hotels","maps_service","maps_trade","maps_coast","maps_rest"):
             from . import district_places
             stats[kind] = district_places.collect(db,kind,log)
         if kind == "district_reviews":
