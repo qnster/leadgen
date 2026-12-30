@@ -13,14 +13,19 @@ STAFF = ((200, 25), (50, 20), (20, 15), (10, 7))
 FLOW = ((2000, 14), (1000, 11), (500, 8), (200, 5), (50, 2))            # отзывов на Картах: сколько людей проходит через бизнес
 # Насколько наши услуги подходят: много заявок, брони, отгрузок и документов — 15; мелкая торговля — 4
 NICHE = (
-    (15, "отели, туризм, медицина, экспорт, стройка", r"\b(otel|hotel|resort|tatil koyu|holiday|seyahat|travel|tour|turizm|rent ?a ?car|araba kiralama|oto kiralama|car rental|"
-         r"klinik|clinic|poliklinik|hastane|hospital|dis hekimi|dentist|tip merkezi|medical|ihracat|export|paketleme|packing|narenciye|toptan|wholesale|lojistik|nakliy\w*|"
+    (15, "отели, туризм, медицина, экспорт, стройка", r"\b(otel\w{0,3}|hotels?|resort|tatil koyu|holiday|seyahat|travel|tours?|turu|gezi acentesi|turizm|arac kiralama|rent ?a ?car|araba kiralama|oto kiralama|car rental|"
+         r"klini\w*|clinic|poliklini\w*|hastane\w*|hospital|dis hekimi|dentist|tip merkezi|medical|ihracat|export|paketleme|packing|narenciye|toptan\w*|wholesale|lojistik|nakliy\w*|"
          r"logistics|shipping|insaat|construction|yapi firmasi|contractor|muteahhit|fabrika|factory|uretici|manufacturer|soguk hava|cold storage|marina|kolej|college)\b"),
-    (11, "производство, жильё, услуги с заявками", r"\b(fide\w*|sera\w*|greenhouse|nursery|tarim|agricult\w*|gubre|fertilizer|beton|concrete|hafriyat|mobilya|furniture|aluminyum|pvc|"
-         r"emlak|gayrimenkul|real estate|apart\w*|villa\w*|bungalov\w*|dalis|diving|yat|yacht|tekne|boat|oto servis|auto repair|car repair|servis\w*|okul\w*|school|kurs\w*|"
+    (11, "производство, жильё, услуги с заявками", r"\b(fide\w*|sera\w*|greenhouse|nursery|tarim|agro|zirai|agricult\w*|gubre|fertilizer|beton|concrete|hafriyat|mobilya|furniture|aluminyum|pvc|"
+         r"emlak|gayrimenkul|real estate|apart\w*|villa\w*|bungalov\w*|dalis|diving|yat|yacht|tekne|boat|oto servis|auto repair|car repair|servis\w*|\w*okul\w*|school|kurs\w*|"
          r"dugun|wedding|event|sigorta|insurance|muhasebe|musavir|accountant|elektrik|tesisat|plumb\w*|yapi market|building materials|galeri|car dealer)\b"),
     (8, "кафе, рестораны, пансионы", r"\b(restoran\w*|restaurant|lokanta|kafe|cafe|coffee|pansiyon|guest ?house|pension|kamp\w*|camp\w*|bar|pub|veteriner\w*|veterinar\w*|spor|gym|fitness|spa|hamam)\b"),
 )
+
+
+# О таких бизнесах отзывов не пишут, а людей и документов там много. Оценка по формату, поэтому баллов немного
+B2B = re.compile(r"\b(ihracat\w*|export|paketleme\w*|packing|narenciye|lojistik|logistics|fabrika\w*|factory|uretici\w*|manufacturer|soguk hava|cold storage|"
+                 r"beton\w*|concrete|insaat\w*|construction|toptan\w*|wholesale|fide\w*)\b")
 
 
 def _step(value, table) -> int:
@@ -37,7 +42,7 @@ def niche(name: str, category: str) -> tuple[int, str]:
     return 4, "торговля и другое"
 
 
-def size(d: dict) -> tuple[int, str]:
+def size(d: dict, name: str = "") -> tuple[int, str]:
     m, found = d.get("maps") or {}, []
     if d.get("size_mid"):
         found.append((_step(d["size_mid"], STAFF), f"Сотрудников: {d.get('size') or d['size_mid']}"))
@@ -51,6 +56,9 @@ def size(d: dict) -> tuple[int, str]:
     n = ((d.get("facts") or {}).get("reviews") or {}).get("review_count")
     if type(n) is int and _step(n, FLOW):
         found.append((_step(n, FLOW), f"Поток клиентов: {n} отзывов на Картах"))
+    from .collectors.tr_logistics import fold
+    if B2B.search(fold(f"{name} {d.get('google_category') or ''}")):
+        found.append((10, "Производство, опт или стройка: обычно от 10 человек, оценка"))
     if not found:
         return 0, ""
     found.sort(key=lambda x: -x[0])
@@ -101,7 +109,7 @@ def contact(d: dict) -> tuple[int, str]:
 
 def breakdown(company, d: dict, f: dict, reasons: list, labels: dict, big_ads: bool) -> tuple[dict, list]:
     parts, lines = dict.fromkeys(MAX, 0), []
-    parts["size"], why = size(d)
+    parts["size"], why = size(d, company.name or "")
     if parts["size"]:
         lines.append((why, parts["size"]))
     hurt = pain(company, d, reasons, labels)

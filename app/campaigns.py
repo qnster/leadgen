@@ -239,7 +239,7 @@ def apply(company: Company) -> None:
         setattr(company, key, value)
 
 
-RULES = 5                                                # подняли — сервер при запуске пересчитает всех лидов
+RULES = 6                                                # подняли — сервер при запуске пересчитает всех лидов
 
 
 def score_state(db: Session) -> str:

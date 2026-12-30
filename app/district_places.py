@@ -28,7 +28,7 @@ MORE = ["villa kiralama","transfer vip","soğuk hava deposu","ambalaj karton","t
 # Филиалы сетей и банки решают в головном офисе, госучреждения не клиенты
 NOT_LOCAL = re.compile(r"\b(migros|bim|a101|a 101|sok|carrefour\w*|hakmar|file market|ptt|atm|\w*bank|\w*bankasi|opet|shell|petrol ofisi|total|aytemiz|"
                        r"turkcell|vodafone|turk telekom|yurtici kargo|aras kargo|mng kargo|surat kargo|starbucks|burger king|mcdonalds|dominos|"
-                       r"camii?|mezarligi|muhtarligi|jandarma|polis|belediyesi|kaymakamligi|mudurlugu|devlet hastanesi|saglik ocagi|aile sagligi)\b")
+                       r"camii?|mezarligi|muhtarligi|ogretmenevi|uygulama oteli|halk egitim\w*|jandarma|polis|belediyesi|kaymakamligi|mudurlugu|devlet hastanesi|saglik ocagi|aile sagligi)\b")
 GENERIC = {"otel","hotel","hotels","oteli","restaurant","restoran","cafe","kafe","market","apart","pansiyon","ltd","sti","as","a","s","ve","the","san","tic",
            "resort","spa","beach","club","kemer","antalya","kumluca","finike","demre"}
 def core(name):
@@ -312,11 +312,11 @@ def reread(db,log):
 
 def complaints(db,log,limit=60,each=8):
     """Платно, копейки: самые низкие отзывы только у тех, где недовольных заметно и бизнес крупный."""
-    def work():
+    def work(keep=.03,name="Apify 2"):
         left=paid.budget()["left"]
-        usd=round(left-.03,2)
+        usd=round(min(left-keep,.35),2)
         size=min(limit,int(usd/(.0006*each)))
-        log(f"Apify 2: осталось ${left:.2f}, хватит на {max(0,size)} компаний")
+        log(f"{name}: осталось ${left:.2f}, хватит на {max(0,size)} компаний")
         if size<3:return {"budget_stop":True}
         pool=[]
         for c in db.scalars(select(Company).where(Company.campaign.in_(["tr_"+t.lower() for t in CITIES]),Company.status.in_(campaigns.NOT_STARTED))):
@@ -343,6 +343,7 @@ def complaints(db,log,limit=60,each=8):
             st["with_ops"]+=any((found.get("about") or {}).get(k) for k in paid.TOPICS)
             st["signal"]+=bool(found["v"])
         log(f"Отзывы: {dict(st)}")
-        log(f"Apify 2: использовано за месяц ${paid.budget()['spent']:.2f}")
+        log(f"{name}: использовано за месяц ${paid.budget()['spent']:.2f}")
         return dict(st)
-    return _second(work)
+    got=_second(work)
+    return work(paid.KEEP,"Apify 1") if got.get("budget_stop") and paid.ready() else got      # второй пуст: остаток первого, запас не трогаем

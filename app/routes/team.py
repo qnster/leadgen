@@ -105,12 +105,11 @@ def campaigns_page(request: Request, c: str = "", tab: str = "search", db: Sessi
 @router.get("/campaigns/scores.json", dependencies=[Depends(auth)])
 def campaign_scores(c: str, db: Session = Depends(get_db)):
     """Из чего сложилась сила каждого лида: для настройки весов. Без контактов, только суперадмин."""
-    from .. import local_score
     out = []
     for x in db.scalars(select(Company).where(Company.campaign == c)):
         d, b = campaigns_mod.data(x), campaigns_mod.breakdown(x)
         out.append({"n": x.name, "t": x.tier, "s": b["total"], "p": b["parts"], "l": b["lines"], "cat": d.get("google_category"), "maps": d.get("maps"),
-                    "src": x.source, "dom": not x.domain.endswith(".unresolved"), "rev": local_score.size(d)[0]})
+                    "src": x.source, "dom": not x.domain.endswith(".unresolved")})
     return out
 
 
