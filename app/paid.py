@@ -35,12 +35,12 @@ LEAD_USD = 0.014                                            # самое бол�
 KEEP = 0.3                                                  # столько долларов месячного лимита не трогаем
 TOPICS = {
     "не отвечают": r"donus (yapm|yapilm|alam|yok)|ulasam|ulasilam|cevap (verm|alam|yok)|telefon\w* (acm|bakm|cevap)|"
-                   r"no (reply|response|answer)|(not|never|n't) (respond|repl|answer)|не отвеча|не дозвон",
+                   r"no (reply|response|answer)|(not|never|n't) (respond|repl|answer)|не отвеча|не дозвон|никто не (подош|обращ|ответ|реагир)|игнорир",
     "потеряли заказ или бронь": r"kayboldu|kaybol(mus|an)|kaybett|kayit (bulunam|yok)|rezervasyon\w* (yok|bulunam|gorunm|kayip)|"
-                                r"siparis\w* (gelmedi|kayip|unut)|unuttular|lost (my|our)|потеряли",
+                                r"siparis\w* (gelmedi|kayip|unut)|unuttular|lost (my|our)|потеряли|(брон|резерв)[^.!?]{0,60}(отменил|не наш|не подтверд|аннулир|пропал)",
     "путаница между сотрудниками": r"muhatap (bulam|yok)|herkes (farkli|baska)|birbirinden haber|her (arad|sord)\w+ (farkli|baska)|"
                                    r"oyala|different (answer|person)|разное говор",
-    "задержки": r"gecik(ti|me|iyor|mis)|gunlerdir|haftalardir|aylardir|zamaninda (gelm|teslim ed)|delay|задерж",
+    "задержки": r"gecik(ti|me|iyor|mis)|gunlerdir|haftalardir|aylardir|zamaninda (gelm|teslim ed)|delay|задерж|(жда[лт]|прожда|просидел|ожида)[^.!?]{0,40}\d+ ?(час|мин)|жда[лт][^.!?]{0,20}(полчаса|часами)",
 }
 
 LI_BATCH, LI_ITEMS, EXCERPT = 25, 10, 140                   # ЛПР за запуск; комментариев и лайков на каждого; длина вырезки
@@ -142,7 +142,8 @@ def summary(rows: list[dict], url: str) -> dict:
     edge = f"{utcnow() - timedelta(days=WINDOW):%Y-%m-%d}"
     bad = [r for r in rows if r["stars"] <= 3]
     for r in bad:
-        r["topics"], r["also"] = topics(r["text"]), also(r["text"])
+        said = f"{r['text']} . {r.get('ru') or ''}"              # Google переводит отзыв на русский: ловим жалобы на любом языке
+        r["topics"], r["also"] = topics(said), also(said)
     hits = [r for r in bad if r["topics"] and r["at"] >= edge]
     count = {k: sum(k in r["topics"] + r["also"] for r in bad) for k in (*TOPICS, *MINOR)}
     out = {"v": len(hits) >= 2, "n": len(rows), "bad": len(bad), "hits": len(hits), "url": url,

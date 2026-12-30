@@ -308,7 +308,26 @@ def reread(db,log):
         if n%200==0:db.commit()
     db.commit()
     log(f"Дополнено лидов: {n}")
-    return {"places":len(rows),"leads":n}
+    return {"places":len(rows),"leads":n,"topics":retopic(db,log)}
+
+def retopic(db,log):
+    """Бесплатно: темы жалоб по отзывам, которые уже лежат в заметках. Нужно, когда меняются правила."""
+    from .models import LeadNote
+    texts={}
+    for cid,text,ru in db.execute(select(LeadNote.company_id,LeadNote.text,LeadNote.ru).join(Company,Company.id==LeadNote.company_id)
+                                  .where(Company.campaign.in_(["tr_"+t.lower() for t in CITIES]),LeadNote.source.like("Google%"),LeadNote.hidden_at.is_(None))):
+        texts.setdefault(cid,[]).append(f"{text} . {ru or ''}")
+    st=Counter(texts=sum(map(len,texts.values())),leads=len(texts))
+    for cid,rows in texts.items():
+        c=db.get(Company,cid);data=dict(campaigns.data(c));facts=dict(data.get("facts") or {});old=dict(facts.get("reviews") or {})
+        about=Counter(k for t in rows for k in {*paid.topics(t),*paid.also(t)})
+        old["about"]=dict(about);facts["reviews"]=old;data["facts"]=facts
+        c.audit={**(c.audit or {}),"camp":data}
+        campaigns.apply(c)
+        for k in about:st[k]+=1
+    db.commit()
+    log(f"Темы жалоб: {dict(st)}")
+    return dict(st)
 
 def complaints(db,log,limit=60,each=8):
     """Платно, копейки: самые низкие отзывы только у тех, где недовольных заметно и бизнес крупный."""
