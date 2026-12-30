@@ -70,7 +70,7 @@
     {% else %}<div class="reason muted">{{ _('Повода написать пока нет.') }}</div>{% endif %}
     {% if s and s.type == 'manual_hire' and b.busy %}<div class="small">{{ _('Ручной труд не справляется: ищут нескольких людей или вакансия висит дольше 30 дней') }}</div>{% endif %}
     {% for o in b.others %}{% if o.type != s.type %}<div class="small">+ {{ _(SIGNAL_LABELS.get(o.type, o.type)) }}{% if o.evidence_url %} <a href="{{ o.evidence_url }}" target="_blank" rel="noopener">↗</a>{% endif %}</div>{% endif %}{% endfor %}
-    <div class="parts small">{% for key, p in CAMP_PARTS.items() %}<span>{{ _(p[0]) }} <b>{{ b.parts[key]|round|int }}</b>/{{ p[1] }}</span>{% endfor %}</div>
+    <div class="parts small">{% for key, p in (b.names or CAMP_PARTS).items() %}<span>{{ _(p[0]) }} <b>{{ b.parts[key]|round|int }}</b>/{{ p[1] }}</span>{% endfor %}</div>
     {% if d.russia_office %}<div class="small bad-text">{{ _('Есть офис в России: программы для управления бизнесом туда поставлять нельзя.') }}</div>{% endif %}
     {% set f = x.facts %}{% macro row(label, note='', url='', bad=False) %}<div class="fact"><i class="{{ 'no' if bad else 'yes' }}" aria-hidden="true">{{ '!' if bad else '✓' }}</i><span class="grow">{% if url %}<a href="{{ url }}" target="_blank" rel="noopener">{{ label }} ↗</a>{% else %}{{ label }}{% endif %}{% if note %} <small class="muted">{{ note }}</small>{% endif %}</span></div>{% endmacro %}
     {# Показываем только то, что нашли: пустые и непроверенные строки не нужны #}

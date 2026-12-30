@@ -179,7 +179,8 @@ def breakdown(company: Company) -> dict:
     if company.campaign in local_score.LOCAL:
         parts, lines = local_score.breakdown(company, data(company), f, reasons, SIGNAL_LABELS, big_ads(f))
         return {"parts": parts, "total": round(sum(parts.values()), 1), "lines": lines, "hired": 0, "busy": overloaded(company),
-                "top": reasons[0][1] if reasons else None, "others": [s for _, s in reasons[1:]], "ok": parts["pain"] >= 6}
+                "top": reasons[0][1] if reasons else None, "others": [s for _, s in reasons[1:]], "ok": parts["pain"] >= 6,
+                "names": {k: (local_score.NAMES[k], m) for k, m in local_score.MAX.items()}}
     parts, lines = dict.fromkeys(PARTS, 0), []
     if reasons:
         top, s = reasons[0]
